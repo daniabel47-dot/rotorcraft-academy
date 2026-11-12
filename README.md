@@ -65,11 +65,11 @@ Flight schools and Chief Flight Instructors (CFIs):
 # 1. Install dependencies
 npm install
 
-# 2. Run local development server
+# 2. Run local development server (configured for Port 3005)
 npm run dev
 
 # 3. Open in browser
-http://localhost:3000
+http://localhost:3005
 ```
 
 ### Fast Persona Switcher (For Testing)
