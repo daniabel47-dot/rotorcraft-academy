@@ -131,34 +131,31 @@ export default function StudentDashboardPage() {
         </div>
       </div>
 
-      {/* Top-Pinned Amber Weak-Area Alert Banner (PRD 9.5) */}
+      {/* Top-Pinned Compact Weak-Area Alert Banner */}
       {weakTopics.length > 0 && (
-        <div className="bg-amber-50 rounded-2xl border-2 border-amber-300 p-5 sm:p-6 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <div className="w-9 h-9 rounded-xl bg-amber-200 text-amber-900 flex items-center justify-center flex-shrink-0 mt-0.5">
-              <AlertTriangle className="w-5 h-5" />
+        <div className="bg-amber-50 dark:bg-amber-950/30 rounded-xl border border-amber-300 dark:border-amber-700/60 p-3.5 sm:p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fadeIn">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-amber-200 dark:bg-amber-900/60 text-amber-900 dark:text-amber-300 flex items-center justify-center flex-shrink-0">
+              <AlertTriangle className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-bold text-sm text-amber-950">
+                <h3 className="font-bold text-xs sm:text-sm text-amber-950 dark:text-amber-200">
                   Targeted Performance Alert: {weakTopics.length} Sub-Topics Scoring Below 75%
                 </h3>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-200 text-amber-900 font-bold">
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-200 dark:bg-amber-900/80 text-amber-900 dark:text-amber-200 font-bold">
                   NEEDS REVISION
                 </span>
               </div>
-              <p className="text-xs text-amber-800 mt-1">
-                Sub-topics requiring reinforcement:{" "}
-                <span className="font-semibold">
-                  {weakTopics.map((t) => `${t.sub_topic_name} (${t.percentage}%)`).join(" • ")}
-                </span>
+              <p className="text-xs text-amber-800 dark:text-amber-300/80 mt-0.5">
+                You have <strong className="font-bold text-amber-950 dark:text-amber-100">{weakTopics.length} areas</strong> requiring reinforcement to achieve the 75% exam-ready pass mark.
               </p>
             </div>
           </div>
 
           <Link
             href="/student/weak-area-drill"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex-shrink-0 transition-colors shadow-sm"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex-shrink-0 transition-colors shadow-sm self-start sm:self-auto"
           >
             <Target className="w-4 h-4" />
             <span>Start Weak-Area Drill</span>
