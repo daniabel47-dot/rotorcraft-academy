@@ -642,7 +642,7 @@ export default function AdminQuestionsPage() {
       )}
 
       {/* Filter and Search Bar */}
-      <div className="bg-white rounded-2xl border border-canvas-border p-4 shadow-xs flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 p-4 shadow-xs flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3 flex-1">
           {/* Search */}
           <div className="relative min-w-[240px]">
@@ -652,7 +652,7 @@ export default function AdminQuestionsPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by ID, keyword, or topic..."
-              className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-cyan-500"
+              className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-xs focus:outline-none focus:border-cyan-500"
             />
           </div>
 
@@ -660,7 +660,7 @@ export default function AdminQuestionsPage() {
           <select
             value={selectedSubject}
             onChange={(e) => setSelectedSubject(e.target.value as SubjectCode | "ALL")}
-            className="px-3 py-2 rounded-lg border border-slate-300 text-xs text-slate-700 bg-slate-50 focus:outline-none"
+            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-950 focus:outline-none"
           >
             <option value="ALL">All Subjects</option>
             {SUBJECTS.map((s) => (
@@ -674,7 +674,7 @@ export default function AdminQuestionsPage() {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as any)}
-            className="px-3 py-2 rounded-lg border border-slate-300 text-xs text-slate-700 bg-slate-50 focus:outline-none"
+            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-950 focus:outline-none"
           >
             <option value="ALL">All Statuses</option>
             <option value="APPROVED">Approved</option>
@@ -685,7 +685,7 @@ export default function AdminQuestionsPage() {
         <div className="flex items-center gap-3">
           <button
             onClick={handleExportBankJSON}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 text-xs font-semibold"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-semibold"
             title="Download questions as JSON"
           >
             <Download className="w-3.5 h-3.5" />
@@ -694,13 +694,13 @@ export default function AdminQuestionsPage() {
 
           <button
             onClick={handleResetToFactory}
-            className="p-2 rounded-lg border border-slate-200 text-slate-500 hover:text-red-700 hover:bg-red-50"
+            className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/40"
             title="Reset to factory 22 questions"
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
 
-          <div className="text-xs font-mono text-slate-500 font-semibold">
+          <div className="text-xs font-mono text-slate-500 dark:text-slate-400 font-semibold">
             Showing {filtered.length} of {questions.length} Questions
           </div>
         </div>
@@ -709,8 +709,8 @@ export default function AdminQuestionsPage() {
       {/* Two Column Layout: Questions List and Detail Inspector */}
       <div className="grid lg:grid-cols-12 gap-6 items-start">
         {/* Questions Table */}
-        <div className="lg:col-span-7 bg-white rounded-2xl border border-canvas-border shadow-card overflow-hidden">
-          <div className="divide-y divide-slate-100 max-h-[720px] overflow-y-auto">
+        <div className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-card overflow-hidden">
+          <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-[720px] overflow-y-auto">
             {filtered.map((q) => {
               const isSelected = activeQuestion?.question_id === q.question_id;
               const isCustom = !INITIAL_QUESTIONS.some((base) => base.question_id === q.question_id);
@@ -720,7 +720,7 @@ export default function AdminQuestionsPage() {
                   key={q.question_id}
                   onClick={() => setActiveQuestion(q)}
                   className={`p-4 transition-all cursor-pointer ${
-                    isSelected ? "bg-cyan-50/60 border-l-4 border-cyan-500" : "hover:bg-slate-50/80"
+                    isSelected ? "bg-cyan-50/60 dark:bg-cyan-950/40 border-l-4 border-cyan-500" : "hover:bg-slate-50/80 dark:hover:bg-slate-800/60"
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1.5">
@@ -729,11 +729,11 @@ export default function AdminQuestionsPage() {
                         {q.question_id}
                       </span>
                       {isCustom && (
-                        <span className="font-mono text-[9px] font-bold px-1.5 py-0.2 rounded bg-cyan-100 text-cyan-800">
+                        <span className="font-mono text-[9px] font-bold px-1.5 py-0.2 rounded bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300">
                           MANUALLY ADDED
                         </span>
                       )}
-                      <span className="text-[10px] font-mono text-slate-500">
+                      <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
                         {q.subject_code}
                       </span>
                     </div>
@@ -742,8 +742,8 @@ export default function AdminQuestionsPage() {
                       <span
                         className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${
                           q.status === "APPROVED"
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-amber-100 text-amber-800"
+                            ? "bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300"
+                            : "bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300"
                         }`}
                       >
                         {q.status}
@@ -751,13 +751,13 @@ export default function AdminQuestionsPage() {
                     </div>
                   </div>
 
-                  <p className="text-xs font-semibold text-slate-900 line-clamp-2 leading-relaxed">
+                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 line-clamp-2 leading-relaxed">
                     {q.question_text}
                   </p>
 
-                  <div className="mt-2 flex items-center justify-between text-[10px] text-slate-500">
+                  <div className="mt-2 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
                     <span className="truncate max-w-[280px]">{q.sub_topic_name}</span>
-                    <span className="font-mono text-cyan-700 font-semibold">{q.options.length} options</span>
+                    <span className="font-mono text-cyan-700 dark:text-cyan-400 font-semibold">{q.options.length} options</span>
                   </div>
                 </div>
               );
@@ -766,7 +766,7 @@ export default function AdminQuestionsPage() {
         </div>
 
         {/* Selected Question Detail Inspector */}
-        <div className="lg:col-span-5 bg-white rounded-2xl border border-canvas-border shadow-card p-6">
+        <div className="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-card p-6">
           {activeQuestion ? (
             <div className="space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-canvas-border">
@@ -836,14 +836,14 @@ export default function AdminQuestionsPage() {
                       key={opt.option_id}
                       className={`p-3 rounded-xl border text-xs leading-relaxed ${
                         opt.is_correct
-                          ? "bg-emerald-50 border-emerald-300 text-emerald-950 font-medium"
-                          : "bg-slate-50 border-slate-200 text-slate-700"
+                          ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700 text-emerald-950 dark:text-emerald-300 font-medium"
+                          : "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300"
                       }`}
                     >
                       <div className="flex items-center gap-2 mb-1">
                         <span
                           className={`font-mono font-bold text-[10px] px-1.5 py-0.2 rounded ${
-                            opt.is_correct ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700"
+                            opt.is_correct ? "bg-emerald-600 text-white" : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200"
                           }`}
                         >
                           {opt.option_id}
@@ -853,7 +853,7 @@ export default function AdminQuestionsPage() {
                         </span>
                       </div>
                       <p className="mb-1">{opt.text}</p>
-                      <p className="text-[11px] text-slate-500 italic">{opt.explanation}</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 italic">{opt.explanation}</p>
                     </div>
                   ))}
                 </div>
@@ -879,19 +879,19 @@ export default function AdminQuestionsPage() {
 
       {/* Manual Question Creator & Bulk Upload Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-indigo-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl border border-canvas-border shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col animate-fadeIn">
+        <div className="fixed inset-0 z-50 bg-indigo-950/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col animate-fadeIn">
             {/* Modal Header */}
-            <div className="p-5 border-b border-slate-200 flex items-center justify-between">
+            <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <div>
                 <div className="flex items-center gap-2 mb-1">
-                  <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-cyan-100 text-cyan-900 uppercase">
+                  <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950 text-cyan-900 dark:text-cyan-300 uppercase">
                     Admin Question Authoring
                   </span>
                   <span className="text-xs text-slate-400">•</span>
-                  <span className="text-xs font-semibold text-emerald-700">PPL(H) Isolated Schema</span>
+                  <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">PPL(H) Isolated Schema</span>
                 </div>
-                <h3 className="text-lg font-black text-indigo-950">
+                <h3 className="text-lg font-black text-indigo-950 dark:text-white">
                   {modalMode === "CREATE"
                     ? "Add New Helicopter Exam Question"
                     : modalMode === "EDIT"
@@ -902,7 +902,7 @@ export default function AdminQuestionsPage() {
 
               <button
                 onClick={() => setIsModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -910,14 +910,14 @@ export default function AdminQuestionsPage() {
 
             {/* Modal Tabs if in Create/Bulk */}
             {modalMode !== "EDIT" && (
-              <div className="flex border-b border-slate-200 px-5 pt-2 gap-4 text-xs font-bold">
+              <div className="flex border-b border-slate-200 dark:border-slate-800 px-5 pt-2 gap-4 text-xs font-bold">
                 <button
                   type="button"
                   onClick={() => setModalMode("CREATE")}
                   className={`pb-2.5 border-b-2 transition-all ${
                     modalMode === "CREATE"
-                      ? "border-cyan-500 text-indigo-950"
-                      : "border-transparent text-slate-400 hover:text-slate-600"
+                      ? "border-cyan-500 text-indigo-950 dark:text-cyan-400"
+                      : "border-transparent text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
                   }`}
                 >
                   Single Question Authoring Form
@@ -927,8 +927,8 @@ export default function AdminQuestionsPage() {
                   onClick={() => setModalMode("BULK")}
                   className={`pb-2.5 border-b-2 transition-all ${
                     modalMode === "BULK"
-                      ? "border-cyan-500 text-indigo-950"
-                      : "border-transparent text-slate-400 hover:text-slate-600"
+                      ? "border-cyan-500 text-indigo-950 dark:text-cyan-400"
+                      : "border-transparent text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
                   }`}
                 >
                   Bulk File Ingestion (JSON / CSV)
@@ -1225,10 +1225,10 @@ export default function AdminQuestionsPage() {
                 <form id="question-form" onSubmit={handleSaveQuestion} className="space-y-5">
                   {/* Quick-fill Button for testing */}
                   {modalMode === "CREATE" && (
-                    <div className="flex items-center justify-between p-3 rounded-xl bg-cyan-50 border border-cyan-200 text-xs">
+                    <div className="flex items-center justify-between p-3 rounded-xl bg-cyan-50 dark:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-800 text-xs">
                       <div className="flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-cyan-600" />
-                        <span className="text-cyan-950 font-medium">Want to test with a pre-filled helicopter question?</span>
+                        <Sparkles className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+                        <span className="text-cyan-950 dark:text-cyan-200 font-medium">Want to test with a pre-filled helicopter question?</span>
                       </div>
                       <button
                         type="button"
@@ -1243,7 +1243,7 @@ export default function AdminQuestionsPage() {
                   {/* Row 1: ID, Subject, Status */}
                   <div className="grid sm:grid-cols-12 gap-3">
                     <div className="sm:col-span-4">
-                      <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                      <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">
                         Question ID
                       </label>
                       <input
@@ -1251,12 +1251,12 @@ export default function AdminQuestionsPage() {
                         required
                         value={formQuestionId}
                         onChange={(e) => setFormQuestionId(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono font-bold text-indigo-950 focus:outline-none focus:border-cyan-500"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-mono font-bold text-indigo-950 dark:text-cyan-400 bg-white dark:bg-slate-950 focus:outline-none focus:border-cyan-500"
                       />
                     </div>
 
                     <div className="sm:col-span-5">
-                      <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                      <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">
                         PPL(H) Subject
                       </label>
                       <select
@@ -1270,7 +1270,7 @@ export default function AdminQuestionsPage() {
                             setFormSubTopicName(subObj.subTopics[0].name);
                           }
                         }}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:border-cyan-500"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-950 focus:outline-none focus:border-cyan-500"
                       >
                         {SUBJECTS.map((s) => (
                           <option key={s.code} value={s.code}>
@@ -1281,13 +1281,13 @@ export default function AdminQuestionsPage() {
                     </div>
 
                     <div className="sm:col-span-3">
-                      <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                      <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">
                         Status
                       </label>
                       <select
                         value={formStatus}
                         onChange={(e) => setFormStatus(e.target.value as any)}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-800 bg-white focus:outline-none focus:border-cyan-500"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-950 focus:outline-none focus:border-cyan-500"
                       >
                         <option value="APPROVED">Approved</option>
                         <option value="DRAFT">Draft</option>
@@ -1298,7 +1298,7 @@ export default function AdminQuestionsPage() {
                   {/* Row 2: Sub-Topic & Difficulty */}
                   <div className="grid sm:grid-cols-12 gap-3">
                     <div className="sm:col-span-8">
-                      <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                      <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">
                         Sub-Topic Classification
                       </label>
                       <select
@@ -1309,7 +1309,7 @@ export default function AdminQuestionsPage() {
                           const matched = currentSubjectObj.subTopics.find((t) => t.id === val);
                           if (matched) setFormSubTopicName(matched.name);
                         }}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:border-cyan-500"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-950 focus:outline-none focus:border-cyan-500"
                       >
                         {currentSubjectObj.subTopics.map((st) => (
                           <option key={st.id} value={st.id}>
@@ -1320,13 +1320,13 @@ export default function AdminQuestionsPage() {
                     </div>
 
                     <div className="sm:col-span-4">
-                      <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                      <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">
                         Difficulty Level
                       </label>
                       <select
                         value={formDifficulty}
                         onChange={(e) => setFormDifficulty(e.target.value as any)}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:border-cyan-500"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-950 focus:outline-none focus:border-cyan-500"
                       >
                         <option value="EXAM_STANDARD">Exam Standard</option>
                         <option value="STANDARD">Standard</option>
@@ -1337,7 +1337,7 @@ export default function AdminQuestionsPage() {
 
                   {/* Question Text */}
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">
                       Question Text (Rotary Theory)
                     </label>
                     <textarea
@@ -1346,17 +1346,17 @@ export default function AdminQuestionsPage() {
                       value={formQuestionText}
                       onChange={(e) => setFormQuestionText(e.target.value)}
                       placeholder="e.g., In forward flight, how does a semi-rigid main rotor system automatically compensate for dissymmetry of lift?"
-                      className="w-full p-3 rounded-xl border border-slate-300 text-xs font-medium text-slate-900 focus:outline-none focus:border-cyan-500 leading-relaxed"
+                      className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-950 focus:outline-none focus:border-cyan-500 leading-relaxed"
                     />
                   </div>
 
                   {/* Options (A, B, C, D) with Radio Button for Correct Answer */}
                   <div>
                     <div className="flex items-center justify-between mb-2">
-                      <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                      <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
                         Options & Rationales (Select the Correct Option with the Radio Button)
                       </label>
-                      <span className="text-[11px] font-mono text-emerald-700 font-bold">
+                      <span className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 font-bold">
                         Correct Option: Choice {correctOptionLetter}
                       </span>
                     </div>
@@ -1370,8 +1370,8 @@ export default function AdminQuestionsPage() {
                             key={letter}
                             className={`p-3.5 rounded-xl border transition-all ${
                               isCorrect
-                                ? "border-emerald-400 bg-emerald-50/50 ring-2 ring-emerald-500/20"
-                                : "border-slate-200 bg-slate-50/60"
+                                ? "border-emerald-400 dark:border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/40 ring-2 ring-emerald-500/20"
+                                : "border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/60"
                             }`}
                           >
                             <div className="flex items-center justify-between mb-2">
@@ -1384,11 +1384,11 @@ export default function AdminQuestionsPage() {
                                   className="w-4 h-4 text-emerald-600 focus:ring-emerald-500"
                                 />
                                 <span className={`font-mono font-bold text-xs px-2 py-0.5 rounded ${
-                                  isCorrect ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700"
+                                  isCorrect ? "bg-emerald-600 text-white" : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200"
                                 }`}>
                                   Option {letter}
                                 </span>
-                                <span className={`text-xs font-bold ${isCorrect ? "text-emerald-900" : "text-slate-600"}`}>
+                                <span className={`text-xs font-bold ${isCorrect ? "text-emerald-900 dark:text-emerald-400" : "text-slate-600 dark:text-slate-400"}`}>
                                   {isCorrect ? "Correct Choice" : "Distractor"}
                                 </span>
                               </label>
@@ -1406,7 +1406,7 @@ export default function AdminQuestionsPage() {
                                   }))
                                 }
                                 placeholder={`Enter text for Option ${letter}...`}
-                                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs text-slate-900 bg-white focus:outline-none focus:border-cyan-500"
+                                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-950 focus:outline-none focus:border-cyan-500"
                               />
 
                               <input
@@ -1419,7 +1419,7 @@ export default function AdminQuestionsPage() {
                                   }))
                                 }
                                 placeholder={`Explanation / Rationale why Option ${letter} is ${isCorrect ? "correct" : "incorrect"}...`}
-                                className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-[11px] text-slate-600 bg-white/90 focus:outline-none focus:border-cyan-500"
+                                className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] text-slate-600 dark:text-slate-300 bg-white/90 dark:bg-slate-950/90 focus:outline-none focus:border-cyan-500"
                               />
                             </div>
                           </div>
@@ -1430,7 +1430,7 @@ export default function AdminQuestionsPage() {
 
                   {/* Syllabus Reference */}
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">
                       Syllabus Reference Citation
                     </label>
                     <input
@@ -1438,7 +1438,7 @@ export default function AdminQuestionsPage() {
                       value={formSyllabusRef}
                       onChange={(e) => setFormSyllabusRef(e.target.value)}
                       placeholder="e.g., FAA-H-8083-21B Chapter 3 / SACAA PPL(H) Syllabus 2.1.4"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono text-slate-800 focus:outline-none focus:border-cyan-500"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-mono text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-950 focus:outline-none focus:border-cyan-500"
                     />
                   </div>
                 </form>

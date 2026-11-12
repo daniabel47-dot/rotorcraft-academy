@@ -134,24 +134,24 @@ export function QuestionCard({
           const isOptionCorrect = option.is_correct;
 
           // Styling based on submitted state vs selection state
-          let containerClass = "border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50 cursor-pointer";
-          let badgeClass = "bg-slate-100 text-slate-700 border-slate-300";
+          let containerClass = "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-900 dark:text-slate-100 cursor-pointer";
+          let badgeClass = "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700";
 
           if (showFeedback) {
             // Evaluated state after clicking "Submit Answer"
             if (isOptionCorrect) {
-              containerClass = "border-emerald-500 bg-emerald-50/70 text-emerald-950 font-medium";
+              containerClass = "border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-950 dark:text-emerald-200 font-medium";
               badgeClass = "bg-emerald-600 text-white border-emerald-600";
             } else if (isSelected && !isOptionCorrect) {
-              containerClass = "border-red-500 bg-red-50/70 text-red-950 font-medium";
+              containerClass = "border-red-500 bg-red-50/70 dark:bg-red-950/40 text-red-950 dark:text-red-200 font-medium";
               badgeClass = "bg-red-600 text-white border-red-600";
             } else {
-              containerClass = "border-slate-200 bg-slate-50/40 text-slate-400 opacity-60";
-              badgeClass = "bg-slate-100 text-slate-400 border-slate-200";
+              containerClass = "border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/40 text-slate-400 dark:text-slate-500 opacity-60";
+              badgeClass = "bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border-slate-200 dark:border-slate-800";
             }
           } else if (isSelected) {
             // Selected state before submission: allow changing freely!
-            containerClass = "border-cyan-500 bg-cyan-50/50 text-indigo-950 font-semibold shadow-xs ring-2 ring-cyan-500/30 cursor-pointer";
+            containerClass = "border-cyan-500 bg-cyan-50/50 dark:bg-cyan-950/40 text-indigo-950 dark:text-cyan-200 font-semibold shadow-xs ring-2 ring-cyan-500/30 cursor-pointer";
             badgeClass = "bg-cyan-500 text-indigo-950 border-cyan-500 font-bold";
           }
 
@@ -294,8 +294,8 @@ export function QuestionCard({
                   key={opt.option_id}
                   className={`p-3 rounded-lg text-xs leading-relaxed border ${
                     opt.is_correct
-                      ? "bg-emerald-50/80 border-emerald-300 text-emerald-950"
-                      : "bg-slate-50 border-slate-200 text-slate-700"
+                      ? "bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700 text-emerald-950 dark:text-emerald-200"
+                      : "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200"
                   }`}
                 >
                   <div className="flex items-center gap-2 mb-1">
@@ -303,7 +303,7 @@ export function QuestionCard({
                       className={`font-mono font-bold px-1.5 py-0.2 rounded text-[10px] ${
                         opt.is_correct
                           ? "bg-emerald-600 text-white"
-                          : "bg-slate-200 text-slate-700"
+                          : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200"
                       }`}
                     >
                       Option {opt.option_id}

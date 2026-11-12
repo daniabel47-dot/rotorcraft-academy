@@ -188,14 +188,14 @@ export default function AdminQuestionGeneratorPage() {
                   key={opt.option_id}
                   className={`p-3.5 rounded-xl border text-xs leading-relaxed ${
                     opt.is_correct
-                      ? "bg-emerald-50 border-emerald-300 text-emerald-950"
-                      : "bg-slate-50 border-slate-200 text-slate-700"
+                      ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700 text-emerald-950 dark:text-emerald-200"
+                      : "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200"
                   }`}
                 >
                   <div className="flex items-center gap-2 mb-1">
                     <span
                       className={`font-mono font-bold text-[10px] px-2 py-0.5 rounded ${
-                        opt.is_correct ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700"
+                        opt.is_correct ? "bg-emerald-600 text-white" : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200"
                       }`}
                     >
                       Option {opt.option_id}
@@ -204,8 +204,8 @@ export default function AdminQuestionGeneratorPage() {
                       {opt.is_correct ? "Aerodynamically Correct" : "Distractor"}
                     </span>
                   </div>
-                  <div className="font-medium text-slate-900 mb-1">{opt.text}</div>
-                  <div className="text-[11px] text-slate-500 italic">{opt.explanation}</div>
+                  <div className="font-medium text-slate-900 dark:text-slate-100 mb-1">{opt.text}</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 italic">{opt.explanation}</div>
                 </div>
               ))}
             </div>
