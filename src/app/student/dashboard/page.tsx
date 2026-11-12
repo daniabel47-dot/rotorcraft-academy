@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { SUBJECTS } from "@/lib/data/subjects";
 import { ProfileManager } from "@/lib/profileManager";
 import { TelemetryManager } from "@/lib/telemetry";
@@ -31,6 +32,7 @@ import {
 import { formatScoreBg } from "@/lib/utils";
 
 export default function StudentDashboardPage() {
+  const router = useRouter();
   const [profile, setProfile] = useState<UserProfile>(() => ProfileManager.getProfile());
 
   const [subjectScores, setSubjectScores] = useState<Record<string, { score: number; hours: number }>>({
@@ -203,15 +205,20 @@ export default function StudentDashboardPage() {
             return (
               <div
                 key={s.code}
-                onClick={() => setSelectedSubjectCode(s.code)}
+                onClick={() => router.push(`/student/history/${s.code}`)}
                 className="bg-canvas-pure rounded-xl border border-canvas-border p-5 shadow-card hover:border-cyan-400 dark:hover:border-cyan-500 hover:shadow-glow transition-all flex flex-col justify-between group cursor-pointer"
-                title={`Click to view historical test attempts & score progression for ${s.name}`}
+                title={`Click to view record of all past test attempts for ${s.name}`}
               >
                 <div>
                   <div className="flex items-center justify-between mb-3">
-                    <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-indigo-900 text-cyan-400">
+                    <Link
+                      href={`/student/history/${s.code}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-indigo-900 text-cyan-400 hover:bg-cyan-500 hover:text-indigo-950 transition-colors"
+                      title={`View test attempt records for ${s.code}`}
+                    >
                       {s.code}
-                    </span>
+                    </Link>
                     {/* Circular Score Gauge */}
                     <div className="flex items-center gap-1 font-mono text-xs font-bold">
                       <span className={`px-2 py-0.5 rounded border text-[11px] ${formatScoreBg(data.score)}`}>
@@ -220,17 +227,29 @@ export default function StudentDashboardPage() {
                     </div>
                   </div>
 
-                  <h3 className="font-bold text-slate-900 dark:text-white text-sm mb-1 group-hover:text-cyan-600 transition-colors">
-                    {s.name}
-                  </h3>
+                  <Link
+                    href={`/student/history/${s.code}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="block group/title mb-1"
+                    title={`View record of all past test attempts for ${s.name}`}
+                  >
+                    <h3 className="font-bold text-slate-900 dark:text-white text-sm group-hover/title:text-cyan-600 dark:group-hover/title:text-cyan-400 transition-colors hover:underline">
+                      {s.name}
+                    </h3>
+                  </Link>
+
                   <p className="text-slate-500 dark:text-slate-400 text-xs mb-3 line-clamp-2">
                     {s.description}
                   </p>
 
-                  <div className="text-[10px] font-bold text-cyan-600 dark:text-cyan-400 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform mb-3">
+                  <Link
+                    href={`/student/history/${s.code}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="text-[10px] font-bold text-cyan-600 dark:text-cyan-400 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform mb-3 hover:underline"
+                  >
                     <span>View test attempts & score delta</span>
                     <ChevronRight className="w-3 h-3" />
-                  </div>
+                  </Link>
                 </div>
 
                 <div>
@@ -368,13 +387,23 @@ export default function StudentDashboardPage() {
                 </p>
               </div>
 
-              <button
-                onClick={() => setSelectedSubjectCode(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                title="Close Audit Log"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2">
+                <Link
+                  href={`/student/history/${selectedSubjectObj.code}`}
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-cyan-300 dark:border-cyan-800 bg-cyan-50 dark:bg-cyan-950/60 text-xs font-bold text-cyan-700 dark:text-cyan-300 hover:bg-cyan-100 transition-colors"
+                >
+                  <span>Open Full History Page</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </Link>
+
+                <button
+                  onClick={() => setSelectedSubjectCode(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  title="Close Audit Log"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             {/* Subject Snapshot Metrics */}

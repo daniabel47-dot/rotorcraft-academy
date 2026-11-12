@@ -201,11 +201,36 @@ export const MOCK_ATO_STUDENTS: AtoStudentSummary[] = [
   },
 ];
 
+const CUSTOM_ATO_STUDENTS_KEY = "rotorcraft_custom_ato_students";
+
+export function getCustomAtoStudents(): AtoStudentSummary[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(CUSTOM_ATO_STUDENTS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomAtoStudent(student: AtoStudentSummary) {
+  if (typeof window === "undefined") return;
+  try {
+    const custom = getCustomAtoStudents();
+    const filtered = custom.filter((s) => s.id !== student.id);
+    localStorage.setItem(CUSTOM_ATO_STUDENTS_KEY, JSON.stringify([student, ...filtered]));
+    window.dispatchEvent(new Event("rotorcraft_users_updated"));
+  } catch (err) {
+    console.error("Failed to save custom ATO student:", err);
+  }
+}
+
 export function getAtoStudents(): AtoStudentSummary[] {
   if (typeof window === "undefined") return MOCK_ATO_STUDENTS;
   try {
     const profile = ProfileManager.getProfile();
-    return MOCK_ATO_STUDENTS.map((s, idx) =>
+    const custom = getCustomAtoStudents();
+    const base = MOCK_ATO_STUDENTS.map((s, idx) =>
       idx === 0 || s.id === "usr_student_01"
         ? {
             ...s,
@@ -214,6 +239,7 @@ export function getAtoStudents(): AtoStudentSummary[] {
           }
         : s
     );
+    return [...custom, ...base];
   } catch {
     return MOCK_ATO_STUDENTS;
   }

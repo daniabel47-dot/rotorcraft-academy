@@ -170,6 +170,198 @@ export const DEFAULT_TEST_SESSIONS: TestSession[] = [
       "Lateral Weight & Balance & Fuel Burn": { total: 2, correct: 1 },
     },
   },
+  // Air Law & Operational Procedures (72.0% -> 80.0% -> 85.0%)
+  {
+    session_id: "MOCK-0845",
+    user_id: "usr_student_01",
+    mode: "MOCK",
+    subject_code: "ALW_H",
+    started_at: "2026-11-11T16:00:00Z",
+    completed_at: "2026-11-11T16:38:00Z",
+    time_limit_seconds: 2700,
+    total_questions: 6,
+    score_percentage: 85.0,
+    passed: true,
+    answers: [],
+    sub_topic_breakdown: {
+      "General Operating Rules (CAR Part 91)": { total: 3, correct: 3 },
+      "Helicopter Specific Operations & Helipads": { total: 3, correct: 2 },
+    },
+  },
+  {
+    session_id: "PRAC-0720",
+    user_id: "usr_student_01",
+    mode: "PRACTICE",
+    subject_code: "ALW_H",
+    started_at: "2026-11-09T11:00:00Z",
+    completed_at: "2026-11-09T11:28:00Z",
+    time_limit_seconds: 2400,
+    total_questions: 6,
+    score_percentage: 80.0,
+    passed: true,
+    answers: [],
+    sub_topic_breakdown: {
+      "General Operating Rules (CAR Part 91)": { total: 3, correct: 2 },
+      "Helicopter Specific Operations & Helipads": { total: 3, correct: 3 },
+    },
+  },
+  {
+    session_id: "PRAC-0580",
+    user_id: "usr_student_01",
+    mode: "PRACTICE",
+    subject_code: "ALW_H",
+    started_at: "2026-11-05T14:00:00Z",
+    completed_at: "2026-11-05T14:26:00Z",
+    time_limit_seconds: 2400,
+    total_questions: 5,
+    score_percentage: 72.0,
+    passed: false,
+    answers: [],
+    sub_topic_breakdown: {
+      "General Operating Rules (CAR Part 91)": { total: 3, correct: 2 },
+      "Helicopter Specific Operations & Helipads": { total: 2, correct: 1 },
+    },
+  },
+  // Meteorology — Rotary Wing (71.5% -> 77.0%)
+  {
+    session_id: "MOCK-0830",
+    user_id: "usr_student_01",
+    mode: "MOCK",
+    subject_code: "MET_H",
+    started_at: "2026-11-12T09:10:00Z",
+    completed_at: "2026-11-12T09:44:00Z",
+    time_limit_seconds: 2400,
+    total_questions: 5,
+    score_percentage: 77.0,
+    passed: true,
+    answers: [],
+    sub_topic_breakdown: {
+      "Fog Classification & Rotor Blade Icing": { total: 3, correct: 2 },
+      "Wind Systems, Microbursts & Mountain Waves": { total: 2, correct: 2 },
+    },
+  },
+  {
+    session_id: "PRAC-0710",
+    user_id: "usr_student_01",
+    mode: "PRACTICE",
+    subject_code: "MET_H",
+    started_at: "2026-11-08T15:00:00Z",
+    completed_at: "2026-11-08T15:32:00Z",
+    time_limit_seconds: 2400,
+    total_questions: 5,
+    score_percentage: 71.5,
+    passed: false,
+    answers: [],
+    sub_topic_breakdown: {
+      "Fog Classification & Rotor Blade Icing": { total: 3, correct: 2 },
+      "Wind Systems, Microbursts & Mountain Waves": { total: 2, correct: 1 },
+    },
+  },
+  // Human Performance & Limitations (78.0% -> 84.0%)
+  {
+    session_id: "MOCK-0815",
+    user_id: "usr_student_01",
+    mode: "MOCK",
+    subject_code: "HP_H",
+    started_at: "2026-11-11T13:50:00Z",
+    completed_at: "2026-11-11T14:22:00Z",
+    time_limit_seconds: 2400,
+    total_questions: 5,
+    score_percentage: 84.0,
+    passed: true,
+    answers: [],
+    sub_topic_breakdown: {
+      "Vestibular & Visual Illusions": { total: 3, correct: 3 },
+      "Aviation Hypoxia & Hyperventilation": { total: 2, correct: 1 },
+    },
+  },
+  {
+    session_id: "PRAC-0690",
+    user_id: "usr_student_01",
+    mode: "PRACTICE",
+    subject_code: "HP_H",
+    started_at: "2026-11-06T10:00:00Z",
+    completed_at: "2026-11-06T10:28:00Z",
+    time_limit_seconds: 2400,
+    total_questions: 5,
+    score_percentage: 78.0,
+    passed: true,
+    answers: [],
+    sub_topic_breakdown: {
+      "Vestibular & Visual Illusions": { total: 3, correct: 2 },
+      "Aviation Hypoxia & Hyperventilation": { total: 2, correct: 2 },
+    },
+  },
+  // Navigation & Flight Plotting (68.0% -> 75.0%)
+  {
+    session_id: "MOCK-0810",
+    user_id: "usr_student_01",
+    mode: "MOCK",
+    subject_code: "NAV_H",
+    started_at: "2026-11-12T07:00:00Z",
+    completed_at: "2026-11-12T07:46:00Z",
+    time_limit_seconds: 3000,
+    total_questions: 6,
+    score_percentage: 75.0,
+    passed: true,
+    answers: [],
+    sub_topic_breakdown: {
+      "Magnetism, Variation & Compass Errors": { total: 3, correct: 2 },
+      "Dead Reckoning & E6B Computer Navigation": { total: 3, correct: 2 },
+    },
+  },
+  {
+    session_id: "PRAC-0705",
+    user_id: "usr_student_01",
+    mode: "PRACTICE",
+    subject_code: "NAV_H",
+    started_at: "2026-11-08T11:30:00Z",
+    completed_at: "2026-11-08T12:05:00Z",
+    time_limit_seconds: 2700,
+    total_questions: 6,
+    score_percentage: 68.0,
+    passed: false,
+    answers: [],
+    sub_topic_breakdown: {
+      "Magnetism, Variation & Compass Errors": { total: 3, correct: 2 },
+      "Dead Reckoning & E6B Computer Navigation": { total: 3, correct: 2 },
+    },
+  },
+  // Radiotelephony & Communications (82.5% -> 88.0%)
+  {
+    session_id: "MOCK-0850",
+    user_id: "usr_student_01",
+    mode: "MOCK",
+    subject_code: "COM_H",
+    started_at: "2026-11-12T10:30:00Z",
+    completed_at: "2026-11-12T10:55:00Z",
+    time_limit_seconds: 2100,
+    total_questions: 5,
+    score_percentage: 88.0,
+    passed: true,
+    answers: [],
+    sub_topic_breakdown: {
+      "Helicopter Aerodrome & Off-Field Callouts": { total: 3, correct: 3 },
+      "Emergency Distress & Urgency Phraseology": { total: 2, correct: 1 },
+    },
+  },
+  {
+    session_id: "PRAC-0730",
+    user_id: "usr_student_01",
+    mode: "PRACTICE",
+    subject_code: "COM_H",
+    started_at: "2026-11-10T16:20:00Z",
+    completed_at: "2026-11-10T16:48:00Z",
+    time_limit_seconds: 2100,
+    total_questions: 5,
+    score_percentage: 82.5,
+    passed: true,
+    answers: [],
+    sub_topic_breakdown: {
+      "Helicopter Aerodrome & Off-Field Callouts": { total: 3, correct: 2 },
+      "Emergency Distress & Urgency Phraseology": { total: 2, correct: 2 },
+    },
+  },
 ];
 
 export class TelemetryManager {
@@ -338,7 +530,12 @@ export class TelemetryManager {
     scoreDelta: number | null; // difference from previous most recent attempt
   }[] {
     const all = this.getTestSessions();
-    const matching = all.filter((s) => s.subject_code === subjectCode);
+    let matching = all.filter((s) => s.subject_code === subjectCode);
+
+    // If none found in storage for this subject, fall back to baseline seeded sessions
+    if (matching.length === 0) {
+      matching = DEFAULT_TEST_SESSIONS.filter((s) => s.subject_code === subjectCode);
+    }
 
     // Sort chronologically (oldest to newest) to accurately compute the progression delta
     const chronological = [...matching].sort(

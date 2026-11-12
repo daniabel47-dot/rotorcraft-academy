@@ -113,6 +113,8 @@ export interface UserProfile {
   id: string;
   name: string;
   email: string;
+  password?: string;
+  initialPassword?: string;
   role: UserRole;
   status?: UserAccessStatus;
   statusReason?: string;
@@ -141,6 +143,7 @@ export interface AtoStudentSummary {
   id: string;
   name: string;
   email: string;
+  password?: string;
   enrolledDate: string;
   daysRemaining: number;
   overallScore: number;

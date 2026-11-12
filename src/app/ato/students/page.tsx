@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { getAtoStudents } from "@/lib/data/mockStore";
+import { getAtoStudents, saveCustomAtoStudent } from "@/lib/data/mockStore";
 import { ProfileManager } from "@/lib/profileManager";
+import { UserManager } from "@/lib/userManager";
 import { AtoStudentSummary } from "@/types";
 import { 
   Users, 
@@ -13,8 +14,17 @@ import {
   CheckCircle2, 
   Clock, 
   Award, 
-  FileCheck,
-  ChevronRight
+  FileCheck, 
+  ChevronRight,
+  Eye,
+  EyeOff,
+  Key,
+  Sparkles,
+  Copy,
+  Check,
+  X,
+  ShieldCheck,
+  ExternalLink
 } from "lucide-react";
 import { formatScoreBg } from "@/lib/utils";
 
@@ -22,7 +32,20 @@ export default function AtoStudentsPage() {
   const [students, setStudents] = useState<AtoStudentSummary[]>(getAtoStudents);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteName, setInviteName] = useState("");
+  const [invitePassword, setInvitePassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [inviteSuccess, setInviteSuccess] = useState(false);
+  const [dispatchedEmail, setDispatchedEmail] = useState<{
+    studentName: string;
+    studentEmail: string;
+    password: string;
+    enrolledDate: string;
+    passType: string;
+    atoName: string;
+  } | null>(null);
+  const [hasCopiedEmail, setHasCopiedEmail] = useState(false);
+  const [hasCopiedCreds, setHasCopiedCreds] = useState(false);
+  const [viewingPasswordStudentId, setViewingPasswordStudentId] = useState<string | null>(null);
 
   useEffect(() => {
     const sync = () => {
@@ -45,15 +68,54 @@ export default function AtoStudentsPage() {
     };
   }, []);
 
+  const generateSuggestedPassword = () => {
+    const prefixes = ["Rotor", "Heli", "Flight", "Alpha", "Sierra", "Tango", "Zulu"];
+    const prefix = prefixes[Math.floor(Math.random() * prefixes.length)];
+    const num = Math.floor(100 + Math.random() * 900);
+    const specialChars = ["!", "#", "@", "$", "*"];
+    const special = specialChars[Math.floor(Math.random() * specialChars.length)];
+    const pass = `${prefix}${special}${num}`;
+    setInvitePassword(pass);
+    setShowPassword(true);
+  };
+
   const handleInvite = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inviteEmail || !inviteName) return;
+    if (!inviteEmail || !inviteName || !invitePassword) return;
 
+    if (invitePassword.length < 6) {
+      alert("Password must be at least 6 characters.");
+      return;
+    }
+
+    const enrolledDateStr = new Date().toISOString().split("T")[0];
+
+    // 1. Create user in UserManager so credentials work across system and admin console
+    const createdUser = UserManager.createUser({
+      name: inviteName.trim(),
+      email: inviteEmail.trim(),
+      password: invitePassword.trim(),
+      initialPassword: invitePassword.trim(),
+      role: "STUDENT",
+      status: "ACTIVE",
+      phone: "",
+      flightSchool: "Pretoria Helicopter Training Academy [ATO 0184]",
+      ato_id: "ATO_0184",
+      ato_name: "Pretoria Helicopter Training Academy",
+      primaryHelicopter: "Robinson R44 Raven II",
+      access_expires_at: new Date(Date.now() + 180 * 24 * 60 * 60 * 1000).toISOString(),
+      active_pass_type: "6_MONTH",
+      student_flight_hours: 0,
+      readiness_status: "NOT_READY",
+    });
+
+    // 2. Create in AtoStudentSummary
     const newStudent: AtoStudentSummary = {
-      id: `usr_student_${Date.now()}`,
-      name: inviteName,
-      email: inviteEmail,
-      enrolledDate: new Date().toISOString().split("T")[0],
+      id: createdUser.id,
+      name: inviteName.trim(),
+      email: inviteEmail.trim(),
+      password: invitePassword.trim(),
+      enrolledDate: enrolledDateStr,
       daysRemaining: 180,
       overallScore: 0,
       completedMocks: 0,
@@ -71,11 +133,59 @@ export default function AtoStudentsPage() {
       },
     };
 
+    saveCustomAtoStudent(newStudent);
     setStudents((prev) => [newStudent, ...prev]);
+
+    // 3. Set dispatched email preview with credentials included
+    setDispatchedEmail({
+      studentName: inviteName.trim(),
+      studentEmail: inviteEmail.trim(),
+      password: invitePassword.trim(),
+      enrolledDate: enrolledDateStr,
+      passType: "180-Day SACAA PPL(H) Ground Theory Pass",
+      atoName: "Pretoria Helicopter Training Academy (ATO 0184)",
+    });
+
     setInviteEmail("");
     setInviteName("");
+    setInvitePassword("");
     setInviteSuccess(true);
-    setTimeout(() => setInviteSuccess(false), 4000);
+    setTimeout(() => setInviteSuccess(false), 5000);
+  };
+
+  const handleCopyCredentials = () => {
+    if (!dispatchedEmail) return;
+    const text = `Username / Email: ${dispatchedEmail.studentEmail}\nPassword: ${dispatchedEmail.password}\nPortal URL: https://rotorcraftacademy.co.za/login`;
+    navigator.clipboard.writeText(text);
+    setHasCopiedCreds(true);
+    setTimeout(() => setHasCopiedCreds(false), 3000);
+  };
+
+  const handleCopyEmailText = () => {
+    if (!dispatchedEmail) return;
+    const emailContent = `Subject: Official Welcome & Portal Login Credentials — SACAA PPL(H) Ground School
+From: Pretoria Helicopter Training Academy <cfi@pretoriahelicopters.co.za>
+To: ${dispatchedEmail.studentName} <${dispatchedEmail.studentEmail}>
+
+Dear ${dispatchedEmail.studentName},
+
+Welcome to Pretoria Helicopter Training Academy's SACAA PPL(H) Ground School portal. Your flight school has provisioned your active ground theory seat under a 180-Day Access Pass.
+
+Your Portal Login Credentials:
+------------------------------------------
+Portal URL: https://rotorcraftacademy.co.za/login
+Username / Email: ${dispatchedEmail.studentEmail}
+Temporary Password: ${dispatchedEmail.password}
+Access Validity: 180 Days Active SACAA Ground Theory Pass
+------------------------------------------
+
+Please log in, review your 8 SACAA subject readiness meters, and begin your practice tests and timed mock exams.
+
+Safe flying,
+Pretoria Helicopter Training Academy (ATO 0184)`;
+    navigator.clipboard.writeText(emailContent);
+    setHasCopiedEmail(true);
+    setTimeout(() => setHasCopiedEmail(false), 3000);
   };
 
   return (
@@ -107,81 +217,314 @@ export default function AtoStudentsPage() {
         </div>
       </div>
 
-      {/* Invite Cadet Box */}
-      <div className="bg-white rounded-2xl border border-canvas-border p-6 shadow-card">
-        <h3 className="text-sm font-bold uppercase tracking-wider text-indigo-950 mb-3 flex items-center gap-2">
-          <UserPlus className="w-4 h-4 text-cyan-600" />
-          Assign Flight School Seat to New Helicopter Cadet
-        </h3>
+      {/* Invite Cadet Box with Mandatory Password Creation */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 p-6 shadow-card">
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-indigo-950 dark:text-white flex items-center gap-2">
+            <UserPlus className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+            Assign Flight School Seat & Provision Cadet Credentials
+          </h3>
+          <span className="text-[11px] font-mono text-cyan-700 dark:text-cyan-400 font-semibold hidden sm:inline">
+            180-Day Access Pass • Email Automated
+          </span>
+        </div>
 
         {inviteSuccess && (
-          <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs flex items-center gap-2 font-semibold">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            <span>Pass provisioned! Instant activation link dispatched to student email.</span>
+          <div className="mb-4 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-2 font-semibold animate-fadeIn">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+            <span>Cadet seat created and active! Onboarding email with credentials dispatched successfully.</span>
           </div>
         )}
 
-        <form onSubmit={handleInvite} className="grid sm:grid-cols-3 gap-3">
-          <input
-            type="text"
-            required
-            value={inviteName}
-            onChange={(e) => setInviteName(e.target.value)}
-            placeholder="Cadet Full Name (e.g. Johan Botha)"
-            className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
-          />
-          <input
-            type="email"
-            required
-            value={inviteEmail}
-            onChange={(e) => setInviteEmail(e.target.value)}
-            placeholder="cadet@email.co.za"
-            className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
-          />
-          <button
-            type="submit"
-            className="px-5 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs flex items-center justify-center gap-2 transition-colors shadow-sm"
-          >
-            <Send className="w-4 h-4" />
-            <span>Issue 180-Day Seat</span>
-          </button>
+        <form onSubmit={handleInvite} className="space-y-4">
+          <div className="grid sm:grid-cols-3 gap-3">
+            <div>
+              <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block mb-1">
+                Cadet Full Name <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={inviteName}
+                onChange={(e) => setInviteName(e.target.value)}
+                placeholder="e.g. Johan Botha"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
+              />
+            </div>
+
+            <div>
+              <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block mb-1">
+                Cadet Email Address <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="email"
+                required
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+                placeholder="cadet@aviation.co.za"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                  User Password <span className="text-rose-500">*</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={generateSuggestedPassword}
+                  className="text-[10px] text-cyan-600 dark:text-cyan-400 font-bold hover:underline flex items-center gap-1"
+                  title="Generate a secure temporary password"
+                >
+                  <Sparkles className="w-3 h-3 text-cyan-500" />
+                  <span>Generate</span>
+                </button>
+              </div>
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={6}
+                  value={invitePassword}
+                  onChange={(e) => setInvitePassword(e.target.value)}
+                  placeholder="Enter or generate password..."
+                  className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-mono bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                  title={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <Mail className="w-4 h-4 text-cyan-600 dark:text-cyan-400 flex-shrink-0" />
+              <span>
+                The created password will be <strong>included in the automated onboarding email</strong> dispatched to the cadet.
+              </span>
+            </div>
+
+            <button
+              type="submit"
+              className="px-6 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs flex items-center justify-center gap-2 transition-colors shadow-sm self-start sm:self-auto"
+            >
+              <Send className="w-4 h-4" />
+              <span>Enroll Cadet & Send Credentials</span>
+            </button>
+          </div>
         </form>
       </div>
 
+      {/* Dispatched Email Preview Modal */}
+      {dispatchedEmail && (
+        <div className="fixed inset-0 z-50 bg-indigo-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-2xl max-w-xl w-full overflow-hidden animate-fadeIn">
+            {/* Header */}
+            <div className="p-5 border-b border-canvas-border dark:border-slate-800 flex items-center justify-between bg-cyan-50/60 dark:bg-cyan-950/30">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-cyan-100 dark:bg-cyan-900/60 text-cyan-700 dark:text-cyan-300 flex items-center justify-center font-bold">
+                  <Mail className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-slate-900 dark:text-white">
+                    Official Onboarding Email Dispatched
+                  </h3>
+                  <div className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 font-semibold flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Credentials included in dispatched message</span>
+                  </div>
+                </div>
+              </div>
+              <button
+                onClick={() => setDispatchedEmail(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Email Canvas Preview */}
+            <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
+              {/* Email Envelope Meta */}
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs space-y-1.5 font-mono">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500 dark:text-slate-400">FROM:</span>
+                  <span className="font-bold text-slate-900 dark:text-slate-100">{dispatchedEmail.atoName} &lt;cfi@pretoriahelicopters.co.za&gt;</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500 dark:text-slate-400">TO:</span>
+                  <span className="font-bold text-slate-900 dark:text-slate-100">{dispatchedEmail.studentName} &lt;{dispatchedEmail.studentEmail}&gt;</span>
+                </div>
+                <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-700 pt-1.5">
+                  <span className="text-slate-500 dark:text-slate-400">SUBJECT:</span>
+                  <span className="font-semibold text-indigo-950 dark:text-cyan-300">Official Welcome & SACAA PPL(H) Portal Login Credentials</span>
+                </div>
+              </div>
+
+              {/* Email Body Content */}
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs space-y-3 leading-relaxed text-slate-700 dark:text-slate-300">
+                <p>
+                  Dear <strong>{dispatchedEmail.studentName}</strong>,
+                </p>
+                <p>
+                  Welcome to <strong>{dispatchedEmail.atoName}</strong>. Your flight instructor has enrolled you into the SACAA PPL(H) Ground School examination preparation platform under an active <strong>180-Day License Seat</strong>.
+                </p>
+
+                {/* Highlighted Credentials Box */}
+                <div className="my-3 p-4 rounded-xl bg-indigo-950 text-white border border-indigo-900 space-y-2.5">
+                  <div className="flex items-center justify-between border-b border-indigo-900 pb-2">
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-cyan-400 font-bold flex items-center gap-1.5">
+                      <Key className="w-3.5 h-3.5" />
+                      <span>Cadet Access Credentials</span>
+                    </span>
+                    <button
+                      onClick={handleCopyCredentials}
+                      className="px-2 py-0.5 rounded bg-indigo-900 hover:bg-indigo-850 text-cyan-300 text-[10px] font-bold flex items-center gap-1 transition-colors border border-indigo-800"
+                    >
+                      {hasCopiedCreds ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                      <span>{hasCopiedCreds ? "Copied!" : "Copy Creds"}</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono">
+                    <div>
+                      <span className="text-[10px] text-slate-400 uppercase block">Portal URL</span>
+                      <span className="text-cyan-300 font-bold">https://rotorcraftacademy.co.za/login</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-slate-400 uppercase block">Username / Email</span>
+                      <span className="text-white font-bold">{dispatchedEmail.studentEmail}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-slate-400 uppercase block">Initial Password</span>
+                      <span className="text-amber-300 font-bold bg-indigo-900/80 px-1.5 py-0.5 rounded border border-indigo-800 inline-block">
+                        {dispatchedEmail.password}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-slate-400 uppercase block">Access Duration</span>
+                      <span className="text-emerald-400 font-bold">180 Days Active</span>
+                    </div>
+                  </div>
+                </div>
+
+                <p>
+                  You may log in immediately to complete your ground syllabus diagnostics, practice mode drills, and official SACAA timed mock examinations.
+                </p>
+
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+                  <p>Safe flying & rotary theory excellence,</p>
+                  <p className="font-semibold text-slate-800 dark:text-slate-200">Pretoria Helicopter Training Academy Flight Deck</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Footer Actions */}
+            <div className="p-4 border-t border-canvas-border dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={handleCopyEmailText}
+                className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 transition-colors"
+              >
+                {hasCopiedEmail ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-500" />}
+                <span>{hasCopiedEmail ? "Email Copied!" : "Copy Full Email"}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setDispatchedEmail(null)}
+                className="px-5 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 text-xs font-bold transition-colors"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Roster Cards List */}
-      <div className="bg-white rounded-2xl border border-canvas-border shadow-card overflow-hidden">
-        <div className="p-6 border-b border-canvas-border">
-          <h3 className="font-bold text-indigo-950 text-base">Active Enrolled Cadets ({students.length})</h3>
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-card overflow-hidden">
+        <div className="p-6 border-b border-canvas-border dark:border-slate-800 flex items-center justify-between">
+          <h3 className="font-bold text-indigo-950 dark:text-white text-base">Active Enrolled Cadets ({students.length})</h3>
+          <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+            Pretoria Helicopter Training Academy Cohort
+          </span>
         </div>
 
-        <div className="divide-y divide-slate-100">
+        <div className="divide-y divide-slate-100 dark:divide-slate-800">
           {students.map((st) => {
             const isCleared = st.overallScore >= 75;
+            const isViewingPassword = viewingPasswordStudentId === st.id;
+
             return (
-              <div key={st.id} className="p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors">
+              <div key={st.id} className="p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
                 <div>
                   <div className="flex items-center gap-2">
-                    <h4 className="font-bold text-slate-900 text-base">{st.name}</h4>
+                    <h4 className="font-bold text-slate-900 dark:text-slate-100 text-base">{st.name}</h4>
                     {isCleared && (
-                      <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                      <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300">
                         CLEARED ≥ 75%
                       </span>
                     )}
                   </div>
-                  <div className="text-xs text-slate-500 font-mono mt-0.5">
+                  <div className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">
                     {st.email} • Enrolled on {st.enrolledDate} • {st.daysRemaining} Days remaining
                   </div>
 
-                  <div className="mt-3 flex items-center gap-4 text-xs text-slate-600">
-                    <span>Mocks: <strong>{st.completedMocks}</strong></span>
+                  {/* Password Display / Resend for ATO Instructor */}
+                  {st.password && (
+                    <div className="mt-2 inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+                      <Key className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">Created Password:</span>
+                      <span className="font-mono font-bold text-indigo-950 dark:text-cyan-300">
+                        {isViewingPassword ? st.password : "••••••••"}
+                      </span>
+                      <button
+                        onClick={() => setViewingPasswordStudentId(isViewingPassword ? null : st.id)}
+                        className="text-[10px] text-cyan-700 dark:text-cyan-400 hover:underline font-semibold ml-1"
+                      >
+                        {isViewingPassword ? "Hide" : "Show"}
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="mt-3 flex items-center gap-4 text-xs text-slate-600 dark:text-slate-400">
+                    <span>Mocks: <strong className="text-slate-900 dark:text-white">{st.completedMocks}</strong></span>
                     <span>•</span>
-                    <span>Study Time: <strong>{st.totalStudyHours} hrs</strong></span>
+                    <span>Study Time: <strong className="text-slate-900 dark:text-white">{st.totalStudyHours} hrs</strong></span>
                     <span>•</span>
-                    <span>Overall: <strong className={isCleared ? "text-emerald-700" : "text-amber-700"}>{st.overallScore.toFixed(1)}%</strong></span>
+                    <span>Overall: <strong className={isCleared ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}>{st.overallScore.toFixed(1)}%</strong></span>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-3">
+                  {st.password && (
+                    <button
+                      onClick={() => {
+                        setDispatchedEmail({
+                          studentName: st.name,
+                          studentEmail: st.email,
+                          password: st.password || "",
+                          enrolledDate: st.enrolledDate,
+                          passType: "180-Day SACAA PPL(H) Ground Theory Pass",
+                          atoName: "Pretoria Helicopter Training Academy (ATO 0184)",
+                        });
+                      }}
+                      className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                      title="View Dispatched Onboarding Credential Email"
+                    >
+                      <Mail className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                      <span>View Email</span>
+                    </button>
+                  )}
+
                   {isCleared && (
                     <Link
                       href={`/ato/reports?studentId=${st.id}`}
