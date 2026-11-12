@@ -12,7 +12,8 @@ import {
   HelpCircle,
   Send,
   RotateCcw,
-  ChevronRight
+  ChevronRight,
+  Shuffle
 } from "lucide-react";
 
 interface QuestionCardProps {
@@ -22,6 +23,7 @@ interface QuestionCardProps {
   isSubmitted?: boolean;
   onSubmitAnswer?: () => void;
   onResetAnswer?: () => void;
+  onShuffleOptions?: () => void;
   showImmediateFeedback?: boolean; // true in Practice Mode, false in Timed Mock Mode
   isFlaggedForReview?: boolean;
   onToggleFlag?: () => void;
@@ -38,6 +40,7 @@ export function QuestionCard({
   isSubmitted = false,
   onSubmitAnswer,
   onResetAnswer,
+  onShuffleOptions,
   showImmediateFeedback = true,
   isFlaggedForReview = false,
   onToggleFlag,
@@ -71,6 +74,18 @@ export function QuestionCard({
         </div>
 
         <div className="flex items-center gap-2">
+          {/* Shuffle Choices Button */}
+          {onShuffleOptions && (
+            <button
+              onClick={onShuffleOptions}
+              title="Randomize choice order (A-D)"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-50 text-slate-700 border border-slate-200 hover:bg-cyan-50 hover:border-cyan-300 hover:text-cyan-900 transition-all shadow-xs"
+            >
+              <Shuffle className="w-3.5 h-3.5 text-cyan-600" />
+              <span>Shuffle Choices</span>
+            </button>
+          )}
+
           {/* Mark for Review Button */}
           {onToggleFlag && (
             <button

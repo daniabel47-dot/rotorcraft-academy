@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, Suspense } from "react";
+import React, { useState, useMemo, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { SUBJECTS } from "@/lib/data/subjects";
 import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
@@ -8,6 +8,7 @@ import { QuestionCard } from "@/components/exam/QuestionCard";
 import { AiTutorDrawer } from "@/components/tutor/AiTutorDrawer";
 import { SubjectCode, Question } from "@/types";
 import { TelemetryManager } from "@/lib/telemetry";
+import { shuffleQuestionsWithOptions, shuffleQuestionOptions } from "@/lib/utils";
 import { 
   Filter, 
   RotateCcw, 
@@ -16,7 +17,8 @@ import {
   BookOpen, 
   Sparkles,
   Bot,
-  CheckCircle2
+  CheckCircle2,
+  Shuffle
 } from "lucide-react";
 
 function PracticeModeContent() {
@@ -31,8 +33,8 @@ function PracticeModeContent() {
   const [flaggedQuestions, setFlaggedQuestions] = useState<Set<string>>(new Set());
   const [aiTutorOpen, setAiTutorOpen] = useState(false);
 
-  // Filter questions based on selected subject and subtopic
-  const filteredQuestions = useMemo(() => {
+  // Filter base questions based on selected subject and subtopic
+  const baseQuestions = useMemo(() => {
     return INITIAL_QUESTIONS.filter((q) => {
       if (selectedSubject !== "ALL" && q.subject_code !== selectedSubject) return false;
       if (selectedSubTopic !== "ALL" && q.sub_topic_id !== selectedSubTopic) return false;
@@ -40,6 +42,15 @@ function PracticeModeContent() {
     });
   }, [selectedSubject, selectedSubTopic]);
 
+  // Questions with randomized options for the session
+  const [shuffledQuestions, setShuffledQuestions] = useState<Question[]>([]);
+
+  // Randomize question options whenever base questions change
+  useEffect(() => {
+    setShuffledQuestions(shuffleQuestionsWithOptions(baseQuestions));
+  }, [baseQuestions]);
+
+  const filteredQuestions = shuffledQuestions.length > 0 ? shuffledQuestions : baseQuestions;
   const currentQuestion: Question | undefined = filteredQuestions[currentIndex] || filteredQuestions[0];
 
   const handleSelectOption = (optionId: 'A' | 'B' | 'C' | 'D') => {
@@ -48,6 +59,29 @@ function PracticeModeContent() {
       ...prev,
       [currentQuestion.question_id]: optionId,
     }));
+  };
+
+  const handleShuffleCurrentQuestion = () => {
+    if (!currentQuestion) return;
+    setShuffledQuestions((prev) =>
+      prev.map((q) => (q.question_id === currentQuestion.question_id ? shuffleQuestionOptions(q) : q))
+    );
+    // Reset selection and submitted state for this question so user can answer with new layout
+    setAnswers((prev) => {
+      const next = { ...prev };
+      delete next[currentQuestion.question_id];
+      return next;
+    });
+    setSubmittedAnswers((prev) => ({
+      ...prev,
+      [currentQuestion.question_id]: false,
+    }));
+  };
+
+  const handleShuffleAllQuestions = () => {
+    setShuffledQuestions(shuffleQuestionsWithOptions(baseQuestions));
+    setAnswers({});
+    setSubmittedAnswers({});
   };
 
   const handleSubmitAnswer = () => {
@@ -81,6 +115,13 @@ function PracticeModeContent() {
       ...prev,
       [currentQuestion.question_id]: false,
     }));
+  };
+
+  const handleResetSession = () => {
+    setAnswers({});
+    setSubmittedAnswers({});
+    setCurrentIndex(0);
+    setShuffledQuestions(shuffleQuestionsWithOptions(baseQuestions));
   };
 
   const handleNextQuestion = () => {
@@ -164,12 +205,17 @@ function PracticeModeContent() {
           )}
 
           <button
-            onClick={() => {
-              setAnswers({});
-              setSubmittedAnswers({});
-              setCurrentIndex(0);
-            }}
-            className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            onClick={handleShuffleAllQuestions}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 bg-white hover:bg-cyan-50 hover:border-cyan-300 hover:text-cyan-900 transition-colors shadow-xs"
+            title="Randomize choice order (A-D) for all questions in this session"
+          >
+            <Shuffle className="w-3.5 h-3.5 text-cyan-600" />
+            <span>Shuffle All Choices</span>
+          </button>
+
+          <button
+            onClick={handleResetSession}
+            className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors"
             title="Reset session answers"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -188,6 +234,7 @@ function PracticeModeContent() {
             isSubmitted={submittedAnswers[currentQuestion.question_id] || false}
             onSubmitAnswer={handleSubmitAnswer}
             onResetAnswer={handleResetAnswer}
+            onShuffleOptions={handleShuffleCurrentQuestion}
             onNextQuestion={currentIndex < filteredQuestions.length - 1 ? handleNextQuestion : undefined}
             showImmediateFeedback={true}
             isFlaggedForReview={flaggedQuestions.has(currentQuestion.question_id)}

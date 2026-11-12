@@ -10,6 +10,7 @@ import { QuestionGridNav } from "@/components/exam/QuestionGridNav";
 import { ExamResultModal } from "@/components/exam/ExamResultModal";
 import { SubjectCode, Question, TestSession } from "@/types";
 import { TelemetryManager } from "@/lib/telemetry";
+import { shuffleQuestionsWithOptions } from "@/lib/utils";
 import { 
   Clock, 
   ShieldAlert, 
@@ -37,14 +38,23 @@ function MockExamContent() {
 
   const activeSubjectObj = SUBJECTS.find((s) => s.code === selectedSubject) || SUBJECTS[0];
 
-  // Prepare questions for mock exam: take from initial questions
-  const examQuestions: Question[] = React.useMemo(() => {
-    const subjectMatches = INITIAL_QUESTIONS.filter((q) => q.subject_code === selectedSubject);
-    if (subjectMatches.length > 0) return subjectMatches;
-    return INITIAL_QUESTIONS;
-  }, [selectedSubject]);
+  // Prepare questions for mock exam: take from initial questions with randomized option choices
+  const [examQuestions, setExamQuestions] = useState<Question[]>([]);
 
-  const currentQuestion = examQuestions[currentIndex] || examQuestions[0];
+  const handleStartExam = () => {
+    const subjectMatches = INITIAL_QUESTIONS.filter((q) => q.subject_code === selectedSubject);
+    const pool = subjectMatches.length > 0 ? subjectMatches : INITIAL_QUESTIONS;
+    const randomized = shuffleQuestionsWithOptions(pool);
+    setExamQuestions(randomized);
+    setUserAnswers({});
+    setFlaggedIndices(new Set());
+    setCurrentIndex(0);
+    setExamStarted(true);
+    setExamSubmitted(false);
+    setReviewMode(false);
+  };
+
+  const currentQuestion = examQuestions[currentIndex] || examQuestions[0] || INITIAL_QUESTIONS[0];
 
   const handleSelectOption = (optionId: 'A' | 'B' | 'C' | 'D') => {
     if (examSubmitted && !reviewMode) return;
@@ -210,14 +220,7 @@ function MockExamContent() {
 
           {/* Launch Button */}
           <button
-            onClick={() => {
-              setUserAnswers({});
-              setFlaggedIndices(new Set());
-              setCurrentIndex(0);
-              setExamStarted(true);
-              setExamSubmitted(false);
-              setReviewMode(false);
-            }}
+            onClick={handleStartExam}
             className="w-full py-3.5 px-6 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-black text-sm flex items-center justify-center gap-2 transition-all shadow-glow"
           >
             <Play className="w-4 h-4 fill-indigo-950" />
@@ -285,6 +288,7 @@ function MockExamContent() {
             selectedOptionId={userAnswers[currentIndex] || null}
             onSelectOption={handleSelectOption}
             showImmediateFeedback={reviewMode}
+            isSubmitted={reviewMode}
             isFlaggedForReview={flaggedIndices.has(currentIndex)}
             onToggleFlag={!reviewMode ? handleToggleFlag : undefined}
             questionNumber={currentIndex + 1}

@@ -19,15 +19,15 @@ export const INITIAL_QUESTIONS: Question[] = [
       },
       {
         option_id: "B",
-        text: "Through blade flapping: the advancing blade flaps up decreasing its angle of attack, while the retreating blade flaps down increasing its angle of attack.",
-        is_correct: true,
-        explanation: "Correct. Blade flapping changes relative wind velocity vectors. Upward flapping on the advancing blade decreases angle of attack, and downward flapping on the retreating blade increases angle of attack, equalizing lift across the rotor disc."
-      },
-      {
-        option_id: "C",
         text: "By utilizing cyclic feathering inputs controlled strictly by the automatic flight control system (AFCS).",
         is_correct: false,
         explanation: "Incorrect. Blade flapping is an inherent aerodynamic response in teetering rotor heads, not dependent on AFCS."
+      },
+      {
+        option_id: "C",
+        text: "Through blade flapping: the advancing blade flaps up decreasing its angle of attack, while the retreating blade flaps down increasing its angle of attack.",
+        is_correct: true,
+        explanation: "Correct. Blade flapping changes relative wind velocity vectors. Upward flapping on the advancing blade decreases angle of attack, and downward flapping on the retreating blade increases angle of attack, equalizing lift across the rotor disc."
       },
       {
         option_id: "D",
@@ -50,15 +50,15 @@ export const INITIAL_QUESTIONS: Question[] = [
     options: [
       {
         option_id: "A",
-        text: "At the 12 o'clock position directly over the nose.",
-        is_correct: false,
-        explanation: "Incorrect. Due to gyroscopic precession, the result of an applied force occurs approximately 90 degrees later in the direction of rotation."
-      },
-      {
-        option_id: "B",
         text: "At the 9 o'clock position (left side of the rotor disc).",
         is_correct: true,
         explanation: "Correct. On a counter-clockwise rotating rotor system, 90 degrees in the direction of rotation from 12 o'clock is the 9 o'clock position (left flank), resulting in disc tilt."
+      },
+      {
+        option_id: "B",
+        text: "At the 12 o'clock position directly over the nose.",
+        is_correct: false,
+        explanation: "Incorrect. Due to gyroscopic precession, the result of an applied force occurs approximately 90 degrees later in the direction of rotation."
       },
       {
         option_id: "C",
@@ -93,21 +93,21 @@ export const INITIAL_QUESTIONS: Question[] = [
       },
       {
         option_id: "B",
-        text: "To relieve bending stresses caused by Coriolis effect (conservation of angular momentum) as the blades flap up and down.",
-        is_correct: true,
-        explanation: "Correct. As a rotor blade flaps upward, its center of mass moves closer to the axis of rotation. By the law of conservation of angular momentum, the blade accelerates forward (leads); when flapping down, it decelerates (lags). Drag hinges relieve the root bending stresses."
-      },
-      {
-        option_id: "C",
         text: "To prevent teetering limits from causing catastrophic mast bumping during low-G maneuvers.",
         is_correct: false,
         explanation: "Incorrect. Mast bumping occurs on two-bladed semi-rigid teetering systems, not articulated heads with drag hinges."
       },
       {
-        option_id: "D",
+        option_id: "C",
         text: "To increase total rotor thrust when hovering at high density altitudes.",
         is_correct: false,
         explanation: "Incorrect. Lead-lag hinges are structural stress-relief components and do not increase aerodynamic thrust."
+      },
+      {
+        option_id: "D",
+        text: "To relieve bending stresses caused by Coriolis effect (conservation of angular momentum) as the blades flap up and down.",
+        is_correct: true,
+        explanation: "Correct. As a rotor blade flaps upward, its center of mass moves closer to the axis of rotation. By the law of conservation of angular momentum, the blade accelerates forward (leads); when flapping down, it decelerates (lags). Drag hinges relieve the root bending stresses."
       }
     ],
     syllabus_reference: "FAA-H-8083-21B Chapter 2 / SACAA PPL(H) Syllabus 2.1.2",

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { MOCK_PERFORMANCE_HISTORY } from "@/lib/data/mockStore";
 import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
 import { QuestionCard } from "@/components/exam/QuestionCard";
@@ -17,9 +17,10 @@ import {
   ChevronRight, 
   RotateCcw,
   Sparkles,
-  TrendingUp
+  TrendingUp,
+  Shuffle
 } from "lucide-react";
-import { formatScoreBg } from "@/lib/utils";
+import { formatScoreBg, shuffleQuestionsWithOptions, shuffleQuestionOptions } from "@/lib/utils";
 
 export default function WeakAreaDrillPage() {
   const [drillActive, setDrillActive] = useState(false);
@@ -45,14 +46,32 @@ export default function WeakAreaDrillPage() {
 
   const weakTopicIds = useMemo(() => new Set(weakTopics.map((w) => w.sub_topic_id)), [weakTopics]);
 
-  // Questions matching weak subtopics
-  const drillQuestions = useMemo(() => {
+  // Questions matching weak subtopics with randomized option choices
+  const [drillQuestions, setDrillQuestions] = useState<Question[]>([]);
+
+  useEffect(() => {
     const matched = INITIAL_QUESTIONS.filter((q) => weakTopicIds.has(q.sub_topic_id));
-    if (matched.length > 0) return matched;
-    return INITIAL_QUESTIONS.slice(0, 5);
+    const list = matched.length > 0 ? matched : INITIAL_QUESTIONS.slice(0, 5);
+    setDrillQuestions(shuffleQuestionsWithOptions(list));
   }, [weakTopicIds]);
 
-  const currentQuestion = drillQuestions[currentIndex] || drillQuestions[0];
+  const currentQuestion = drillQuestions[currentIndex] || drillQuestions[0] || INITIAL_QUESTIONS[0];
+
+  const handleShuffleCurrentQuestion = () => {
+    if (!currentQuestion) return;
+    setDrillQuestions((prev) =>
+      prev.map((q) => (q.question_id === currentQuestion.question_id ? shuffleQuestionOptions(q) : q))
+    );
+    setAnswers((prev) => {
+      const next = { ...prev };
+      delete next[currentQuestion.question_id];
+      return next;
+    });
+    setSubmittedAnswers((prev) => ({
+      ...prev,
+      [currentQuestion.question_id]: false,
+    }));
+  };
 
   const handleSelectOption = (optionId: 'A' | 'B' | 'C' | 'D') => {
     if (!currentQuestion) return;
@@ -267,6 +286,7 @@ export default function WeakAreaDrillPage() {
             isSubmitted={submittedAnswers[currentQuestion.question_id] || false}
             onSubmitAnswer={handleSubmitAnswer}
             onResetAnswer={handleResetAnswer}
+            onShuffleOptions={handleShuffleCurrentQuestion}
             onNextQuestion={currentIndex < drillQuestions.length - 1 ? handleNextQuestion : undefined}
             showImmediateFeedback={true}
             onOpenAiTutor={() => setAiTutorOpen(true)}
