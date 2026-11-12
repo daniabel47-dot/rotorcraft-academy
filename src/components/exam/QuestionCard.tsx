@@ -244,10 +244,14 @@ export function QuestionCard({
               )}
             </div>
           ) : (
-            <div className="p-4 rounded-xl bg-red-50 border border-red-300 text-red-950 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="p-4 rounded-xl bg-red-500/10 dark:bg-red-950/40 border border-red-500/30 text-red-950 dark:text-red-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 text-xs font-bold">
                 <XCircle className="w-5 h-5 text-red-600 flex-shrink-0" />
-                <span>Incorrect selection (Option {selectedOptionId}). Review the flight manual rationale below.</span>
+                <span>
+                  {hasSelected 
+                    ? `Incorrect selection (Option ${selectedOptionId}). Review the flight manual rationale below.`
+                    : "Question Unanswered (Time expired before answer selection). Review the correct rotary principle below."}
+                </span>
               </div>
               <div className="flex items-center gap-2 self-end sm:self-auto">
                 {onResetAnswer && (

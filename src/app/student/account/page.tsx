@@ -28,7 +28,7 @@ import {
   RotateCcw
 } from "lucide-react";
 
-export const ATO_OPTIONS = [
+const ATO_OPTIONS = [
   "Pretoria Helicopter Training Academy [ATO 0184]",
   "Cape Town Helicopters Flight Academy [ATO 0192]",
   "Hover Dynamics Flight Training [ATO 0140]",
@@ -37,7 +37,7 @@ export const ATO_OPTIONS = [
   "Base 4 Aviation Academy [ATO 0098]",
 ];
 
-export const HELICOPTER_TYPES = [
+const HELICOPTER_TYPES = [
   "Robinson R22 Beta II",
   "Robinson R44 Raven II",
   "Bell 206B JetRanger",

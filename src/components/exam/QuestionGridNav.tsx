@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Bookmark, CheckCircle2 } from "lucide-react";
+import { Bookmark, CheckCircle2, Check, X } from "lucide-react";
 
 interface QuestionGridNavProps {
   totalQuestions: number;
@@ -9,6 +9,8 @@ interface QuestionGridNavProps {
   answers: Record<number, string>; // index -> option_id
   flaggedIndices: Set<number>;
   onSelectIndex: (index: number) => void;
+  isReviewMode?: boolean;
+  questionResults?: Record<number, boolean>; // index -> isCorrect
 }
 
 export function QuestionGridNav({
@@ -17,6 +19,8 @@ export function QuestionGridNav({
   answers,
   flaggedIndices,
   onSelectIndex,
+  isReviewMode = false,
+  questionResults = {},
 }: QuestionGridNavProps) {
   const answeredCount = Object.keys(answers).length;
   const flaggedCount = flaggedIndices.size;
@@ -24,8 +28,10 @@ export function QuestionGridNav({
   return (
     <div className="bg-canvas-pure rounded-xl border border-canvas-border p-4 shadow-card">
       <div className="flex items-center justify-between pb-3 mb-3 border-b border-canvas-border text-xs">
-        <h4 className="font-bold text-slate-900 tracking-tight">Question Grid</h4>
-        <span className="font-mono text-slate-500 font-semibold">
+        <h4 className="font-bold text-slate-900 dark:text-white tracking-tight">
+          {isReviewMode ? "Exam Review Grid" : "Question Grid"}
+        </h4>
+        <span className="font-mono text-slate-500 dark:text-slate-400 font-semibold">
           {answeredCount} / {totalQuestions} Answered
         </span>
       </div>
@@ -34,28 +40,42 @@ export function QuestionGridNav({
       <div className="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-8 gap-2 mb-4">
         {Array.from({ length: totalQuestions }).map((_, idx) => {
           const isCurrent = idx === currentIndex;
-          const isAnswered = answers[idx] !== undefined;
+          const isAnswered = answers[idx] !== undefined && answers[idx] !== "";
           const isFlagged = flaggedIndices.has(idx);
 
-          let btnClass = "border-slate-200 bg-white text-slate-700 hover:border-slate-400";
+          let btnClass = "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-slate-400";
 
-          if (isCurrent) {
-            btnClass = "border-cyan-500 bg-cyan-50 text-cyan-900 font-bold ring-2 ring-cyan-400";
-          } else if (isFlagged) {
-            btnClass = "border-amber-400 bg-amber-50 text-amber-800 font-bold";
-          } else if (isAnswered) {
-            btnClass = "border-indigo-900 bg-indigo-900 text-white font-medium";
+          if (isReviewMode) {
+            const isCorrect = questionResults[idx] ?? false;
+            if (isCorrect) {
+              btnClass = isCurrent
+                ? "border-emerald-600 bg-emerald-600 text-white font-bold ring-2 ring-cyan-400 shadow-sm"
+                : "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 font-bold";
+            } else {
+              // Incorrect or unanswered
+              btnClass = isCurrent
+                ? "border-red-600 bg-red-600 text-white font-bold ring-2 ring-cyan-400 shadow-sm"
+                : "border-red-400 bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-400 font-bold";
+            }
+          } else {
+            if (isCurrent) {
+              btnClass = "border-cyan-500 bg-cyan-50 dark:bg-cyan-950/50 text-cyan-900 dark:text-cyan-300 font-bold ring-2 ring-cyan-400";
+            } else if (isFlagged) {
+              btnClass = "border-amber-400 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 font-bold";
+            } else if (isAnswered) {
+              btnClass = "border-indigo-900 bg-indigo-900 text-white font-medium";
+            }
           }
 
           return (
             <button
               key={idx}
               onClick={() => onSelectIndex(idx)}
-              className={`relative h-9 rounded-lg border text-xs font-mono transition-all flex items-center justify-center ${btnClass}`}
+              className={`relative h-9 rounded-lg border text-xs font-mono transition-all flex items-center justify-center cursor-pointer ${btnClass}`}
             >
               <span>{idx + 1}</span>
               {isFlagged && (
-                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white" />
+                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-900" />
               )}
             </button>
           );
@@ -63,24 +83,41 @@ export function QuestionGridNav({
       </div>
 
       {/* Legend */}
-      <div className="pt-3 border-t border-canvas-border flex flex-wrap gap-3 text-[11px] text-slate-600">
-        <div className="flex items-center gap-1.5">
-          <div className="w-3 h-3 rounded bg-indigo-900"></div>
-          <span>Answered</span>
+      {isReviewMode ? (
+        <div className="pt-3 border-t border-canvas-border flex flex-wrap gap-3 text-[11px] text-slate-600 dark:text-slate-400">
+          <div className="flex items-center gap-1.5">
+            <div className="w-3 h-3 rounded bg-emerald-500"></div>
+            <span>Correct</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <div className="w-3 h-3 rounded bg-red-500"></div>
+            <span>Incorrect / Unanswered</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <div className="w-3 h-3 rounded ring-2 ring-cyan-400 bg-slate-200 dark:bg-slate-700"></div>
+            <span>Current</span>
+          </div>
         </div>
-        <div className="flex items-center gap-1.5">
-          <div className="w-3 h-3 rounded border border-slate-300 bg-white"></div>
-          <span>Unanswered</span>
+      ) : (
+        <div className="pt-3 border-t border-canvas-border flex flex-wrap gap-3 text-[11px] text-slate-600 dark:text-slate-400">
+          <div className="flex items-center gap-1.5">
+            <div className="w-3 h-3 rounded bg-indigo-900"></div>
+            <span>Answered</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <div className="w-3 h-3 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"></div>
+            <span>Unanswered</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <div className="w-3 h-3 rounded bg-amber-100 dark:bg-amber-950/60 border border-amber-400"></div>
+            <span>Flagged</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <div className="w-3 h-3 rounded border-2 border-cyan-500 bg-cyan-50 dark:bg-cyan-950/60"></div>
+            <span>Current</span>
+          </div>
         </div>
-        <div className="flex items-center gap-1.5">
-          <div className="w-3 h-3 rounded bg-amber-100 border border-amber-400"></div>
-          <span>Flagged</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <div className="w-3 h-3 rounded border-2 border-cyan-500 bg-cyan-50"></div>
-          <span>Current</span>
-        </div>
-      </div>
+      )}
     </div>
   );
 }

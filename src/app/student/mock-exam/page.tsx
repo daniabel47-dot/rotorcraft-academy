@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, Suspense } from "react";
+import React, { useState, useRef, Suspense, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import { SUBJECTS } from "@/lib/data/subjects";
 import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
@@ -20,8 +20,20 @@ import {
   ChevronLeft, 
   ChevronRight, 
   CheckCircle2, 
-  RotateCcw 
+  RotateCcw,
+  BookOpen,
+  Award,
+  Zap
 } from "lucide-react";
+
+interface FinalResults {
+  percentage: number;
+  total: number;
+  correct: number;
+  answeredCount: number;
+  breakdown: Record<string, { total: number; correct: number }>;
+  questionResults: Record<number, boolean>;
+}
 
 function MockExamContent() {
   const searchParams = useSearchParams();
@@ -30,17 +42,30 @@ function MockExamContent() {
   const [selectedSubject, setSelectedSubject] = useState<SubjectCode>(initialSubject);
   const [examStarted, setExamStarted] = useState(false);
   const [examSubmitted, setExamSubmitted] = useState(false);
+  const [isTimeExpired, setIsTimeExpired] = useState(false);
   const [reviewMode, setReviewMode] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [examSessionKey, setExamSessionKey] = useState(0);
 
   // Exam answers & flags: index -> optionId
   const [userAnswers, setUserAnswers] = useState<Record<number, 'A' | 'B' | 'C' | 'D'>>({});
   const [flaggedIndices, setFlaggedIndices] = useState<Set<number>>(new Set());
+  const [finalResults, setFinalResults] = useState<FinalResults | null>(null);
 
   const activeSubjectObj = SUBJECTS.find((s) => s.code === selectedSubject) || SUBJECTS[0];
 
-  // Prepare questions for mock exam: take from initial questions with randomized option choices
+  // Questions for mock exam
   const [examQuestions, setExamQuestions] = useState<Question[]>([]);
+
+  // Stable refs to prevent any closure drift during async time-out submissions
+  const userAnswersRef = useRef(userAnswers);
+  userAnswersRef.current = userAnswers;
+
+  const examQuestionsRef = useRef(examQuestions);
+  examQuestionsRef.current = examQuestions;
+
+  const sessionStartRef = useRef<number>(Date.now());
+  const isSubmittingRef = useRef<boolean>(false);
 
   const handleStartExam = () => {
     const all = QuestionBankManager.getAllQuestions();
@@ -51,6 +76,11 @@ function MockExamContent() {
     setUserAnswers({});
     setFlaggedIndices(new Set());
     setCurrentIndex(0);
+    setFinalResults(null);
+    setIsTimeExpired(false);
+    isSubmittingRef.current = false;
+    sessionStartRef.current = Date.now();
+    setExamSessionKey((prev) => prev + 1);
     setExamStarted(true);
     setExamSubmitted(false);
     setReviewMode(false);
@@ -60,10 +90,11 @@ function MockExamContent() {
 
   const handleSelectOption = (optionId: 'A' | 'B' | 'C' | 'D') => {
     if (examSubmitted && !reviewMode) return;
-    setUserAnswers((prev) => ({
-      ...prev,
-      [currentIndex]: optionId,
-    }));
+    setUserAnswers((prev) => {
+      const next = { ...prev, [currentIndex]: optionId };
+      userAnswersRef.current = next;
+      return next;
+    });
   };
 
   const handleToggleFlag = () => {
@@ -78,56 +109,92 @@ function MockExamContent() {
     });
   };
 
-  const handleSubmitExam = () => {
-    setExamSubmitted(true);
+  // Submission handler supporting both user manual click and automatic time expiration
+  const handleSubmitExam = useCallback((isTimeOut = false) => {
+    if (isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
 
-    // Save questions telemetry & overall session
-    examQuestions.forEach((q, idx) => {
-      const selected = userAnswers[idx];
-      if (selected) {
-        const isCorrect = q.options.find((o) => o.option_id === selected)?.is_correct ?? false;
-        TelemetryManager.recordQuestionAnswer({
-          questionId: q.question_id,
-          subjectCode: q.subject_code,
-          subTopicId: q.sub_topic_id,
-          subTopicName: q.sub_topic_name,
-          isCorrect,
-          timeSpentSeconds: 60,
-        });
-      }
+    const currentAnswers = userAnswersRef.current;
+    const currentQuestions = examQuestionsRef.current;
+    const total = currentQuestions.length;
+
+    let correctCount = 0;
+    const breakdown: Record<string, { total: number; correct: number }> = {};
+    const questionResultsMap: Record<number, boolean> = {};
+
+    currentQuestions.forEach((q, idx) => {
+      const selected = currentAnswers[idx];
+      const isCorrect = selected ? (q.options.find((o) => o.option_id === selected)?.is_correct ?? false) : false;
+      questionResultsMap[idx] = isCorrect;
+      if (isCorrect) correctCount += 1;
+
+      const subName = q.sub_topic_name || "General Aerodynamics";
+      if (!breakdown[subName]) breakdown[subName] = { total: 0, correct: 0 };
+      breakdown[subName].total += 1;
+      if (isCorrect) breakdown[subName].correct += 1;
+
+      // Telemetry: record all questions. If unanswered due to timeout, records isCorrect: false
+      TelemetryManager.recordQuestionAnswer({
+        questionId: q.question_id,
+        subjectCode: q.subject_code,
+        subTopicId: q.sub_topic_id,
+        subTopicName: q.sub_topic_name,
+        isCorrect,
+        timeSpentSeconds: selected ? 60 : 0,
+      });
     });
+
+    const scorePct = total > 0 ? (correctCount / total) * 100 : 0;
+    const passed = scorePct >= 75;
+    const answeredCount = Object.keys(currentAnswers).length;
+
+    const results: FinalResults = {
+      percentage: scorePct,
+      total,
+      correct: correctCount,
+      answeredCount,
+      breakdown,
+      questionResults: questionResultsMap,
+    };
+
+    setFinalResults(results);
+    setIsTimeExpired(isTimeOut);
+    setExamSubmitted(true);
 
     const sessionRecord: TestSession = {
       session_id: `MOCK-${Date.now().toString().slice(-6)}`,
       user_id: "usr_student_01",
       mode: "MOCK",
       subject_code: selectedSubject,
-      started_at: new Date(Date.now() - 40 * 60000).toISOString(),
+      started_at: new Date(sessionStartRef.current).toISOString(),
       completed_at: new Date().toISOString(),
       time_limit_seconds: activeSubjectObj.timeLimitMinutes * 60,
-      total_questions: examQuestions.length,
-      score_percentage: scoreResults.percentage,
-      passed: scoreResults.percentage >= 75,
-      answers: examQuestions.map((q, idx) => ({
+      total_questions: total,
+      score_percentage: scorePct,
+      passed,
+      answers: currentQuestions.map((q, idx) => ({
         question_id: q.question_id,
-        selected_option_id: userAnswers[idx] || "",
-        is_correct: q.options.find((o) => o.option_id === userAnswers[idx])?.is_correct ?? false,
-        time_spent_seconds: 60,
+        selected_option_id: currentAnswers[idx] || "",
+        is_correct: questionResultsMap[idx] ?? false,
+        time_spent_seconds: currentAnswers[idx] ? 60 : 0,
       })),
-      sub_topic_breakdown: scoreResults.breakdown,
+      sub_topic_breakdown: breakdown,
     };
 
     TelemetryManager.saveTestSession(sessionRecord);
-  };
+  }, [selectedSubject, activeSubjectObj]);
 
-  // Calculate results
+  // Fallback calculation for live UI stats
   const scoreResults = React.useMemo(() => {
+    if (finalResults) return finalResults;
     let correct = 0;
     const breakdown: Record<string, { total: number; correct: number }> = {};
+    const questionResultsMap: Record<number, boolean> = {};
 
     examQuestions.forEach((q, idx) => {
       const selected = userAnswers[idx];
       const isCorrect = q.options.find((o) => o.option_id === selected)?.is_correct ?? false;
+      questionResultsMap[idx] = isCorrect;
       if (isCorrect) correct += 1;
 
       const subName = q.sub_topic_name || "General Aerodynamics";
@@ -141,15 +208,17 @@ function MockExamContent() {
       correct,
       total: examQuestions.length,
       percentage,
+      answeredCount: Object.keys(userAnswers).length,
       breakdown,
+      questionResults: questionResultsMap,
     };
-  }, [examQuestions, userAnswers]);
+  }, [examQuestions, userAnswers, finalResults]);
 
   // Exam Launcher screen
   if (!examStarted) {
     return (
       <div className="max-w-3xl mx-auto py-8 animate-fadeIn">
-        <div className="bg-white rounded-2xl border border-canvas-border shadow-card p-8">
+        <div className="bg-canvas-pure rounded-2xl border border-canvas-border shadow-card p-8">
           <div className="flex items-center gap-2 mb-2">
             <span className="font-mono text-xs font-bold px-2.5 py-0.5 rounded bg-indigo-900 text-cyan-400 uppercase">
               SACAA Exam Simulator
@@ -158,16 +227,16 @@ function MockExamContent() {
             <span className="text-xs font-semibold text-emerald-600">Strict CAA Regulatory Replica</span>
           </div>
 
-          <h1 className="text-3xl font-black text-indigo-950 tracking-tight mt-1 mb-2">
+          <h1 className="text-3xl font-black text-indigo-950 dark:text-white tracking-tight mt-1 mb-2">
             Official Timed Mock Examination
           </h1>
-          <p className="text-xs sm:text-sm text-slate-600 mb-8 leading-relaxed">
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mb-8 leading-relaxed">
             This simulator enforces official SACAA examination timing, question volume, navigation rules, and the strict 75% pass mark threshold. Rationales and AI Tutor assistance are disabled during the test.
           </p>
 
           {/* Select Subject */}
           <div className="mb-8">
-            <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-2">
+            <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider mb-2">
               Select Examination Subject
             </label>
             <div className="grid sm:grid-cols-2 gap-3">
@@ -175,43 +244,43 @@ function MockExamContent() {
                 <button
                   key={s.code}
                   onClick={() => setSelectedSubject(s.code)}
-                  className={`p-4 rounded-xl border text-left transition-all ${
+                  className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
                     selectedSubject === s.code
-                      ? "border-cyan-500 bg-cyan-50/50 ring-2 ring-cyan-500/30"
-                      : "border-slate-200 bg-slate-50/50 hover:bg-slate-100/70"
+                      ? "border-cyan-500 bg-cyan-50/50 dark:bg-cyan-950/40 ring-2 ring-cyan-500/30"
+                      : "border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850 hover:bg-slate-100/70 dark:hover:bg-slate-800"
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1">
                     <span className="font-mono text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-900 text-cyan-400">
                       {s.code}
                     </span>
-                    <span className="text-[11px] font-mono text-slate-500">
+                    <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                       {s.timeLimitMinutes} min
                     </span>
                   </div>
-                  <div className="text-xs font-bold text-indigo-950">{s.name}</div>
+                  <div className="text-xs font-bold text-indigo-950 dark:text-white">{s.name}</div>
                 </button>
               ))}
             </div>
           </div>
 
           {/* Rules Summary */}
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2 mb-8">
-            <h4 className="font-bold text-slate-900 uppercase tracking-wider text-[11px]">
+          <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 text-xs space-y-2 mb-8">
+            <h4 className="font-bold text-slate-900 dark:text-white uppercase tracking-wider text-[11px]">
               Examination Protocol Checklist:
             </h4>
-            <ul className="space-y-1.5 text-slate-700">
+            <ul className="space-y-1.5 text-slate-700 dark:text-slate-300">
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                <span>Time Allowed: <strong>{activeSubjectObj.timeLimitMinutes} minutes</strong> (Strict countdown)</span>
+                <span>Time Allowed: <strong>{activeSubjectObj.timeLimitMinutes} minutes</strong> (Strict countdown with automatic submission at 00:00)</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                <span>Auto-Submit As-Is: When time expires, answers are finalized and unanswered questions are scored as 0%</span>
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
                 <span>Pass Mark: <strong>75.0%</strong> hardcoded regulatory standard</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                <span>No instant answers or hints displayed until full submission</span>
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
@@ -223,7 +292,7 @@ function MockExamContent() {
           {/* Launch Button */}
           <button
             onClick={handleStartExam}
-            className="w-full py-3.5 px-6 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-black text-sm flex items-center justify-center gap-2 transition-all shadow-glow"
+            className="w-full py-3.5 px-6 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-black text-sm flex items-center justify-center gap-2 transition-all shadow-glow cursor-pointer"
           >
             <Play className="w-4 h-4 fill-indigo-950" />
             <span>Start {activeSubjectObj.shortName} Timed Mock</span>
@@ -236,35 +305,36 @@ function MockExamContent() {
   return (
     <div className="space-y-6 animate-fadeIn pb-12">
       {/* Active Exam Sticky Header Bar */}
-      <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-md rounded-2xl border border-canvas-border p-4 shadow-sm flex items-center justify-between gap-4">
+      <div className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-2xl border border-canvas-border p-4 shadow-sm flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <span className="font-mono text-xs font-bold px-2.5 py-1 rounded bg-indigo-900 text-cyan-400">
             {activeSubjectObj.code}
           </span>
           <div>
-            <h2 className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+            <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
               {activeSubjectObj.name}
             </h2>
-            <div className="text-[11px] font-mono text-slate-500">
+            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
               Question {currentIndex + 1} of {examQuestions.length} • {Object.keys(userAnswers).length} Answered
             </div>
           </div>
         </div>
 
         <div className="flex items-center gap-3">
-          {/* Strict Timer */}
-          {!reviewMode && (
+          {/* Strict Timer with Auto-Submit Callback */}
+          {!reviewMode && !examSubmitted && (
             <ExamTimer
+              key={examSessionKey}
               initialSeconds={activeSubjectObj.timeLimitMinutes * 60}
-              onTimeExpired={handleSubmitExam}
+              onTimeExpired={() => handleSubmitExam(true)}
             />
           )}
 
           {/* Finish & Submit Button */}
-          {!reviewMode && (
+          {!reviewMode && !examSubmitted && (
             <button
-              onClick={handleSubmitExam}
-              className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition-colors"
+              onClick={() => handleSubmitExam(false)}
+              className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition-colors cursor-pointer"
             >
               Finish & Submit Exam
             </button>
@@ -272,14 +342,58 @@ function MockExamContent() {
 
           {reviewMode && (
             <button
-              onClick={() => setExamStarted(false)}
-              className="px-4 py-2 rounded-lg bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs transition-colors"
+              onClick={() => {
+                setExamStarted(false);
+                setReviewMode(false);
+              }}
+              className="px-4 py-2 rounded-lg bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs transition-colors cursor-pointer"
             >
               Exit Review
             </button>
           )}
         </div>
       </div>
+
+      {/* Review Mode Banner */}
+      {reviewMode && (
+        <div className="p-4 rounded-xl bg-indigo-50 dark:bg-slate-800/80 border border-indigo-200 dark:border-slate-700 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs animate-fadeIn">
+          <div className="flex items-center gap-3">
+            <span className={`px-2.5 py-1 rounded font-bold font-mono text-xs ${scoreResults.percentage >= 75 ? "bg-emerald-600 text-white" : "bg-red-600 text-white"}`}>
+              {scoreResults.percentage.toFixed(1)}% {scoreResults.percentage >= 75 ? "PASSED" : "FAILED"}
+            </span>
+            <div>
+              <div className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <span>SACAA Exam Review Mode</span>
+                {isTimeExpired && (
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300 font-bold border border-red-300 dark:border-red-800 flex items-center gap-1">
+                    <Clock className="w-3 h-3 text-red-600" />
+                    Auto-Submitted on 00:00 Time Expiry
+                  </span>
+                )}
+              </div>
+              <div className="text-slate-500 dark:text-slate-400 text-[11px] mt-0.5">
+                {scoreResults.correct} of {scoreResults.total} correct • {scoreResults.answeredCount} answered • {Math.max(0, scoreResults.total - scoreResults.answeredCount)} left blank (0%)
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 self-end sm:self-auto">
+            <button
+              onClick={() => setExamSubmitted(true)}
+              className="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 hover:bg-white dark:hover:bg-slate-700 font-bold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+            >
+              View Score Breakdown
+            </button>
+            <button
+              onClick={handleStartExam}
+              className="px-3.5 py-1.5 rounded-lg bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold transition-colors shadow-xs cursor-pointer flex items-center gap-1"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Retake Exam</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Main Two-Column Exam Grid */}
       <div className="grid lg:grid-cols-12 gap-6 items-start">
@@ -302,7 +416,7 @@ function MockExamContent() {
             <button
               onClick={() => setCurrentIndex((prev) => Math.max(0, prev - 1))}
               disabled={currentIndex === 0}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-xs font-bold text-slate-700 transition-colors shadow-xs"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 disabled:opacity-40 text-xs font-bold text-slate-700 dark:text-slate-200 transition-colors shadow-xs cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
               <span>Previous</span>
@@ -311,7 +425,7 @@ function MockExamContent() {
             <button
               onClick={() => setCurrentIndex((prev) => Math.min(examQuestions.length - 1, prev + 1))}
               disabled={currentIndex === examQuestions.length - 1}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 disabled:opacity-40 text-cyan-400 text-xs font-bold transition-colors shadow-xs"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 disabled:opacity-40 text-cyan-400 text-xs font-bold transition-colors shadow-xs cursor-pointer"
             >
               <span>Next</span>
               <ChevronRight className="w-4 h-4" />
@@ -327,6 +441,8 @@ function MockExamContent() {
             answers={userAnswers}
             flaggedIndices={flaggedIndices}
             onSelectIndex={(idx) => setCurrentIndex(idx)}
+            isReviewMode={reviewMode}
+            questionResults={scoreResults.questionResults}
           />
         </div>
       </div>
@@ -337,15 +453,12 @@ function MockExamContent() {
           scorePercentage={scoreResults.percentage}
           totalQuestions={scoreResults.total}
           correctCount={scoreResults.correct}
+          answeredCount={scoreResults.answeredCount}
           mode="MOCK"
           subjectName={activeSubjectObj.name}
           subTopicBreakdown={scoreResults.breakdown}
-          onRetake={() => {
-            setUserAnswers({});
-            setFlaggedIndices(new Set());
-            setCurrentIndex(0);
-            setExamSubmitted(false);
-          }}
+          isTimeExpired={isTimeExpired}
+          onRetake={handleStartExam}
           onReviewAnswers={() => {
             setReviewMode(true);
           }}
