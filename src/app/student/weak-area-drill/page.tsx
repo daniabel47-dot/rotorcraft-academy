@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { MOCK_PERFORMANCE_HISTORY } from "@/lib/data/mockStore";
 import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
+import { QuestionBankManager } from "@/lib/questionBank";
 import { QuestionCard } from "@/components/exam/QuestionCard";
 import { AiTutorDrawer } from "@/components/tutor/AiTutorDrawer";
 import { ExamResultModal } from "@/components/exam/ExamResultModal";
@@ -50,8 +51,9 @@ export default function WeakAreaDrillPage() {
   const [drillQuestions, setDrillQuestions] = useState<Question[]>([]);
 
   useEffect(() => {
-    const matched = INITIAL_QUESTIONS.filter((q) => weakTopicIds.has(q.sub_topic_id));
-    const list = matched.length > 0 ? matched : INITIAL_QUESTIONS.slice(0, 5);
+    const all = QuestionBankManager.getAllQuestions();
+    const matched = all.filter((q) => weakTopicIds.has(q.sub_topic_id));
+    const list = matched.length > 0 ? matched : all.slice(0, 5);
     setDrillQuestions(shuffleQuestionsWithOptions(list));
   }, [weakTopicIds]);
 

@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { SUBJECTS } from "@/lib/data/subjects";
 import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
+import { QuestionBankManager } from "@/lib/questionBank";
 import { QuestionCard } from "@/components/exam/QuestionCard";
 import { AiTutorDrawer } from "@/components/tutor/AiTutorDrawer";
 import { SubjectCode, Question } from "@/types";
@@ -25,6 +26,7 @@ function PracticeModeContent() {
   const searchParams = useSearchParams();
   const initialSubject = (searchParams.get("subject") as SubjectCode) || "ALL";
 
+  const [allQuestions, setAllQuestions] = useState<Question[]>(INITIAL_QUESTIONS);
   const [selectedSubject, setSelectedSubject] = useState<SubjectCode | "ALL">(initialSubject);
   const [selectedSubTopic, setSelectedSubTopic] = useState<string>("ALL");
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -33,14 +35,24 @@ function PracticeModeContent() {
   const [flaggedQuestions, setFlaggedQuestions] = useState<Set<string>>(new Set());
   const [aiTutorOpen, setAiTutorOpen] = useState(false);
 
+  // Sync questions with QuestionBankManager
+  useEffect(() => {
+    const sync = () => {
+      setAllQuestions(QuestionBankManager.getAllQuestions());
+    };
+    sync();
+    window.addEventListener("rotorcraft_questions_updated", sync);
+    return () => window.removeEventListener("rotorcraft_questions_updated", sync);
+  }, []);
+
   // Filter base questions based on selected subject and subtopic
   const baseQuestions = useMemo(() => {
-    return INITIAL_QUESTIONS.filter((q) => {
+    return allQuestions.filter((q) => {
       if (selectedSubject !== "ALL" && q.subject_code !== selectedSubject) return false;
       if (selectedSubTopic !== "ALL" && q.sub_topic_id !== selectedSubTopic) return false;
       return true;
     });
-  }, [selectedSubject, selectedSubTopic]);
+  }, [allQuestions, selectedSubject, selectedSubTopic]);
 
   // Questions with randomized options for the session
   const [shuffledQuestions, setShuffledQuestions] = useState<Question[]>([]);

@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { SUBJECTS } from "@/lib/data/subjects";
 import { Question, SubjectCode } from "@/types";
+import { QuestionBankManager } from "@/lib/questionBank";
 import { 
   Sparkles, 
   Send, 
@@ -51,6 +52,9 @@ export default function AdminQuestionGeneratorPage() {
   };
 
   const handlePushToBank = () => {
+    if (generatedQuestion) {
+      QuestionBankManager.addQuestion(generatedQuestion);
+    }
     setSavedSuccess(true);
     setTimeout(() => {
       setSavedSuccess(false);

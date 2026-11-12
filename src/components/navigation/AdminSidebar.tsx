@@ -4,7 +4,9 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { KnowledgeBaseManager } from "@/lib/ragKnowledgeStore";
+import { QuestionBankManager } from "@/lib/questionBank";
 import { RAG_KNOWLEDGE_BASE } from "@/lib/data/ragKnowledgeBase";
+import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
 import { 
   ShieldCheck, 
   Database, 
@@ -18,19 +20,30 @@ import {
 export function AdminSidebar() {
   const pathname = usePathname();
   const [chunksCount, setChunksCount] = useState(RAG_KNOWLEDGE_BASE.length);
+  const [questionsCount, setQuestionsCount] = useState(INITIAL_QUESTIONS.length);
 
   useEffect(() => {
-    const sync = () => {
+    const syncKnowledge = () => {
       setChunksCount(KnowledgeBaseManager.getAllChunks().length);
     };
-    sync();
-    window.addEventListener("rotorcraft_knowledge_updated", sync);
-    return () => window.removeEventListener("rotorcraft_knowledge_updated", sync);
+    const syncQuestions = () => {
+      setQuestionsCount(QuestionBankManager.getAllQuestions().length);
+    };
+
+    syncKnowledge();
+    syncQuestions();
+
+    window.addEventListener("rotorcraft_knowledge_updated", syncKnowledge);
+    window.addEventListener("rotorcraft_questions_updated", syncQuestions);
+    return () => {
+      window.removeEventListener("rotorcraft_knowledge_updated", syncKnowledge);
+      window.removeEventListener("rotorcraft_questions_updated", syncQuestions);
+    };
   }, []);
 
   const navItems = [
     { name: "Admin Dashboard", href: "/admin/dashboard", icon: ShieldCheck },
-    { name: "Question Bank (CRUD)", href: "/admin/questions", icon: Database, badge: "12 Act" },
+    { name: "Question Bank (CRUD)", href: "/admin/questions", icon: Database, badge: `${questionsCount} Qs` },
     { name: "AI Question Generator", href: "/admin/questions/generator", icon: Sparkles, badge: "Draft" },
     { name: "RAG Knowledge Store", href: "/admin/knowledge-base", icon: BookMarked, badge: `${chunksCount} Chunks` },
   ];

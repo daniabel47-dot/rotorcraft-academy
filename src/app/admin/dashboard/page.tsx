@@ -5,7 +5,9 @@ import Link from "next/link";
 import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
 import { RAG_KNOWLEDGE_BASE } from "@/lib/data/ragKnowledgeBase";
 import { KnowledgeBaseManager } from "@/lib/ragKnowledgeStore";
+import { QuestionBankManager } from "@/lib/questionBank";
 import { SUBJECTS } from "@/lib/data/subjects";
+import { Question } from "@/types";
 import { 
   ShieldCheck, 
   Database, 
@@ -20,18 +22,30 @@ import {
 } from "lucide-react";
 
 export default function AdminDashboardPage() {
-  const totalQuestions = INITIAL_QUESTIONS.length;
-  const approvedQuestions = INITIAL_QUESTIONS.filter((q) => q.status === "APPROVED").length;
+  const [allQuestions, setAllQuestions] = React.useState<Question[]>(INITIAL_QUESTIONS);
   const [totalChunks, setTotalChunks] = React.useState(RAG_KNOWLEDGE_BASE.length);
 
   React.useEffect(() => {
-    const sync = () => {
+    const syncKnowledge = () => {
       setTotalChunks(KnowledgeBaseManager.getAllChunks().length);
     };
-    sync();
-    window.addEventListener("rotorcraft_knowledge_updated", sync);
-    return () => window.removeEventListener("rotorcraft_knowledge_updated", sync);
+    const syncQuestions = () => {
+      setAllQuestions(QuestionBankManager.getAllQuestions());
+    };
+
+    syncKnowledge();
+    syncQuestions();
+
+    window.addEventListener("rotorcraft_knowledge_updated", syncKnowledge);
+    window.addEventListener("rotorcraft_questions_updated", syncQuestions);
+    return () => {
+      window.removeEventListener("rotorcraft_knowledge_updated", syncKnowledge);
+      window.removeEventListener("rotorcraft_questions_updated", syncQuestions);
+    };
   }, []);
+
+  const totalQuestions = allQuestions.length;
+  const approvedQuestions = allQuestions.filter((q) => q.status === "APPROVED").length;
 
   return (
     <div className="space-y-8 animate-fadeIn pb-12">
@@ -130,7 +144,7 @@ export default function AdminDashboardPage() {
 
           <div className="space-y-3">
             {SUBJECTS.map((s) => {
-              const count = INITIAL_QUESTIONS.filter((q) => q.subject_code === s.code).length;
+              const count = allQuestions.filter((q) => q.subject_code === s.code).length;
               return (
                 <div key={s.code} className="flex items-center justify-between text-xs py-1 border-b border-slate-100 last:border-none">
                   <div className="flex items-center gap-2">

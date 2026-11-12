@@ -4,6 +4,7 @@ import React, { useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { SUBJECTS } from "@/lib/data/subjects";
 import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
+import { QuestionBankManager } from "@/lib/questionBank";
 import { QuestionCard } from "@/components/exam/QuestionCard";
 import { ExamTimer } from "@/components/exam/ExamTimer";
 import { QuestionGridNav } from "@/components/exam/QuestionGridNav";
@@ -42,8 +43,9 @@ function MockExamContent() {
   const [examQuestions, setExamQuestions] = useState<Question[]>([]);
 
   const handleStartExam = () => {
-    const subjectMatches = INITIAL_QUESTIONS.filter((q) => q.subject_code === selectedSubject);
-    const pool = subjectMatches.length > 0 ? subjectMatches : INITIAL_QUESTIONS;
+    const all = QuestionBankManager.getAllQuestions();
+    const subjectMatches = all.filter((q) => q.subject_code === selectedSubject);
+    const pool = subjectMatches.length > 0 ? subjectMatches : all;
     const randomized = shuffleQuestionsWithOptions(pool);
     setExamQuestions(randomized);
     setUserAnswers({});
