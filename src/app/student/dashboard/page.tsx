@@ -5,7 +5,7 @@ import Link from "next/link";
 import { SUBJECTS } from "@/lib/data/subjects";
 import { MOCK_USERS } from "@/lib/data/mockStore";
 import { TelemetryManager } from "@/lib/telemetry";
-import { SubTopicPerformance } from "@/types";
+import { SubTopicPerformance, SubjectCode, TestSession } from "@/types";
 import { 
   Target, 
   RotateCw, 
@@ -17,9 +17,16 @@ import {
   AlertTriangle,
   ArrowRight,
   TrendingUp,
+  TrendingDown,
   Flame,
   CheckCircle2,
-  Bot
+  XCircle,
+  Bot,
+  Calendar,
+  X,
+  Play,
+  RotateCcw,
+  BookOpenCheck
 } from "lucide-react";
 import { formatScoreBg } from "@/lib/utils";
 
@@ -38,6 +45,28 @@ export default function StudentDashboardPage() {
   });
   const [weakTopics, setWeakTopics] = useState<SubTopicPerformance[]>([]);
   const [overallAvg, setOverallAvg] = useState<number>(79.2);
+
+  // Subject Test Attempts Progression Modal State
+  const [selectedSubjectCode, setSelectedSubjectCode] = useState<SubjectCode | null>(null);
+
+  const selectedSubjectObj = SUBJECTS.find((s) => s.code === selectedSubjectCode);
+
+  const subjectAttempts = React.useMemo(() => {
+    if (!selectedSubjectCode) return [];
+    return TelemetryManager.getSessionsForSubject(selectedSubjectCode);
+  }, [selectedSubjectCode, subjectScores]);
+
+  const formatDateTime = (iso?: string) => {
+    if (!iso) return "Recent session";
+    try {
+      const d = new Date(iso);
+      const datePart = d.toLocaleDateString("en-ZA", { day: "2-digit", month: "short", year: "numeric" });
+      const timePart = d.toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit", hour12: true });
+      return `${datePart} at ${timePart}`;
+    } catch {
+      return iso;
+    }
+  };
 
   useEffect(() => {
     const syncTelemetry = () => {
@@ -165,7 +194,9 @@ export default function StudentDashboardPage() {
             return (
               <div
                 key={s.code}
-                className="bg-white rounded-xl border border-canvas-border p-5 shadow-card hover:border-cyan-400 transition-all flex flex-col justify-between group"
+                onClick={() => setSelectedSubjectCode(s.code)}
+                className="bg-canvas-pure rounded-xl border border-canvas-border p-5 shadow-card hover:border-cyan-400 dark:hover:border-cyan-500 hover:shadow-glow transition-all flex flex-col justify-between group cursor-pointer"
+                title={`Click to view historical test attempts & score progression for ${s.name}`}
               >
                 <div>
                   <div className="flex items-center justify-between mb-3">
@@ -180,24 +211,29 @@ export default function StudentDashboardPage() {
                     </div>
                   </div>
 
-                  <h3 className="font-bold text-slate-900 text-sm mb-1 group-hover:text-cyan-600 transition-colors">
+                  <h3 className="font-bold text-slate-900 dark:text-white text-sm mb-1 group-hover:text-cyan-600 transition-colors">
                     {s.name}
                   </h3>
-                  <p className="text-slate-500 text-xs mb-4 line-clamp-2">
+                  <p className="text-slate-500 dark:text-slate-400 text-xs mb-3 line-clamp-2">
                     {s.description}
                   </p>
+
+                  <div className="text-[10px] font-bold text-cyan-600 dark:text-cyan-400 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform mb-3">
+                    <span>View test attempts & score delta</span>
+                    <ChevronRight className="w-3 h-3" />
+                  </div>
                 </div>
 
                 <div>
                   {/* Progress bar in Electric Cyan */}
                   <div className="mb-2">
-                    <div className="flex justify-between text-[11px] font-mono text-slate-500 mb-1">
+                    <div className="flex justify-between text-[11px] font-mono text-slate-500 dark:text-slate-400 mb-1">
                       <span>Moving Avg</span>
                       <span className={isPassing ? "text-emerald-600 font-bold" : "text-amber-600 font-bold"}>
                         {isPassing ? "Passing" : "Below 75%"}
                       </span>
                     </div>
-                    <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                    <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-2 overflow-hidden">
                       <div
                         className="bg-cyan-500 h-2 rounded-full transition-all"
                         style={{ width: `${data.score}%` }}
@@ -205,16 +241,16 @@ export default function StudentDashboardPage() {
                     </div>
                   </div>
 
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
                     <span className="flex items-center gap-1">
                       <Clock className="w-3 h-3 text-slate-400" />
                       {data.hours} hrs studied
                     </span>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                       <Link
                         href={`/student/practice?subject=${s.code}`}
-                        className="text-cyan-600 font-bold hover:underline"
+                        className="text-cyan-600 dark:text-cyan-400 font-bold hover:underline"
                         title="Practice questions"
                       >
                         Practice
@@ -222,7 +258,7 @@ export default function StudentDashboardPage() {
                       <span>•</span>
                       <Link
                         href={`/student/mock-exam?subject=${s.code}`}
-                        className="text-indigo-900 font-bold hover:text-cyan-600"
+                        className="text-indigo-900 dark:text-indigo-300 font-bold hover:text-cyan-600"
                         title="Timed mock"
                       >
                         Mock
@@ -240,19 +276,19 @@ export default function StudentDashboardPage() {
       <div className="grid md:grid-cols-3 gap-5">
         <Link
           href="/student/practice"
-          className="p-5 rounded-2xl bg-white border border-slate-200 hover:border-cyan-400 shadow-xs flex items-center gap-4 transition-all group"
+          className="p-5 rounded-2xl bg-canvas-pure border border-canvas-border hover:border-cyan-400 shadow-xs flex items-center gap-4 transition-all group cursor-pointer"
         >
-          <div className="w-12 h-12 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform">
+          <div className="w-12 h-12 rounded-xl bg-cyan-50 dark:bg-cyan-950/60 text-cyan-600 flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform">
             <BookOpen className="w-6 h-6" />
           </div>
           <div>
             <div className="text-xs font-bold uppercase tracking-wider text-cyan-600">
               Mode 1
             </div>
-            <div className="font-bold text-slate-900 text-sm">
+            <div className="font-bold text-slate-900 dark:text-white text-sm">
               Unlimited Practice Engine
             </div>
-            <div className="text-[11px] text-slate-500">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">
               Immediate option-by-option rationale & AI drawer
             </div>
           </div>
@@ -260,19 +296,19 @@ export default function StudentDashboardPage() {
 
         <Link
           href="/student/mock-exam"
-          className="p-5 rounded-2xl bg-white border border-slate-200 hover:border-cyan-400 shadow-xs flex items-center gap-4 transition-all group"
+          className="p-5 rounded-2xl bg-canvas-pure border border-canvas-border hover:border-cyan-400 shadow-xs flex items-center gap-4 transition-all group cursor-pointer"
         >
-          <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-900 flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform">
+          <div className="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-900 dark:text-cyan-400 flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform">
             <Clock className="w-6 h-6 text-cyan-600" />
           </div>
           <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-indigo-900">
+            <div className="text-xs font-bold uppercase tracking-wider text-indigo-900 dark:text-indigo-300">
               Mode 2
             </div>
-            <div className="font-bold text-slate-900 text-sm">
+            <div className="font-bold text-slate-900 dark:text-white text-sm">
               SACAA Timed Mock Simulator
             </div>
-            <div className="text-[11px] text-slate-500">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">
               30–45 questions • 45–60 min timer • 75% pass mark
             </div>
           </div>
@@ -280,24 +316,283 @@ export default function StudentDashboardPage() {
 
         <Link
           href="/student/ai-tutor"
-          className="p-5 rounded-2xl bg-white border border-slate-200 hover:border-cyan-400 shadow-xs flex items-center gap-4 transition-all group"
+          className="p-5 rounded-2xl bg-canvas-pure border border-canvas-border hover:border-cyan-400 shadow-xs flex items-center gap-4 transition-all group cursor-pointer"
         >
-          <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform">
+          <div className="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform">
             <Bot className="w-6 h-6 text-emerald-600" />
           </div>
           <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+            <div className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
               Closed RAG
             </div>
-            <div className="font-bold text-slate-900 text-sm">
+            <div className="font-bold text-slate-900 dark:text-white text-sm">
               Grounded AI Ground Tutor
             </div>
-            <div className="text-[11px] text-slate-500">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">
               FAA-H-8083-21B & SACAA syllabi citations
             </div>
           </div>
         </Link>
       </div>
+
+      {/* Subject Test Attempts & Score Progression Modal */}
+      {selectedSubjectCode && selectedSubjectObj && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-canvas-pure rounded-2xl border border-canvas-border shadow-2xl max-w-3xl w-full p-6 sm:p-7 max-h-[90vh] overflow-y-auto">
+            {/* Modal Top Header */}
+            <div className="flex items-start justify-between pb-4 mb-5 border-b border-canvas-border">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-indigo-900 text-cyan-400">
+                    {selectedSubjectObj.code}
+                  </span>
+                  <span className="text-xs text-slate-400">•</span>
+                  <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                    Official Exam Progression Audit
+                  </span>
+                </div>
+                <h3 className="text-xl sm:text-2xl font-black text-indigo-950 dark:text-white tracking-tight">
+                  {selectedSubjectObj.name}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xl leading-relaxed">
+                  {selectedSubjectObj.description}
+                </p>
+              </div>
+
+              <button
+                onClick={() => setSelectedSubjectCode(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                title="Close Audit Log"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Subject Snapshot Metrics */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
+                <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-0.5">Moving Average</span>
+                <span className="font-mono text-2xl font-black text-indigo-950 dark:text-white">
+                  {subjectScores[selectedSubjectCode]?.score || 75}%
+                </span>
+                <div className={`text-[10px] font-bold mt-0.5 ${(subjectScores[selectedSubjectCode]?.score || 75) >= 75 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
+                  {(subjectScores[selectedSubjectCode]?.score || 75) >= 75 ? "Exam-Ready (≥ 75%)" : "Below 75% Benchmark"}
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
+                <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-0.5">Test Attempts</span>
+                <span className="font-mono text-2xl font-black text-slate-800 dark:text-slate-200">
+                  {subjectAttempts.length}
+                </span>
+                <div className="text-[10px] text-slate-500 mt-0.5">
+                  Logged in audit telemetry
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
+                <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-0.5">Study Duration</span>
+                <span className="font-mono text-2xl font-black text-cyan-600 dark:text-cyan-400">
+                  {subjectScores[selectedSubjectCode]?.hours || 2.0} hrs
+                </span>
+                <div className="text-[10px] text-slate-500 mt-0.5">
+                  Logged ground time
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
+                <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-0.5">Latest Progression</span>
+                {subjectAttempts.length > 0 && subjectAttempts[0].scoreDelta !== null ? (
+                  <div>
+                    <span className={`font-mono text-2xl font-black flex items-center gap-1 ${
+                      subjectAttempts[0].scoreDelta > 0 ? "text-emerald-600 dark:text-emerald-400" : subjectAttempts[0].scoreDelta < 0 ? "text-red-600 dark:text-red-400" : "text-slate-700 dark:text-slate-300"
+                    }`}>
+                      {subjectAttempts[0].scoreDelta > 0 ? (
+                        <>
+                          <TrendingUp className="w-5 h-5 text-emerald-600 inline" />
+                          +{subjectAttempts[0].scoreDelta}%
+                        </>
+                      ) : subjectAttempts[0].scoreDelta < 0 ? (
+                        <>
+                          <TrendingDown className="w-5 h-5 text-red-600 inline" />
+                          {subjectAttempts[0].scoreDelta}%
+                        </>
+                      ) : (
+                        "0.0%"
+                      )}
+                    </span>
+                    <div className="text-[10px] font-bold text-slate-500 mt-0.5">
+                      {subjectAttempts[0].scoreDelta > 0 ? "Score increase" : subjectAttempts[0].scoreDelta < 0 ? "Score decrease" : "No change"}
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <span className="font-mono text-lg font-bold text-slate-600 dark:text-slate-400">Baseline</span>
+                    <div className="text-[10px] text-slate-500 mt-0.5">First session recorded</div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Launch Actions */}
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-6 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
+              <span className="text-xs font-bold text-indigo-950 dark:text-white">Launch New Session for {selectedSubjectObj.shortName}:</span>
+              <div className="flex items-center gap-2">
+                <Link
+                  href={`/student/practice?subject=${selectedSubjectObj.code}`}
+                  className="px-3.5 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-xs"
+                >
+                  <BookOpenCheck className="w-3.5 h-3.5" />
+                  <span>Start Practice Test</span>
+                </Link>
+                <Link
+                  href={`/student/mock-exam?subject=${selectedSubjectObj.code}`}
+                  className="px-3.5 py-1.5 rounded-lg bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-xs"
+                >
+                  <Clock className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>Start Timed Mock</span>
+                </Link>
+              </div>
+            </div>
+
+            {/* Historical Attempts Progression Log */}
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                  <Award className="w-4 h-4 text-cyan-600" />
+                  Test Attempts & Chronological Progression Audit
+                </h4>
+                <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 font-semibold">
+                  {subjectAttempts.length} Submissions Logged
+                </span>
+              </div>
+
+              {subjectAttempts.length === 0 ? (
+                <div className="p-8 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 text-center text-xs">
+                  <Clock className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+                  <p className="font-bold text-slate-700 dark:text-slate-300">No test attempts logged yet for this subject.</p>
+                  <p className="text-slate-500 dark:text-slate-400 text-[11px] mt-1 mb-4">Complete a Practice Test or Timed Mock to start tracking your score progression.</p>
+                  <Link
+                    href={`/student/practice?subject=${selectedSubjectObj.code}`}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-cyan-500 text-indigo-950 font-bold text-xs shadow-glow"
+                  >
+                    <span>Launch First Practice Test</span>
+                  </Link>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {subjectAttempts.map((item) => {
+                    const isPassed = item.session.score_percentage >= 75;
+                    const dateFormatted = formatDateTime(item.session.completed_at);
+
+                    return (
+                      <div
+                        key={item.session.session_id}
+                        className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-850 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+                      >
+                        {/* Left: Attempt Number, Mode, Date */}
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-bold text-xs px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
+                              Attempt #{item.attemptNumber}
+                            </span>
+                            <span className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded border ${
+                              item.session.mode === "MOCK"
+                                ? "bg-indigo-900 text-cyan-400 border-indigo-950"
+                                : item.session.mode === "PRACTICE"
+                                ? "bg-cyan-50 dark:bg-cyan-950/60 text-cyan-900 dark:text-cyan-300 border-cyan-300 dark:border-cyan-800"
+                                : "bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border-amber-300"
+                            }`}>
+                              {item.session.mode === "MOCK" ? "SACAA Timed Mock" : item.session.mode === "PRACTICE" ? "Practice Test" : "Weak Area Drill"}
+                            </span>
+                            <span className="font-mono text-[10px] text-slate-400">
+                              {item.session.session_id}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-medium">
+                            <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                            <span>Submitted: {dateFormatted}</span>
+                          </div>
+
+                          {/* Subtopic pill breakdown */}
+                          {item.session.sub_topic_breakdown && (
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                              {Object.entries(item.session.sub_topic_breakdown).slice(0, 2).map(([topName, stats]) => (
+                                <span key={topName} className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-mono">
+                                  {topName.split(" ")[0]}: {Math.round((stats.correct / stats.total) * 100)}%
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Right: Score & Progression Delta */}
+                        <div className="flex items-center gap-4 self-end sm:self-auto">
+                          {/* Score Metric */}
+                          <div className="text-right">
+                            <div className="flex items-center gap-2 justify-end">
+                              <span className={`text-xl sm:text-2xl font-black font-mono ${isPassed ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>
+                                {item.session.score_percentage.toFixed(1)}%
+                              </span>
+                              <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded font-mono ${
+                                isPassed ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300" : "bg-red-100 dark:bg-red-950/60 text-red-800 dark:text-red-300"
+                              }`}>
+                                {isPassed ? "PASSED" : "FAILED"}
+                              </span>
+                            </div>
+                            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                              {item.session.answers.filter(a => a.is_correct).length} / {item.session.total_questions} Correct
+                            </div>
+                          </div>
+
+                          {/* Delta Badge vs Previous Attempt (Green up arrow / Red down arrow) */}
+                          <div className="w-36 flex justify-end">
+                            {item.scoreDelta !== null ? (
+                              item.scoreDelta > 0 ? (
+                                <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-mono text-xs font-bold">
+                                  <TrendingUp className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+                                  <span>+{item.scoreDelta}%</span>
+                                  <span className="text-[9px] uppercase font-sans tracking-tight opacity-75 hidden sm:inline">Increase</span>
+                                </div>
+                              ) : item.scoreDelta < 0 ? (
+                                <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 dark:bg-red-950/60 border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 font-mono text-xs font-bold">
+                                  <TrendingDown className="w-4 h-4 text-red-600 dark:text-red-400 flex-shrink-0" />
+                                  <span>{item.scoreDelta}%</span>
+                                  <span className="text-[9px] uppercase font-sans tracking-tight opacity-75 hidden sm:inline">Decrease</span>
+                                </div>
+                              ) : (
+                                <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 font-mono text-xs font-bold">
+                                  <span>— 0.0%</span>
+                                </div>
+                              )
+                            ) : (
+                              <div className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 font-mono text-[10px] font-semibold text-center">
+                                Initial Baseline
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Modal Bottom Actions */}
+            <div className="mt-6 pt-4 border-t border-canvas-border flex justify-end">
+              <button
+                type="button"
+                onClick={() => setSelectedSubjectCode(null)}
+                className="px-5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors cursor-pointer"
+              >
+                Close Audit Log
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

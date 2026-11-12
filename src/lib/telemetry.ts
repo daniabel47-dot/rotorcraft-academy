@@ -37,6 +37,141 @@ const DEFAULT_SUBJECT_SCORES: Record<SubjectCode, SubjectScoreTelemetry> = {
   COM_H: { code: "COM_H", score: 88, hours: 2.8, totalAnswered: 15 },
 };
 
+export const DEFAULT_TEST_SESSIONS: TestSession[] = [
+  // Principles of Flight attempts (progression: 66.7% -> 77.8% -> 83.3%)
+  {
+    session_id: "MOCK-0821",
+    user_id: "usr_student_01",
+    mode: "MOCK",
+    subject_code: "POF_H",
+    started_at: "2026-11-11T15:10:00Z",
+    completed_at: "2026-11-11T15:58:30Z",
+    time_limit_seconds: 3000,
+    total_questions: 6,
+    score_percentage: 83.3,
+    passed: true,
+    answers: [
+      { question_id: "POFH-00101", selected_option_id: "B", is_correct: true, time_spent_seconds: 45 },
+      { question_id: "POFH-00102", selected_option_id: "A", is_correct: true, time_spent_seconds: 50 },
+      { question_id: "POFH-00103", selected_option_id: "C", is_correct: false, time_spent_seconds: 60 },
+      { question_id: "POFH-00104", selected_option_id: "B", is_correct: true, time_spent_seconds: 40 },
+      { question_id: "POFH-00105", selected_option_id: "D", is_correct: true, time_spent_seconds: 55 },
+      { question_id: "POFH-00106", selected_option_id: "A", is_correct: true, time_spent_seconds: 48 },
+    ],
+    sub_topic_breakdown: {
+      "Dissymmetry of Lift & Blade Flapping": { total: 2, correct: 2 },
+      "Vortex Ring State (Settling with Power)": { total: 2, correct: 1 },
+      "Mast Bumping & Ground Resonance": { total: 2, correct: 2 },
+    },
+  },
+  {
+    session_id: "PRAC-0744",
+    user_id: "usr_student_01",
+    mode: "PRACTICE",
+    subject_code: "POF_H",
+    started_at: "2026-11-10T13:40:00Z",
+    completed_at: "2026-11-10T14:15:10Z",
+    time_limit_seconds: 2400,
+    total_questions: 6,
+    score_percentage: 77.8,
+    passed: true,
+    answers: [],
+    sub_topic_breakdown: {
+      "Dissymmetry of Lift & Blade Flapping": { total: 2, correct: 2 },
+      "Vortex Ring State (Settling with Power)": { total: 2, correct: 1 },
+      "Mast Bumping & Ground Resonance": { total: 2, correct: 1 },
+    },
+  },
+  {
+    session_id: "MOCK-0612",
+    user_id: "usr_student_01",
+    mode: "MOCK",
+    subject_code: "POF_H",
+    started_at: "2026-11-08T09:00:00Z",
+    completed_at: "2026-11-08T09:47:00Z",
+    time_limit_seconds: 3000,
+    total_questions: 6,
+    score_percentage: 66.7,
+    passed: false,
+    answers: [],
+    sub_topic_breakdown: {
+      "Dissymmetry of Lift & Blade Flapping": { total: 2, correct: 1 },
+      "Vortex Ring State (Settling with Power)": { total: 2, correct: 1 },
+      "Mast Bumping & Ground Resonance": { total: 2, correct: 1 },
+    },
+  },
+  // Aircraft Technical & General attempts (87.5% -> 80.0%)
+  {
+    session_id: "MOCK-0790",
+    user_id: "usr_student_01",
+    mode: "MOCK",
+    subject_code: "ATG_H",
+    started_at: "2026-11-11T10:00:00Z",
+    completed_at: "2026-11-11T10:42:00Z",
+    time_limit_seconds: 2700,
+    total_questions: 5,
+    score_percentage: 80.0,
+    passed: true,
+    answers: [],
+    sub_topic_breakdown: {
+      "Drivetrain, Gearboxes & Clutches": { total: 2, correct: 2 },
+      "Piston Powerplants (Lycoming O-320/O-360)": { total: 3, correct: 2 },
+    },
+  },
+  {
+    session_id: "PRAC-0655",
+    user_id: "usr_student_01",
+    mode: "PRACTICE",
+    subject_code: "ATG_H",
+    started_at: "2026-11-09T14:00:00Z",
+    completed_at: "2026-11-09T14:35:00Z",
+    time_limit_seconds: 2400,
+    total_questions: 5,
+    score_percentage: 87.5,
+    passed: true,
+    answers: [],
+    sub_topic_breakdown: {
+      "Drivetrain, Gearboxes & Clutches": { total: 2, correct: 2 },
+      "Piston Powerplants (Lycoming O-320/O-360)": { total: 3, correct: 2 },
+    },
+  },
+  // Flight Planning & Performance attempts (68.0% -> 76.5%)
+  {
+    session_id: "PRAC-0801",
+    user_id: "usr_student_01",
+    mode: "PRACTICE",
+    subject_code: "FPP_H",
+    started_at: "2026-11-12T08:15:00Z",
+    completed_at: "2026-11-12T08:50:00Z",
+    time_limit_seconds: 2700,
+    total_questions: 5,
+    score_percentage: 76.5,
+    passed: true,
+    answers: [],
+    sub_topic_breakdown: {
+      "Height-Velocity Diagram (Dead Man's Curve)": { total: 3, correct: 3 },
+      "Lateral Weight & Balance & Fuel Burn": { total: 2, correct: 1 },
+    },
+  },
+  {
+    session_id: "MOCK-0689",
+    user_id: "usr_student_01",
+    mode: "MOCK",
+    subject_code: "FPP_H",
+    started_at: "2026-11-07T11:00:00Z",
+    completed_at: "2026-11-07T11:45:00Z",
+    time_limit_seconds: 2700,
+    total_questions: 5,
+    score_percentage: 68.0,
+    passed: false,
+    answers: [],
+    sub_topic_breakdown: {
+      "Height-Velocity Diagram (Dead Man's Curve)": { total: 3, correct: 2 },
+      "Lateral Weight & Balance & Fuel Burn": { total: 2, correct: 1 },
+    },
+  },
+];
+
 export class TelemetryManager {
   private static isBrowser(): boolean {
     return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
@@ -181,15 +316,50 @@ export class TelemetryManager {
     }
   }
 
-  // --- Test Sessions (Mock exams & drills) ---
+  // --- Test Sessions (Mock exams, practice tests & drills) ---
   public static getTestSessions(): TestSession[] {
-    if (!this.isBrowser()) return [];
+    if (!this.isBrowser()) return DEFAULT_TEST_SESSIONS;
     try {
       const raw = localStorage.getItem(STORAGE_KEYS.TEST_SESSIONS);
-      return raw ? JSON.parse(raw) : [];
+      if (!raw) {
+        localStorage.setItem(STORAGE_KEYS.TEST_SESSIONS, JSON.stringify(DEFAULT_TEST_SESSIONS));
+        return DEFAULT_TEST_SESSIONS;
+      }
+      return JSON.parse(raw);
     } catch {
-      return [];
+      return DEFAULT_TEST_SESSIONS;
     }
+  }
+
+  // Retrieve test sessions for a subject with chronological order progression delta
+  public static getSessionsForSubject(subjectCode: SubjectCode): {
+    session: TestSession;
+    attemptNumber: number;
+    scoreDelta: number | null; // difference from previous most recent attempt
+  }[] {
+    const all = this.getTestSessions();
+    const matching = all.filter((s) => s.subject_code === subjectCode);
+
+    // Sort chronologically (oldest to newest) to accurately compute the progression delta
+    const chronological = [...matching].sort(
+      (a, b) => new Date(a.completed_at || a.started_at || "").getTime() - new Date(b.completed_at || b.started_at || "").getTime()
+    );
+
+    const withDelta = chronological.map((session, idx) => {
+      let scoreDelta: number | null = null;
+      if (idx > 0) {
+        const prevScore = chronological[idx - 1].score_percentage;
+        scoreDelta = parseFloat((session.score_percentage - prevScore).toFixed(1));
+      }
+      return {
+        session,
+        attemptNumber: idx + 1,
+        scoreDelta,
+      };
+    });
+
+    // Return newest first for chronological timeline display
+    return withDelta.reverse();
   }
 
   public static saveTestSession(session: TestSession) {

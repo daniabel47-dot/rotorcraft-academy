@@ -6,8 +6,9 @@ import { SUBJECTS } from "@/lib/data/subjects";
 import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
 import { QuestionBankManager } from "@/lib/questionBank";
 import { QuestionCard } from "@/components/exam/QuestionCard";
+import { ExamResultModal } from "@/components/exam/ExamResultModal";
 import { AiTutorDrawer } from "@/components/tutor/AiTutorDrawer";
-import { SubjectCode, Question } from "@/types";
+import { SubjectCode, Question, TestSession } from "@/types";
 import { TelemetryManager } from "@/lib/telemetry";
 import { shuffleQuestionsWithOptions, shuffleQuestionOptions } from "@/lib/utils";
 import { 
@@ -19,7 +20,10 @@ import {
   Sparkles,
   Bot,
   CheckCircle2,
-  Shuffle
+  Shuffle,
+  Send,
+  Award,
+  Check
 } from "lucide-react";
 
 function PracticeModeContent() {
@@ -34,6 +38,18 @@ function PracticeModeContent() {
   const [submittedAnswers, setSubmittedAnswers] = useState<Record<string, boolean>>({});
   const [flaggedQuestions, setFlaggedQuestions] = useState<Set<string>>(new Set());
   const [aiTutorOpen, setAiTutorOpen] = useState(false);
+
+  // Practice Test Submission & Grading State
+  const [isPracticeSubmitted, setIsPracticeSubmitted] = useState(false);
+  const [isReviewMode, setIsReviewMode] = useState(false);
+  const [practiceResults, setPracticeResults] = useState<{
+    percentage: number;
+    total: number;
+    correct: number;
+    breakdown: Record<string, { total: number; correct: number }>;
+  } | null>(null);
+
+  const sessionStartTimeRef = React.useRef<number>(Date.now());
 
   // Sync questions with QuestionBankManager
   useEffect(() => {
@@ -60,10 +76,15 @@ function PracticeModeContent() {
   // Randomize question options whenever base questions change
   useEffect(() => {
     setShuffledQuestions(shuffleQuestionsWithOptions(baseQuestions));
+    sessionStartTimeRef.current = Date.now();
+    setIsReviewMode(false);
+    setIsPracticeSubmitted(false);
+    setPracticeResults(null);
   }, [baseQuestions]);
 
   const filteredQuestions = shuffledQuestions.length > 0 ? shuffledQuestions : baseQuestions;
   const currentQuestion: Question | undefined = filteredQuestions[currentIndex] || filteredQuestions[0];
+  const answeredCount = Object.keys(answers).length;
 
   const handleSelectOption = (optionId: 'A' | 'B' | 'C' | 'D') => {
     if (!currentQuestion) return;
@@ -94,6 +115,7 @@ function PracticeModeContent() {
     setShuffledQuestions(shuffleQuestionsWithOptions(baseQuestions));
     setAnswers({});
     setSubmittedAnswers({});
+    setIsReviewMode(false);
   };
 
   const handleSubmitAnswer = () => {
@@ -133,7 +155,82 @@ function PracticeModeContent() {
     setAnswers({});
     setSubmittedAnswers({});
     setCurrentIndex(0);
+    setIsReviewMode(false);
+    setIsPracticeSubmitted(false);
+    setPracticeResults(null);
+    sessionStartTimeRef.current = Date.now();
     setShuffledQuestions(shuffleQuestionsWithOptions(baseQuestions));
+  };
+
+  // Complete & Submit the Practice Test Session for Analytics Tracking
+  const handleFinishPracticeTest = () => {
+    const total = filteredQuestions.length;
+    let correct = 0;
+    const breakdown: Record<string, { total: number; correct: number }> = {};
+    const markAllSubmitted: Record<string, boolean> = {};
+
+    filteredQuestions.forEach((q) => {
+      const selected = answers[q.question_id];
+      const isCorrect = selected ? (q.options.find((o) => o.option_id === selected)?.is_correct ?? false) : false;
+      if (isCorrect) correct += 1;
+
+      markAllSubmitted[q.question_id] = true;
+
+      const subName = q.sub_topic_name || "General Aerodynamics";
+      if (!breakdown[subName]) breakdown[subName] = { total: 0, correct: 0 };
+      breakdown[subName].total += 1;
+      if (isCorrect) breakdown[subName].correct += 1;
+
+      // Telemetry record for each question
+      TelemetryManager.recordQuestionAnswer({
+        questionId: q.question_id,
+        subjectCode: q.subject_code,
+        subTopicId: q.sub_topic_id,
+        subTopicName: q.sub_topic_name,
+        isCorrect,
+        timeSpentSeconds: selected ? 40 : 0,
+      });
+    });
+
+    const scorePct = total > 0 ? parseFloat(((correct / total) * 100).toFixed(1)) : 0;
+    const passed = scorePct >= 75;
+
+    const sessionSubject = selectedSubject !== "ALL" ? selectedSubject : (filteredQuestions[0]?.subject_code || "POF_H");
+
+    const sessionRecord: TestSession = {
+      session_id: `PRAC-${Date.now().toString().slice(-6)}`,
+      user_id: "usr_student_01",
+      mode: "PRACTICE",
+      subject_code: sessionSubject,
+      started_at: new Date(sessionStartTimeRef.current).toISOString(),
+      completed_at: new Date().toISOString(),
+      time_limit_seconds: total * 90,
+      total_questions: total,
+      score_percentage: scorePct,
+      passed,
+      answers: filteredQuestions.map((q) => {
+        const selected = answers[q.question_id] || "";
+        const isCorrect = selected ? (q.options.find((o) => o.option_id === selected)?.is_correct ?? false) : false;
+        return {
+          question_id: q.question_id,
+          selected_option_id: selected,
+          is_correct: isCorrect,
+          time_spent_seconds: selected ? 40 : 0,
+        };
+      }),
+      sub_topic_breakdown: breakdown,
+    };
+
+    TelemetryManager.saveTestSession(sessionRecord);
+
+    setSubmittedAnswers(markAllSubmitted);
+    setPracticeResults({
+      percentage: scorePct,
+      total,
+      correct,
+      breakdown,
+    });
+    setIsPracticeSubmitted(true);
   };
 
   const handleNextQuestion = () => {
@@ -158,24 +255,24 @@ function PracticeModeContent() {
   return (
     <div className="space-y-6 animate-fadeIn pb-12">
       {/* Top Engine Header & Filters */}
-      <div className="bg-white rounded-2xl border border-canvas-border p-5 shadow-card flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div className="bg-canvas-pure rounded-2xl border border-canvas-border p-5 shadow-card flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-cyan-100 text-cyan-900 uppercase">
+            <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950/60 text-cyan-900 dark:text-cyan-300 uppercase">
               Mode 1: Unlimited Practice
             </span>
             <span className="text-xs text-slate-400">•</span>
             <span className="text-xs text-slate-500 font-medium">Select answer freely, then click Submit</span>
           </div>
-          <h1 className="text-xl sm:text-2xl font-black text-indigo-950 tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-black text-indigo-950 dark:text-white tracking-tight">
             Helicopter Theory Practice Engine
           </h1>
         </div>
 
-        {/* Filter Controls */}
-        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
+        {/* Filter Controls & Finish Practice Test Button */}
+        <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
           {/* Subject Dropdown */}
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs">
+          <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs">
             <Filter className="w-3.5 h-3.5 text-slate-500" />
             <select
               value={selectedSubject}
@@ -184,7 +281,7 @@ function PracticeModeContent() {
                 setSelectedSubTopic("ALL");
                 setCurrentIndex(0);
               }}
-              className="bg-transparent font-medium text-slate-700 focus:outline-none cursor-pointer"
+              className="bg-transparent font-medium text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
             >
               <option value="ALL">All 8 PPL(H) Subjects</option>
               {SUBJECTS.map((s) => (
@@ -197,14 +294,14 @@ function PracticeModeContent() {
 
           {/* SubTopic Dropdown (if subject selected) */}
           {activeSubjectObj && (
-            <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs max-w-[200px]">
+            <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs max-w-[200px]">
               <select
                 value={selectedSubTopic}
                 onChange={(e) => {
                   setSelectedSubTopic(e.target.value);
                   setCurrentIndex(0);
                 }}
-                className="bg-transparent font-medium text-slate-700 focus:outline-none truncate cursor-pointer"
+                className="bg-transparent font-medium text-slate-700 dark:text-slate-200 focus:outline-none truncate cursor-pointer"
               >
                 <option value="ALL">All Sub-Topics</option>
                 {activeSubjectObj.subTopics.map((st) => (
@@ -218,23 +315,70 @@ function PracticeModeContent() {
 
           <button
             onClick={handleShuffleAllQuestions}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 bg-white hover:bg-cyan-50 hover:border-cyan-300 hover:text-cyan-900 transition-colors shadow-xs"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 hover:border-cyan-300 transition-colors shadow-xs cursor-pointer"
             title="Randomize choice order (A-D) for all questions in this session"
           >
             <Shuffle className="w-3.5 h-3.5 text-cyan-600" />
-            <span>Shuffle All Choices</span>
+            <span className="hidden sm:inline">Shuffle Choices</span>
+          </button>
+
+          {/* Finish & Submit Practice Test Button */}
+          <button
+            onClick={handleFinishPracticeTest}
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
+            title="Submit all practice answers and record test session results for analytics tracking"
+          >
+            <Send className="w-3.5 h-3.5" />
+            <span>Finish & Submit Test</span>
           </button>
 
           <button
             onClick={handleResetSession}
-            className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors"
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             title="Reset session answers"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset</span>
           </button>
         </div>
       </div>
+
+      {/* Review Mode Banner (if viewed after submission) */}
+      {isReviewMode && practiceResults && (
+        <div className="p-4 rounded-xl bg-indigo-50 dark:bg-slate-800/80 border border-indigo-200 dark:border-slate-700 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs animate-fadeIn">
+          <div className="flex items-center gap-3">
+            <span className={`px-2.5 py-1 rounded font-bold font-mono text-xs ${practiceResults.percentage >= 75 ? "bg-emerald-600 text-white" : "bg-red-600 text-white"}`}>
+              {practiceResults.percentage.toFixed(1)}% {practiceResults.percentage >= 75 ? "PASSED" : "BELOW 75%"}
+            </span>
+            <div>
+              <div className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <span>Practice Test Completed & Logged to Analytics</span>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-300 dark:border-emerald-800">
+                  SESSION SAVED
+                </span>
+              </div>
+              <div className="text-slate-500 dark:text-slate-400 text-[11px] mt-0.5">
+                {practiceResults.correct} of {practiceResults.total} correct • Telemetry and weak-area tracking updated.
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 self-end sm:self-auto">
+            <button
+              onClick={() => setIsPracticeSubmitted(true)}
+              className="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 hover:bg-white dark:hover:bg-slate-700 font-bold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+            >
+              View Score Breakdown
+            </button>
+            <button
+              onClick={handleResetSession}
+              className="px-3.5 py-1.5 rounded-lg bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold transition-colors shadow-xs cursor-pointer flex items-center gap-1"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>New Practice Test</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Main Question Interface */}
       {currentQuestion ? (
@@ -256,25 +400,36 @@ function PracticeModeContent() {
             totalQuestions={filteredQuestions.length}
           />
 
-          {/* Navigation Controls */}
-          <div className="flex items-center justify-between pt-2">
+          {/* Navigation Controls & Action Row */}
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
             <button
               onClick={() => setCurrentIndex((prev) => Math.max(0, prev - 1))}
               disabled={currentIndex === 0}
-              className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-xs font-bold text-slate-700 transition-colors shadow-xs"
+              className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 disabled:opacity-40 text-xs font-bold text-slate-700 dark:text-slate-200 transition-colors shadow-xs cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
               <span>Previous Question</span>
             </button>
 
-            <div className="text-xs font-mono font-semibold text-slate-500">
-              Question {currentIndex + 1} of {filteredQuestions.length}
+            <div className="flex items-center gap-3">
+              <div className="text-xs font-mono font-semibold text-slate-500 dark:text-slate-400">
+                Question {currentIndex + 1} of {filteredQuestions.length} • {answeredCount} Answered
+              </div>
+
+              {/* In-Line Submit Practice Test Button */}
+              <button
+                onClick={handleFinishPracticeTest}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
+              >
+                <Check className="w-4 h-4" />
+                <span>Submit & Grade Test</span>
+              </button>
             </div>
 
             <button
               onClick={handleNextQuestion}
               disabled={currentIndex === filteredQuestions.length - 1}
-              className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 disabled:opacity-40 text-cyan-400 text-xs font-bold transition-colors shadow-xs"
+              className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 disabled:opacity-40 text-cyan-400 text-xs font-bold transition-colors shadow-xs cursor-pointer"
             >
               <span>Next Question</span>
               <ChevronRight className="w-4 h-4" />
@@ -282,18 +437,18 @@ function PracticeModeContent() {
           </div>
         </div>
       ) : (
-        <div className="bg-white rounded-2xl p-12 text-center border border-canvas-border shadow-xs max-w-md mx-auto">
+        <div className="bg-canvas-pure rounded-2xl p-12 text-center border border-canvas-border shadow-xs max-w-md mx-auto">
           <BookOpen className="w-10 h-10 text-slate-400 mx-auto mb-3" />
-          <h3 className="text-base font-bold text-slate-800">No questions match this filter</h3>
-          <p className="text-xs text-slate-500 mt-1 mb-4">
-            Try switching to "All Sub-Topics" or selecting another subject.
+          <h3 className="text-base font-bold text-slate-800 dark:text-white">No questions match this filter</h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-4">
+            Try switching to &quot;All Sub-Topics&quot; or selecting another subject.
           </p>
           <button
             onClick={() => {
               setSelectedSubject("ALL");
               setSelectedSubTopic("ALL");
             }}
-            className="px-4 py-2 rounded-lg bg-indigo-900 text-cyan-400 text-xs font-bold"
+            className="px-4 py-2 rounded-lg bg-indigo-900 text-cyan-400 text-xs font-bold cursor-pointer"
           >
             Clear Filters
           </button>
@@ -306,6 +461,24 @@ function PracticeModeContent() {
         onClose={() => setAiTutorOpen(false)}
         activeQuestion={currentQuestion}
       />
+
+      {/* Results Modal for Submitted Practice Test */}
+      {isPracticeSubmitted && practiceResults && (
+        <ExamResultModal
+          scorePercentage={practiceResults.percentage}
+          totalQuestions={practiceResults.total}
+          correctCount={practiceResults.correct}
+          answeredCount={answeredCount}
+          mode="PRACTICE"
+          subjectName={activeSubjectObj ? activeSubjectObj.name : "All Subjects Theory Practice Test"}
+          subTopicBreakdown={practiceResults.breakdown}
+          onRetake={handleResetSession}
+          onReviewAnswers={() => {
+            setIsPracticeSubmitted(false);
+            setIsReviewMode(true);
+          }}
+        />
+      )}
     </div>
   );
 }
