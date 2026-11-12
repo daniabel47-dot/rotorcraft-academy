@@ -1,0 +1,986 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import Link from "next/link";
+import { UserManager } from "@/lib/userManager";
+import { UserProfile, UserAccessStatus, UserRole } from "@/types";
+import { 
+  Users, 
+  UserPlus, 
+  Search, 
+  Filter, 
+  ShieldCheck, 
+  ShieldAlert, 
+  PauseCircle, 
+  PlayCircle, 
+  Ban, 
+  Clock, 
+  Building2, 
+  Phone, 
+  Mail, 
+  Edit3, 
+  Trash2, 
+  Plus, 
+  CheckCircle2, 
+  AlertTriangle, 
+  RotateCcw, 
+  ArrowRight,
+  Calendar,
+  ExternalLink,
+  ChevronDown,
+  Download,
+  Flame,
+  Check
+} from "lucide-react";
+
+const ATO_OPTIONS = [
+  "Pretoria Helicopter Training Academy [ATO 0184]",
+  "Cape Town Helicopters Flight Academy [ATO 0192]",
+  "Hover Dynamics Flight Training [ATO 0140]",
+  "Starlite Aviation Academy [ATO 0014]",
+  "Durban Helicopter Flight School [ATO 0210]",
+  "Base 4 Aviation Academy [ATO 0098]",
+  "Rotorcraft Academy Operations HQ",
+];
+
+const HELICOPTER_OPTIONS = [
+  "Robinson R22 Beta II",
+  "Robinson R44 Raven II",
+  "Bell 206B JetRanger",
+  "Guimbal Cabri G2",
+  "Airbus H125 (AS350 B3e)",
+  "Schweizer S300C",
+];
+
+export default function AdminUsersPage() {
+  const [users, setUsers] = useState<UserProfile[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState<string>("ALL");
+  const [statusFilter, setStatusFilter] = useState<string>("ALL");
+
+  // Status Change Modal State
+  const [statusModalUser, setStatusModalUser] = useState<UserProfile | null>(null);
+  const [pendingStatus, setPendingStatus] = useState<UserAccessStatus>("PAUSED");
+  const [statusReason, setStatusReason] = useState("");
+
+  // Edit / Create User Modal State
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState<Partial<UserProfile> | null>(null);
+  const [isCreatingNew, setIsCreatingNew] = useState(false);
+
+  // Extend Pass Modal State
+  const [extendModalUser, setExtendModalUser] = useState<UserProfile | null>(null);
+
+  // Notification Toast State
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 4000);
+  };
+
+  const loadUsers = () => {
+    setUsers(UserManager.getAllUsers());
+  };
+
+  useEffect(() => {
+    loadUsers();
+    const handleUpdate = () => loadUsers();
+    window.addEventListener("rotorcraft_users_updated", handleUpdate);
+    return () => window.removeEventListener("rotorcraft_users_updated", handleUpdate);
+  }, []);
+
+  // Filtered Users
+  const filteredUsers = users.filter((u) => {
+    const query = searchQuery.toLowerCase();
+    const matchesSearch = 
+      u.name.toLowerCase().includes(query) ||
+      u.email.toLowerCase().includes(query) ||
+      (u.splNumber && u.splNumber.toLowerCase().includes(query)) ||
+      (u.flightSchool && u.flightSchool.toLowerCase().includes(query)) ||
+      (u.ato_name && u.ato_name.toLowerCase().includes(query));
+
+    const matchesRole = roleFilter === "ALL" || u.role === roleFilter;
+    const matchesStatus = statusFilter === "ALL" || (u.status || "ACTIVE") === statusFilter;
+
+    return matchesSearch && matchesRole && matchesStatus;
+  });
+
+  // Metrics
+  const totalCount = users.length;
+  const activeCount = users.filter((u) => (u.status || "ACTIVE") === "ACTIVE").length;
+  const pausedCount = users.filter((u) => u.status === "PAUSED").length;
+  const suspendedCount = users.filter((u) => u.status === "SUSPENDED").length;
+
+  // Open Status Change Modal
+  const openStatusModal = (user: UserProfile, targetStatus: UserAccessStatus) => {
+    setStatusModalUser(user);
+    setPendingStatus(targetStatus);
+    if (targetStatus === "ACTIVE") {
+      setStatusReason("");
+    } else if (targetStatus === "PAUSED") {
+      setStatusReason(user.statusReason || "Cadet requested temporary study freeze / aeromedical review");
+    } else {
+      setStatusReason(user.statusReason || "Account subscription past due / pending SACAA flight school audit");
+    }
+  };
+
+  // Submit Status Change
+  const handleConfirmStatusChange = () => {
+    if (!statusModalUser) return;
+    UserManager.setUserStatus(statusModalUser.id, pendingStatus, statusReason);
+    showToast(`Access updated: ${statusModalUser.name} set to ${pendingStatus}`);
+    setStatusModalUser(null);
+    loadUsers();
+  };
+
+  // Delete User
+  const handleDeleteUser = (user: UserProfile) => {
+    if (confirm(`Are you sure you want to permanently delete user "${user.name}"?`)) {
+      UserManager.deleteUser(user.id);
+      showToast(`User ${user.name} removed from directory`);
+      loadUsers();
+    }
+  };
+
+  // Extend Access
+  const handleExtendPass = (days: number) => {
+    if (!extendModalUser) return;
+    UserManager.extendAccess(extendModalUser.id, days);
+    showToast(`Pass extended by ${days} days for ${extendModalUser.name}`);
+    setExtendModalUser(null);
+    loadUsers();
+  };
+
+  // Save Edit / Create User
+  const handleSaveUser = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser || !editingUser.name || !editingUser.email) return;
+
+    if (isCreatingNew) {
+      UserManager.createUser({
+        name: editingUser.name,
+        email: editingUser.email,
+        role: editingUser.role || "STUDENT",
+        status: editingUser.status || "ACTIVE",
+        phone: editingUser.phone || "",
+        splNumber: editingUser.splNumber || "",
+        flightSchool: editingUser.flightSchool || ATO_OPTIONS[0],
+        ato_name: editingUser.flightSchool || ATO_OPTIONS[0],
+        primaryHelicopter: editingUser.primaryHelicopter || HELICOPTER_OPTIONS[0],
+        targetExamDate: editingUser.targetExamDate || "2027-01-15",
+        access_expires_at: editingUser.access_expires_at || new Date(Date.now() + 180 * 86400000).toISOString(),
+        active_pass_type: editingUser.active_pass_type || "6_MONTH",
+        student_flight_hours: editingUser.student_flight_hours || 0,
+        readiness_status: "NOT_READY",
+        bio: editingUser.bio || "",
+      });
+      showToast(`User ${editingUser.name} created successfully`);
+    } else if (editingUser.id) {
+      UserManager.updateUser(editingUser.id, editingUser);
+      showToast(`User ${editingUser.name} profile updated`);
+    }
+
+    setIsEditModalOpen(false);
+    setEditingUser(null);
+    loadUsers();
+  };
+
+  // Export CSV
+  const handleExportCSV = () => {
+    const headers = ["ID", "Name", "Email", "Role", "Status", "Flight School", "SPL Number", "Pass Type", "Expires At"];
+    const rows = users.map((u) => [
+      u.id,
+      `"${u.name}"`,
+      u.email,
+      u.role,
+      u.status || "ACTIVE",
+      `"${u.flightSchool || u.ato_name || ""}"`,
+      u.splNumber || "",
+      u.active_pass_type,
+      u.access_expires_at,
+    ]);
+    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `rotorcraft_users_${new Date().toISOString().split("T")[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  return (
+    <div className="space-y-8 animate-fadeIn pb-12">
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-50 p-4 rounded-xl bg-indigo-950 text-cyan-400 border border-cyan-500 shadow-glow flex items-center gap-3 animate-fadeIn">
+          <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0" />
+          <span className="text-xs font-bold font-mono">{toastMessage}</span>
+        </div>
+      )}
+
+      {/* Top Banner */}
+      <div className="bg-canvas-pure rounded-2xl border border-canvas-border p-6 sm:p-8 shadow-card flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-300">
+              OPERATIONS ACCESS CONTROL
+            </span>
+            <span className="text-xs text-slate-500 font-semibold">•</span>
+            <span className="text-xs text-slate-500 font-semibold">User Lifecycle & License Entitlements</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-black text-indigo-950 dark:text-white tracking-tight">
+            User Directory & Access Governance
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-1">
+            Oversee all students, ATO managers, and administrator accounts. Grant, pause, or suspend ground school exam credentials in real-time.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            onClick={() => {
+              setIsCreatingNew(true);
+              setEditingUser({
+                role: "STUDENT",
+                status: "ACTIVE",
+                active_pass_type: "6_MONTH",
+                flightSchool: ATO_OPTIONS[0],
+                primaryHelicopter: HELICOPTER_OPTIONS[0],
+              });
+              setIsEditModalOpen(true);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-black text-xs transition-all shadow-glow cursor-pointer"
+          >
+            <UserPlus className="w-4 h-4 text-indigo-950" />
+            <span>Create New User</span>
+          </button>
+
+          <button
+            onClick={handleExportCSV}
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-bold text-xs transition-colors cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Export CSV</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Metric Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-canvas-pure p-5 rounded-xl border border-canvas-border shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 text-xs mb-2">
+            <span>Total Registered Users</span>
+            <Users className="w-4 h-4 text-cyan-600" />
+          </div>
+          <div className="font-mono text-3xl font-black text-indigo-950 dark:text-white">{totalCount}</div>
+          <div className="text-[11px] text-slate-500 mt-1">Students, ATOS & Admins</div>
+        </div>
+
+        <div className="bg-canvas-pure p-5 rounded-xl border border-canvas-border shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 text-xs mb-2">
+            <span>Active Licenses</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+          </div>
+          <div className="font-mono text-3xl font-black text-emerald-600">{activeCount}</div>
+          <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold mt-1">Full exam & tutor access</div>
+        </div>
+
+        <div className="bg-canvas-pure p-5 rounded-xl border border-canvas-border shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 text-xs mb-2">
+            <span>Paused Accounts</span>
+            <PauseCircle className="w-4 h-4 text-amber-500" />
+          </div>
+          <div className="font-mono text-3xl font-black text-amber-600 dark:text-amber-400">{pausedCount}</div>
+          <div className="text-[11px] text-amber-700 dark:text-amber-400 font-semibold mt-1">Study validity temporarily frozen</div>
+        </div>
+
+        <div className="bg-canvas-pure p-5 rounded-xl border border-canvas-border shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 text-xs mb-2">
+            <span>Suspended Credentials</span>
+            <Ban className="w-4 h-4 text-red-600" />
+          </div>
+          <div className="font-mono text-3xl font-black text-red-600 dark:text-red-400">{suspendedCount}</div>
+          <div className="text-[11px] text-red-700 dark:text-red-400 font-semibold mt-1">Access revoked / compliance hold</div>
+        </div>
+      </div>
+
+      {/* Search & Filter Bar */}
+      <div className="bg-canvas-pure rounded-2xl border border-canvas-border p-4 shadow-card flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+        {/* Search Input */}
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search candidate name, email, SPL license, or ATO flight school..."
+            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500 transition-all"
+          />
+        </div>
+
+        {/* Filter Dropdowns */}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Role Filter */}
+          <select
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value)}
+            aria-label="Filter by User Role"
+            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-500 cursor-pointer"
+          >
+            <option value="ALL">All Roles ({totalCount})</option>
+            <option value="STUDENT">Students</option>
+            <option value="ATO_MANAGER">ATO Managers</option>
+            <option value="ADMIN">Admins</option>
+          </select>
+
+          {/* Status Filter */}
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Filter by Access Status"
+            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-500 cursor-pointer"
+          >
+            <option value="ALL">All Statuses ({totalCount})</option>
+            <option value="ACTIVE">Active ({activeCount})</option>
+            <option value="PAUSED">Paused ({pausedCount})</option>
+            <option value="SUSPENDED">Suspended ({suspendedCount})</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Users Table */}
+      <div className="bg-canvas-pure rounded-2xl border border-canvas-border shadow-card overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-canvas-border bg-slate-50/60 dark:bg-slate-850 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <th className="py-3.5 px-5">User & Credentials</th>
+                <th className="py-3.5 px-4">Flight School / ATO</th>
+                <th className="py-3.5 px-4">Pass & Expiry</th>
+                <th className="py-3.5 px-4">Access Status</th>
+                <th className="py-3.5 px-5 text-right">Access Controls</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-canvas-border text-xs">
+              {filteredUsers.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-12 text-center text-slate-400 text-xs">
+                    No users found matching current filters.
+                  </td>
+                </tr>
+              ) : (
+                filteredUsers.map((user) => {
+                  const status = user.status || "ACTIVE";
+                  const isSuspended = status === "SUSPENDED";
+                  const isPaused = status === "PAUSED";
+                  const isActive = status === "ACTIVE";
+
+                  // Days remaining
+                  const daysRemaining = Math.max(0, Math.ceil((new Date(user.access_expires_at).getTime() - Date.now()) / 86400000));
+
+                  return (
+                    <tr
+                      key={user.id}
+                      className={`hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors ${
+                        isSuspended ? "bg-red-500/5 dark:bg-red-950/20" : isPaused ? "bg-amber-500/5 dark:bg-amber-950/20" : ""
+                      }`}
+                    >
+                      {/* User & Credentials */}
+                      <td className="py-4 px-5">
+                        <div className="flex items-center gap-3">
+                          <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-mono font-bold text-xs border shadow-inner flex-shrink-0 ${
+                            isSuspended
+                              ? "bg-red-100 dark:bg-red-950/60 border-red-300 text-red-700"
+                              : isPaused
+                              ? "bg-amber-100 dark:bg-amber-950/60 border-amber-300 text-amber-700"
+                              : "bg-indigo-900 border-indigo-950 text-cyan-400"
+                          }`}>
+                            {user.avatarInitials || "XX"}
+                          </div>
+                          <div>
+                            <div className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                              <span>{user.name}</span>
+                              {user.role === "ADMIN" && (
+                                <span className="font-mono text-[9px] font-bold px-1.5 py-0.2 rounded bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                                  ADMIN
+                                </span>
+                              )}
+                              {user.role === "ATO_MANAGER" && (
+                                <span className="font-mono text-[9px] font-bold px-1.5 py-0.2 rounded bg-cyan-100 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800">
+                                  CFI / ATO
+                                </span>
+                              )}
+                              {user.role === "STUDENT" && (
+                                <span className="font-mono text-[9px] font-bold px-1.5 py-0.2 rounded bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                                  PPL(H) CADET
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-0.5 flex items-center gap-2">
+                              <span>{user.email}</span>
+                              {user.splNumber && (
+                                <>
+                                  <span>•</span>
+                                  <span className="text-cyan-700 dark:text-cyan-400 font-semibold">{user.splNumber}</span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Flight School / ATO */}
+                      <td className="py-4 px-4">
+                        <div className="font-medium text-slate-800 dark:text-slate-200 truncate max-w-[200px]" title={user.flightSchool || user.ato_name}>
+                          {user.flightSchool || user.ato_name || "Unassigned"}
+                        </div>
+                        {user.primaryHelicopter && (
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
+                            🚁 {user.primaryHelicopter}
+                          </div>
+                        )}
+                      </td>
+
+                      {/* Pass & Expiry */}
+                      <td className="py-4 px-4 font-mono">
+                        <div className="font-bold text-slate-800 dark:text-slate-200 text-xs">
+                          {user.active_pass_type.replace("_", " ")}
+                        </div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1">
+                          <Clock className="w-3 h-3 text-slate-400" />
+                          <span>{daysRemaining} days left</span>
+                          <span className="text-slate-300">•</span>
+                          <span>{user.access_expires_at.split("T")[0]}</span>
+                        </div>
+                      </td>
+
+                      {/* Access Status Badge */}
+                      <td className="py-4 px-4">
+                        {isActive && (
+                          <div>
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800 font-bold text-[11px]">
+                              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                              Active Pass
+                            </span>
+                          </div>
+                        )}
+
+                        {isPaused && (
+                          <div>
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-300 dark:border-amber-700 font-bold text-[11px]">
+                              <PauseCircle className="w-3.5 h-3.5 text-amber-500" />
+                              Access Paused
+                            </span>
+                            {user.statusReason && (
+                              <div className="text-[10px] text-amber-700 dark:text-amber-300 mt-1 max-w-[220px] line-clamp-1 italic" title={user.statusReason}>
+                                &quot;{user.statusReason}&quot;
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {isSuspended && (
+                          <div>
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-400 border border-red-300 dark:border-red-800 font-bold text-[11px]">
+                              <Ban className="w-3.5 h-3.5 text-red-600" />
+                              Suspended
+                            </span>
+                            {user.statusReason && (
+                              <div className="text-[10px] text-red-700 dark:text-red-300 mt-1 max-w-[220px] line-clamp-1 italic" title={user.statusReason}>
+                                &quot;{user.statusReason}&quot;
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </td>
+
+                      {/* Actions */}
+                      <td className="py-4 px-5 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          {/* Status Management Buttons */}
+                          {isActive && (
+                            <>
+                              <button
+                                onClick={() => openStatusModal(user, "PAUSED")}
+                                title="Pause user ground school access (freezes pass)"
+                                className="px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 text-amber-800 dark:text-amber-300 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
+                              >
+                                <PauseCircle className="w-3.5 h-3.5 text-amber-600" />
+                                <span className="hidden sm:inline">Pause</span>
+                              </button>
+
+                              <button
+                                onClick={() => openStatusModal(user, "SUSPENDED")}
+                                title="Suspend user credentials (blocks exams & tutor)"
+                                className="px-2.5 py-1.5 rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 text-red-700 dark:text-red-300 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
+                              >
+                                <Ban className="w-3.5 h-3.5 text-red-600" />
+                                <span className="hidden sm:inline">Suspend</span>
+                              </button>
+                            </>
+                          )}
+
+                          {isPaused && (
+                            <>
+                              <button
+                                onClick={() => openStatusModal(user, "ACTIVE")}
+                                title="Reactivate user access immediately"
+                                className="px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-800 dark:text-emerald-300 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
+                              >
+                                <PlayCircle className="w-3.5 h-3.5 text-emerald-600" />
+                                <span>Reactivate</span>
+                              </button>
+
+                              <button
+                                onClick={() => openStatusModal(user, "SUSPENDED")}
+                                title="Escalate to suspension"
+                                className="px-2 py-1.5 rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 text-red-700 text-xs font-bold transition-colors cursor-pointer"
+                              >
+                                <Ban className="w-3.5 h-3.5 text-red-600" />
+                              </button>
+                            </>
+                          )}
+
+                          {isSuspended && (
+                            <>
+                              <button
+                                onClick={() => openStatusModal(user, "ACTIVE")}
+                                title="Reinstate active license access"
+                                className="px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-800 dark:text-emerald-300 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
+                              >
+                                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                <span>Reinstate</span>
+                              </button>
+
+                              <button
+                                onClick={() => openStatusModal(user, "PAUSED")}
+                                title="Change to paused state"
+                                className="px-2 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 text-amber-800 text-xs font-bold transition-colors cursor-pointer"
+                              >
+                                <PauseCircle className="w-3.5 h-3.5 text-amber-600" />
+                              </button>
+                            </>
+                          )}
+
+                          {/* Quick Extend Pass Button */}
+                          <button
+                            onClick={() => setExtendModalUser(user)}
+                            title="Extend pass duration (+30, +90, +180 days)"
+                            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
+                          >
+                            <Calendar className="w-3.5 h-3.5 text-cyan-600" />
+                          </button>
+
+                          {/* Edit User Button */}
+                          <button
+                            onClick={() => {
+                              setIsCreatingNew(false);
+                              setEditingUser({ ...user });
+                              setIsEditModalOpen(true);
+                            }}
+                            title="Edit user details"
+                            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+
+                          {/* Delete User Button */}
+                          <button
+                            onClick={() => handleDeleteUser(user)}
+                            title="Delete user"
+                            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-red-50 dark:hover:bg-red-950/40 text-slate-400 hover:text-red-600 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* MODAL 1: Status Change Modal (Pause / Suspend / Reactivate with Reason) */}
+      {statusModalUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-canvas-pure rounded-2xl border border-canvas-border shadow-2xl max-w-lg w-full p-6 sm:p-7">
+            <div className="flex items-center gap-3 mb-4 pb-4 border-b border-canvas-border">
+              <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${
+                pendingStatus === "SUSPENDED" 
+                  ? "bg-red-100 dark:bg-red-950/60 text-red-600"
+                  : pendingStatus === "PAUSED"
+                  ? "bg-amber-100 dark:bg-amber-950/60 text-amber-600"
+                  : "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600"
+              }`}>
+                {pendingStatus === "SUSPENDED" ? (
+                  <Ban className="w-6 h-6" />
+                ) : pendingStatus === "PAUSED" ? (
+                  <PauseCircle className="w-6 h-6" />
+                ) : (
+                  <CheckCircle2 className="w-6 h-6" />
+                )}
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-indigo-950 dark:text-white">
+                  {pendingStatus === "ACTIVE" 
+                    ? "Reactivate Account Access" 
+                    : pendingStatus === "PAUSED" 
+                    ? "Pause Account Access" 
+                    : "Suspend User Access"}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Target candidate: <strong>{statusModalUser.name}</strong> ({statusModalUser.email})
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-4 text-xs">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 leading-relaxed">
+                {pendingStatus === "ACTIVE" && (
+                  <p>
+                    Reactivating will restore full theoretical exam simulation, AI Tutor assistance, and weakness tracking. The student will be notified and access enabled immediately.
+                  </p>
+                )}
+                {pendingStatus === "PAUSED" && (
+                  <p>
+                    Pausing temporarily freezes the candidate&apos;s license pass. They will see an informational pause notice and will not be able to start new tests until resumed by administration.
+                  </p>
+                )}
+                {pendingStatus === "SUSPENDED" && (
+                  <p>
+                    Suspending revokes all ground school access immediately. Used for tuition delinquency, disciplinary actions, or ATO regulatory audits.
+                  </p>
+                )}
+              </div>
+
+              {pendingStatus !== "ACTIVE" && (
+                <div>
+                  <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider mb-2">
+                    Select Regulatory / Administrative Reason:
+                  </label>
+                  <div className="grid grid-cols-1 gap-1.5 mb-3">
+                    {pendingStatus === "PAUSED" ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setStatusReason("Cadet requested temporary study freeze during flight training block")}
+                          className="text-left p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] text-slate-700 dark:text-slate-300 transition-colors"
+                        >
+                          • Cadet requested temporary study freeze during flight training block
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setStatusReason("Cadet taking temporary medical leave during SPL renewal")}
+                          className="text-left p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] text-slate-700 dark:text-slate-300 transition-colors"
+                        >
+                          • Cadet taking temporary medical leave during SPL renewal
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setStatusReason("ATO facility Part 141 license renewal pending with SACAA")}
+                          className="text-left p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] text-slate-700 dark:text-slate-300 transition-colors"
+                        >
+                          • ATO facility Part 141 license renewal pending with SACAA
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setStatusReason("Account subscription / seat allocation tuition overdue")}
+                          className="text-left p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] text-slate-700 dark:text-slate-300 transition-colors"
+                        >
+                          • Account subscription / seat allocation tuition overdue
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setStatusReason("SACAA compliance audit failure / accreditation hold")}
+                          className="text-left p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] text-slate-700 dark:text-slate-300 transition-colors"
+                        >
+                          • SACAA compliance audit failure / accreditation hold
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setStatusReason("Credential sharing or terms of service violation")}
+                          className="text-left p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] text-slate-700 dark:text-slate-300 transition-colors"
+                        >
+                          • Credential sharing or terms of service violation
+                        </button>
+                      </>
+                    )}
+                  </div>
+
+                  <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider mb-1">
+                    Or Enter Custom Reason:
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={statusReason}
+                    onChange={(e) => setStatusReason(e.target.value)}
+                    placeholder="Enter explicit reason displayed to student & logged in audit history..."
+                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="mt-6 pt-4 border-t border-canvas-border flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setStatusModalUser(null)}
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmStatusChange}
+                className={`px-5 py-2 rounded-xl text-white font-bold text-xs shadow-sm cursor-pointer transition-colors ${
+                  pendingStatus === "SUSPENDED"
+                    ? "bg-red-600 hover:bg-red-700"
+                    : pendingStatus === "PAUSED"
+                    ? "bg-amber-600 hover:bg-amber-700"
+                    : "bg-emerald-600 hover:bg-emerald-700"
+                }`}
+              >
+                Confirm {pendingStatus} Status
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 2: Extend Pass Duration Modal */}
+      {extendModalUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-canvas-pure rounded-2xl border border-canvas-border shadow-2xl max-w-md w-full p-6">
+            <h3 className="text-base font-bold text-indigo-950 dark:text-white mb-1">
+              Extend Ground School License
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
+              Add study validity days for <strong>{extendModalUser.name}</strong>. Current expiry:{" "}
+              <span className="font-mono font-bold text-cyan-600">{extendModalUser.access_expires_at.split("T")[0]}</span>
+            </p>
+
+            <div className="grid grid-cols-2 gap-2.5 mb-6">
+              <button
+                type="button"
+                onClick={() => handleExtendPass(30)}
+                className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-cyan-500 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 text-left transition-all cursor-pointer"
+              >
+                <div className="font-bold text-indigo-950 dark:text-white text-xs">+30 Days</div>
+                <div className="text-[10px] text-slate-500">1 Month Extension</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExtendPass(60)}
+                className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-cyan-500 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 text-left transition-all cursor-pointer"
+              >
+                <div className="font-bold text-indigo-950 dark:text-white text-xs">+60 Days</div>
+                <div className="text-[10px] text-slate-500">2 Months Extension</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExtendPass(90)}
+                className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-cyan-500 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 text-left transition-all cursor-pointer"
+              >
+                <div className="font-bold text-indigo-950 dark:text-white text-xs">+90 Days</div>
+                <div className="text-[10px] text-slate-500">3 Months Extension</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExtendPass(180)}
+                className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-cyan-500 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 text-left transition-all cursor-pointer"
+              >
+                <div className="font-bold text-indigo-950 dark:text-white text-xs">+180 Days</div>
+                <div className="text-[10px] text-slate-500">Full 6-Month Pass</div>
+              </button>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setExtendModalUser(null)}
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 3: Create / Edit User Modal */}
+      {isEditModalOpen && editingUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-canvas-pure rounded-2xl border border-canvas-border shadow-2xl max-w-2xl w-full p-6 sm:p-7 max-h-[90vh] overflow-y-auto">
+            <h3 className="text-lg font-bold text-indigo-950 dark:text-white mb-1">
+              {isCreatingNew ? "Enroll & Provision New User" : `Edit User: ${editingUser.name}`}
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mb-6">
+              Configure profile attributes, flight school seat affiliation, and access permissions.
+            </p>
+
+            <form onSubmit={handleSaveUser} className="space-y-4 text-xs">
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Full Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={editingUser.name || ""}
+                    onChange={(e) => setEditingUser({ ...editingUser, name: e.target.value })}
+                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs focus:ring-2 focus:ring-cyan-500"
+                    placeholder="e.g., Christiaan van der Merwe"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Email Address *</label>
+                  <input
+                    type="email"
+                    required
+                    value={editingUser.email || ""}
+                    onChange={(e) => setEditingUser({ ...editingUser, email: e.target.value })}
+                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs focus:ring-2 focus:ring-cyan-500"
+                    placeholder="cadet@rotorcraft.co.za"
+                  />
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Platform Role</label>
+                  <select
+                    value={editingUser.role || "STUDENT"}
+                    onChange={(e) => setEditingUser({ ...editingUser, role: e.target.value as UserRole })}
+                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs font-semibold cursor-pointer"
+                  >
+                    <option value="STUDENT">PPL(H) Student</option>
+                    <option value="ATO_MANAGER">ATO Manager / CFI</option>
+                    <option value="ADMIN">Operations Super Admin</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Access Status</label>
+                  <select
+                    value={editingUser.status || "ACTIVE"}
+                    onChange={(e) => setEditingUser({ ...editingUser, status: e.target.value as UserAccessStatus })}
+                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs font-semibold cursor-pointer"
+                  >
+                    <option value="ACTIVE">ACTIVE (Full Access)</option>
+                    <option value="PAUSED">PAUSED (Study Frozen)</option>
+                    <option value="SUSPENDED">SUSPENDED (Revoked)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Pass Type</label>
+                  <select
+                    value={editingUser.active_pass_type || "6_MONTH"}
+                    onChange={(e) => setEditingUser({ ...editingUser, active_pass_type: e.target.value as any })}
+                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs font-semibold cursor-pointer"
+                  >
+                    <option value="6_MONTH">6-Month Pass</option>
+                    <option value="12_MONTH">12-Month Pass</option>
+                    <option value="ATO_BUNDLE">ATO Flight School Bundle</option>
+                    <option value="ADMIN">Administrative Pass</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Flight School (ATO)</label>
+                  <select
+                    value={editingUser.flightSchool || ATO_OPTIONS[0]}
+                    onChange={(e) => setEditingUser({ ...editingUser, flightSchool: e.target.value, ato_name: e.target.value })}
+                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs font-medium cursor-pointer"
+                  >
+                    {ATO_OPTIONS.map((ato) => (
+                      <option key={ato} value={ato}>{ato}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Helicopter Endorsement</label>
+                  <select
+                    value={editingUser.primaryHelicopter || HELICOPTER_OPTIONS[0]}
+                    onChange={(e) => setEditingUser({ ...editingUser, primaryHelicopter: e.target.value })}
+                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs font-medium cursor-pointer"
+                  >
+                    {HELICOPTER_OPTIONS.map((heli) => (
+                      <option key={heli} value={heli}>{heli}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Student Pilot License (SPL) #</label>
+                  <input
+                    type="text"
+                    value={editingUser.splNumber || ""}
+                    onChange={(e) => setEditingUser({ ...editingUser, splNumber: e.target.value })}
+                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs"
+                    placeholder="SACAA-SPL-084920"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Contact Phone</label>
+                  <input
+                    type="text"
+                    value={editingUser.phone || ""}
+                    onChange={(e) => setEditingUser({ ...editingUser, phone: e.target.value })}
+                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs"
+                    placeholder="+27 82 555 9182"
+                  />
+                </div>
+              </div>
+
+              {editingUser.status && editingUser.status !== "ACTIVE" && (
+                <div>
+                  <label className="block text-xs font-bold text-amber-700 dark:text-amber-400 mb-1">
+                    {editingUser.status} Reason Note
+                  </label>
+                  <input
+                    type="text"
+                    value={editingUser.statusReason || ""}
+                    onChange={(e) => setEditingUser({ ...editingUser, statusReason: e.target.value })}
+                    className="w-full p-2.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50/50 dark:bg-amber-950/30 text-slate-900 dark:text-slate-100 text-xs"
+                    placeholder="Enter reason for pause or suspension..."
+                  />
+                </div>
+              )}
+
+              <div className="pt-4 border-t border-canvas-border flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsEditModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-black text-xs transition-all shadow-glow cursor-pointer"
+                >
+                  {isCreatingNew ? "Create & Provision User" : "Save Changes"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

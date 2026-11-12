@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { KnowledgeBaseManager } from "@/lib/ragKnowledgeStore";
 import { QuestionBankManager } from "@/lib/questionBank";
+import { UserManager } from "@/lib/userManager";
 import { RAG_KNOWLEDGE_BASE } from "@/lib/data/ragKnowledgeBase";
 import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
 import { 
@@ -22,6 +23,7 @@ export function AdminSidebar() {
   const pathname = usePathname();
   const [chunksCount, setChunksCount] = useState(RAG_KNOWLEDGE_BASE.length);
   const [questionsCount, setQuestionsCount] = useState(INITIAL_QUESTIONS.length);
+  const [usersCount, setUsersCount] = useState(12);
 
   useEffect(() => {
     const syncKnowledge = () => {
@@ -30,20 +32,27 @@ export function AdminSidebar() {
     const syncQuestions = () => {
       setQuestionsCount(QuestionBankManager.getAllQuestions().length);
     };
+    const syncUsers = () => {
+      setUsersCount(UserManager.getAllUsers().length);
+    };
 
     syncKnowledge();
     syncQuestions();
+    syncUsers();
 
     window.addEventListener("rotorcraft_knowledge_updated", syncKnowledge);
     window.addEventListener("rotorcraft_questions_updated", syncQuestions);
+    window.addEventListener("rotorcraft_users_updated", syncUsers);
     return () => {
       window.removeEventListener("rotorcraft_knowledge_updated", syncKnowledge);
       window.removeEventListener("rotorcraft_questions_updated", syncQuestions);
+      window.removeEventListener("rotorcraft_users_updated", syncUsers);
     };
   }, []);
 
   const navItems = [
     { name: "Admin Dashboard", href: "/admin/dashboard", icon: ShieldCheck },
+    { name: "User Management", href: "/admin/users", icon: Users, badge: `${usersCount} Users` },
     { name: "Question Bank (CRUD)", href: "/admin/questions", icon: Database, badge: `${questionsCount} Qs` },
     { name: "AI Question Generator", href: "/admin/questions/generator", icon: Sparkles, badge: "Draft" },
     { name: "RAG Knowledge Store", href: "/admin/knowledge-base", icon: BookMarked, badge: `${chunksCount} Chunks` },

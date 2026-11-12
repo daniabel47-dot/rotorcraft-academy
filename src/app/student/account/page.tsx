@@ -445,17 +445,43 @@ export default function StudentAccountPage() {
         {/* Access Pass & Security Status */}
         <div className="pt-6 border-t border-canvas-border space-y-4">
           <div className="grid sm:grid-cols-2 gap-4">
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-              <div className="flex items-center gap-2 text-xs text-slate-500 mb-1">
-                <Flame className="w-4 h-4 text-cyan-500" />
-                <span>Current Subscription Pass</span>
+            <div className={`p-4 rounded-xl border ${
+              profile.status === "SUSPENDED" 
+                ? "bg-red-500/10 dark:bg-red-950/40 border-red-500/40" 
+                : profile.status === "PAUSED" 
+                ? "bg-amber-500/10 dark:bg-amber-950/40 border-amber-500/40" 
+                : "bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700"
+            }`}>
+              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
+                <div className="flex items-center gap-2">
+                  <Flame className="w-4 h-4 text-cyan-500" />
+                  <span>Current Subscription Pass</span>
+                </div>
+                {profile.status === "SUSPENDED" ? (
+                  <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-red-600 text-white">SUSPENDED</span>
+                ) : profile.status === "PAUSED" ? (
+                  <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500 text-white">PAUSED</span>
+                ) : (
+                  <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-600 text-white">ACTIVE</span>
+                )}
               </div>
-              <div className="font-bold text-base text-slate-900">
-                6-Month SACAA Student Pass
+              <div className="font-bold text-base text-slate-900 dark:text-white">
+                {profile.active_pass_type?.replace("_", " ") || "6-Month SACAA Student Pass"}
               </div>
-              <div className="text-[11px] font-mono text-cyan-700 font-semibold mt-1">
-                154 Days Remaining (Active License)
+              <div className={`text-[11px] font-mono font-semibold mt-1 ${
+                profile.status === "SUSPENDED" ? "text-red-600 dark:text-red-400" : profile.status === "PAUSED" ? "text-amber-600 dark:text-amber-400" : "text-cyan-700 dark:text-cyan-400"
+              }`}>
+                {profile.status === "SUSPENDED" 
+                  ? "Access revoked by flight administration" 
+                  : profile.status === "PAUSED" 
+                  ? "Pass frozen - no time lost during pause" 
+                  : "154 Days Remaining (Active License)"}
               </div>
+              {profile.statusReason && profile.status !== "ACTIVE" && (
+                <div className="text-[10px] text-slate-600 dark:text-slate-300 mt-2 p-2 rounded bg-white/70 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-700/60 italic">
+                  Note: &quot;{profile.statusReason}&quot;
+                </div>
+              )}
             </div>
 
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">

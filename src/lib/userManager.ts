@@ -1,0 +1,401 @@
+import { UserProfile, UserAccessStatus, UserRole } from "@/types";
+import { ProfileManager } from "./profileManager";
+
+const USERS_STORAGE_KEY = "rotorcraft_all_users";
+
+export const INITIAL_SYSTEM_USERS: UserProfile[] = [
+  {
+    id: "usr_student_01",
+    name: "Christiaan van der Merwe",
+    email: "c.vandermerwe@gmail.com",
+    role: "STUDENT",
+    status: "ACTIVE",
+    phone: "+27 82 555 9182",
+    splNumber: "SACAA-SPL-084920",
+    ato_id: "ATO_0184",
+    ato_name: "Pretoria Helicopter Training Academy",
+    flightSchool: "Pretoria Helicopter Training Academy [ATO 0184]",
+    primaryHelicopter: "Robinson R44 Raven II",
+    targetExamDate: "2026-12-15",
+    themePreference: "light",
+    targetPassMark: 85,
+    avatarInitials: "CM",
+    bio: "PPL(H) rotary flight candidate preparing for SACAA ground theory examinations.",
+    access_expires_at: "2027-05-01T00:00:00Z",
+    active_pass_type: "6_MONTH",
+    student_flight_hours: 24.5,
+    readiness_status: "APPROACHING",
+    createdAt: "2026-09-15T08:00:00Z",
+    lastLoginAt: "2026-11-12T09:30:00Z",
+  },
+  {
+    id: "usr_student_02",
+    name: "Nandi Khumalo",
+    email: "nandi.k@aviation.co.za",
+    role: "STUDENT",
+    status: "ACTIVE",
+    phone: "+27 71 444 8291",
+    splNumber: "SACAA-SPL-091244",
+    ato_id: "ATO_0192",
+    ato_name: "Cape Town Helicopters Flight Academy",
+    flightSchool: "Cape Town Helicopters Flight Academy [ATO 0192]",
+    primaryHelicopter: "Bell 206B JetRanger",
+    targetExamDate: "2026-12-28",
+    avatarInitials: "NK",
+    bio: "Commercial-track rotary pilot student completing PPL(H) ground school prerequisites.",
+    access_expires_at: "2027-04-15T00:00:00Z",
+    active_pass_type: "6_MONTH",
+    student_flight_hours: 31.0,
+    readiness_status: "EXAM_READY",
+    createdAt: "2026-10-01T10:15:00Z",
+    lastLoginAt: "2026-11-11T16:45:00Z",
+  },
+  {
+    id: "usr_student_03",
+    name: "Liam O'Connor",
+    email: "liam.oc@outlook.com",
+    role: "STUDENT",
+    status: "PAUSED",
+    statusReason: "Cadet taking temporary medical leave during SPL renewal with SACAA aero-medical committee.",
+    statusUpdatedAt: "2026-11-05T14:20:00Z",
+    phone: "+27 83 222 1948",
+    splNumber: "SACAA-SPL-077519",
+    ato_id: "ATO_0140",
+    ato_name: "Hover Dynamics Flight Training",
+    flightSchool: "Hover Dynamics Flight Training [ATO 0140]",
+    primaryHelicopter: "Robinson R22 Beta II",
+    targetExamDate: "2027-02-10",
+    avatarInitials: "LO",
+    bio: "PPL(H) student. Access paused during aeromedical review.",
+    access_expires_at: "2027-06-20T00:00:00Z",
+    active_pass_type: "6_MONTH",
+    student_flight_hours: 18.5,
+    readiness_status: "NOT_READY",
+    createdAt: "2026-10-20T11:00:00Z",
+    lastLoginAt: "2026-11-04T08:12:00Z",
+  },
+  {
+    id: "usr_student_04",
+    name: "Pieter Du Plessis",
+    email: "p.duplessis@flyheli.co.za",
+    role: "STUDENT",
+    status: "ACTIVE",
+    phone: "+27 82 890 3341",
+    splNumber: "SACAA-SPL-083110",
+    ato_id: "ATO_0184",
+    ato_name: "Pretoria Helicopter Training Academy",
+    flightSchool: "Pretoria Helicopter Training Academy [ATO 0184]",
+    primaryHelicopter: "Guimbal Cabri G2",
+    targetExamDate: "2026-11-30",
+    avatarInitials: "PD",
+    bio: "High-cadence cadet targeting all 8 SACAA theoretical exams in one sitting.",
+    access_expires_at: "2027-02-10T00:00:00Z",
+    active_pass_type: "6_MONTH",
+    student_flight_hours: 36.0,
+    readiness_status: "APPROACHING",
+    createdAt: "2026-08-10T09:00:00Z",
+    lastLoginAt: "2026-11-12T07:55:00Z",
+  },
+  {
+    id: "usr_student_05",
+    name: "Kagiso Molefe",
+    email: "k.molefe@starlite.co.za",
+    role: "STUDENT",
+    status: "SUSPENDED",
+    statusReason: "Account suspended: ATO bundle payment overdue and pending ATO Part 141 enrollment audit.",
+    statusUpdatedAt: "2026-11-08T11:00:00Z",
+    phone: "+27 76 312 9081",
+    splNumber: "SACAA-SPL-094002",
+    ato_id: "ATO_0014",
+    ato_name: "Starlite Aviation Academy",
+    flightSchool: "Starlite Aviation Academy [ATO 0014]",
+    primaryHelicopter: "Schweizer S300C",
+    targetExamDate: "2027-01-15",
+    avatarInitials: "KM",
+    bio: "Cadet account suspended pending flight school finance verification.",
+    access_expires_at: "2027-03-31T00:00:00Z",
+    active_pass_type: "ATO_BUNDLE",
+    student_flight_hours: 12.0,
+    readiness_status: "NOT_READY",
+    createdAt: "2026-09-01T14:30:00Z",
+    lastLoginAt: "2026-11-06T13:40:00Z",
+  },
+  {
+    id: "usr_student_06",
+    name: "Zandile Mthembu",
+    email: "zandile.m@durbanheli.co.za",
+    role: "STUDENT",
+    status: "ACTIVE",
+    phone: "+27 84 602 1199",
+    splNumber: "SACAA-SPL-088734",
+    ato_id: "ATO_0210",
+    ato_name: "Durban Helicopter Flight School",
+    flightSchool: "Durban Helicopter Flight School [ATO 0210]",
+    primaryHelicopter: "Robinson R44 Raven II",
+    targetExamDate: "2027-01-20",
+    avatarInitials: "ZM",
+    bio: "PPL(H) coastal operations specialist focusing on MET(H) and Navigation.",
+    access_expires_at: "2027-07-15T00:00:00Z",
+    active_pass_type: "12_MONTH",
+    student_flight_hours: 28.5,
+    readiness_status: "APPROACHING",
+    createdAt: "2026-07-20T08:30:00Z",
+    lastLoginAt: "2026-11-10T15:20:00Z",
+  },
+  {
+    id: "usr_student_07",
+    name: "Willem Steyn",
+    email: "willem.s@base4.co.za",
+    role: "STUDENT",
+    status: "ACTIVE",
+    phone: "+27 82 109 4522",
+    splNumber: "SACAA-SPL-095512",
+    ato_id: "ATO_0098",
+    ato_name: "Base 4 Aviation Academy",
+    flightSchool: "Base 4 Aviation Academy [ATO 0098]",
+    primaryHelicopter: "Airbus H125 (AS350 B3e)",
+    targetExamDate: "2026-12-10",
+    avatarInitials: "WS",
+    bio: "Turbine transition candidate completing rotary ground school syllabus.",
+    access_expires_at: "2027-05-30T00:00:00Z",
+    active_pass_type: "6_MONTH",
+    student_flight_hours: 42.0,
+    readiness_status: "EXAM_READY",
+    createdAt: "2026-06-15T10:00:00Z",
+    lastLoginAt: "2026-11-11T18:10:00Z",
+  },
+  {
+    id: "usr_ato_01",
+    name: "Capt. Mark Thorne (CFI)",
+    email: "cfi@pretoriahelicopters.co.za",
+    role: "ATO_MANAGER",
+    status: "ACTIVE",
+    phone: "+27 82 999 1100",
+    ato_id: "ATO_0184",
+    ato_name: "Pretoria Helicopter Training Academy",
+    flightSchool: "Pretoria Helicopter Training Academy [ATO 0184]",
+    avatarInitials: "MT",
+    bio: "Chief Flight Instructor overseeing 14 PPL(H) rotary flight cadets.",
+    access_expires_at: "2028-12-31T00:00:00Z",
+    active_pass_type: "ATO_BUNDLE",
+    createdAt: "2026-01-10T08:00:00Z",
+    lastLoginAt: "2026-11-12T08:45:00Z",
+  },
+  {
+    id: "usr_ato_02",
+    name: "Sonja Becker (Head of Training)",
+    email: "training@cthelicopters.co.za",
+    role: "ATO_MANAGER",
+    status: "ACTIVE",
+    phone: "+27 83 711 5020",
+    ato_id: "ATO_0192",
+    ato_name: "Cape Town Helicopters Flight Academy",
+    flightSchool: "Cape Town Helicopters Flight Academy [ATO 0192]",
+    avatarInitials: "SB",
+    bio: "Director of Ground Training, Cape Town coastal rotary academy.",
+    access_expires_at: "2028-12-31T00:00:00Z",
+    active_pass_type: "ATO_BUNDLE",
+    createdAt: "2026-02-01T09:00:00Z",
+    lastLoginAt: "2026-11-11T14:15:00Z",
+  },
+  {
+    id: "usr_ato_03",
+    name: "Gerhard Botha (ATO Manager)",
+    email: "manager@hoverdynamics.co.za",
+    role: "ATO_MANAGER",
+    status: "PAUSED",
+    statusReason: "ATO license renewal pending SACAA annual facility audit and accreditation sign-off.",
+    statusUpdatedAt: "2026-11-01T09:00:00Z",
+    phone: "+27 82 443 8912",
+    ato_id: "ATO_0140",
+    ato_name: "Hover Dynamics Flight Training",
+    flightSchool: "Hover Dynamics Flight Training [ATO 0140]",
+    avatarInitials: "GB",
+    bio: "ATO Ground School Administrator.",
+    access_expires_at: "2027-01-31T00:00:00Z",
+    active_pass_type: "ATO_BUNDLE",
+    createdAt: "2026-03-15T08:00:00Z",
+    lastLoginAt: "2026-10-28T16:00:00Z",
+  },
+  {
+    id: "usr_admin_01",
+    name: "Rotorcraft Operations Admin",
+    email: "admin@rotorcraftacademy.com",
+    role: "ADMIN",
+    status: "ACTIVE",
+    phone: "+27 11 800 2000",
+    flightSchool: "Rotorcraft Academy Operations HQ",
+    avatarInitials: "RO",
+    bio: "Platform Super Admin managing rotary ground school syllabus and question banks.",
+    access_expires_at: "2030-01-01T00:00:00Z",
+    active_pass_type: "ADMIN",
+    createdAt: "2026-01-01T00:00:00Z",
+    lastLoginAt: "2026-11-12T11:00:00Z",
+  },
+  {
+    id: "usr_admin_02",
+    name: "Syllabus Compliance Admin",
+    email: "compliance@rotorcraftacademy.com",
+    role: "ADMIN",
+    status: "ACTIVE",
+    phone: "+27 11 800 2001",
+    flightSchool: "SACAA Regulatory Alignment Division",
+    avatarInitials: "SC",
+    bio: "Syllabus Compliance & Technical Content Auditor.",
+    access_expires_at: "2030-01-01T00:00:00Z",
+    active_pass_type: "ADMIN",
+    createdAt: "2026-01-01T00:00:00Z",
+    lastLoginAt: "2026-11-10T12:00:00Z",
+  },
+];
+
+export class UserManager {
+  private static isBrowser(): boolean {
+    return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
+  }
+
+  public static getAllUsers(): UserProfile[] {
+    if (!this.isBrowser()) return INITIAL_SYSTEM_USERS;
+
+    try {
+      const raw = localStorage.getItem(USERS_STORAGE_KEY);
+      if (!raw) {
+        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(INITIAL_SYSTEM_USERS));
+        return INITIAL_SYSTEM_USERS;
+      }
+      return JSON.parse(raw);
+    } catch {
+      return INITIAL_SYSTEM_USERS;
+    }
+  }
+
+  public static getUserById(id: string): UserProfile | undefined {
+    return this.getAllUsers().find((u) => u.id === id);
+  }
+
+  public static createUser(userData: Omit<UserProfile, "id">): UserProfile {
+    const users = this.getAllUsers();
+    const initials = userData.name
+      ? userData.name.trim().split(/\s+/).map((n) => n[0]).slice(0, 2).join("").toUpperCase()
+      : "XX";
+
+    const newUser: UserProfile = {
+      ...userData,
+      id: `usr_${userData.role.toLowerCase()}_${Date.now().toString().slice(-6)}`,
+      status: userData.status || "ACTIVE",
+      avatarInitials: userData.avatarInitials || initials,
+      createdAt: new Date().toISOString(),
+      lastLoginAt: "Never",
+    };
+
+    const updated = [newUser, ...users];
+    this.saveUsers(updated);
+    return newUser;
+  }
+
+  public static updateUser(id: string, updates: Partial<UserProfile>): UserProfile | null {
+    const users = this.getAllUsers();
+    const idx = users.findIndex((u) => u.id === id);
+    if (idx === -1) return null;
+
+    let initials = updates.avatarInitials || users[idx].avatarInitials;
+    if (updates.name && !updates.avatarInitials) {
+      const parts = updates.name.trim().split(/\s+/);
+      initials = parts.length >= 2
+        ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+        : updates.name.slice(0, 2).toUpperCase();
+    }
+
+    const updatedUser: UserProfile = {
+      ...users[idx],
+      ...updates,
+      avatarInitials: initials,
+    };
+
+    users[idx] = updatedUser;
+    this.saveUsers(users);
+
+    // Sync active student profile if updated
+    if (id === "usr_student_01") {
+      ProfileManager.saveProfile(updates);
+    }
+
+    return updatedUser;
+  }
+
+  public static setUserStatus(id: string, status: UserAccessStatus, reason?: string): UserProfile | null {
+    const users = this.getAllUsers();
+    const idx = users.findIndex((u) => u.id === id);
+    if (idx === -1) return null;
+
+    const updatedUser: UserProfile = {
+      ...users[idx],
+      status,
+      statusReason: reason || (status === "ACTIVE" ? undefined : users[idx].statusReason),
+      statusUpdatedAt: new Date().toISOString(),
+    };
+
+    users[idx] = updatedUser;
+    this.saveUsers(users);
+
+    // If changing the active logged-in student, sync immediately to their local session
+    if (id === "usr_student_01") {
+      ProfileManager.saveProfile({
+        status,
+        statusReason: updatedUser.statusReason,
+        statusUpdatedAt: updatedUser.statusUpdatedAt,
+      });
+    }
+
+    return updatedUser;
+  }
+
+  public static extendAccess(id: string, additionalDays: number): UserProfile | null {
+    const users = this.getAllUsers();
+    const idx = users.findIndex((u) => u.id === id);
+    if (idx === -1) return null;
+
+    const currentExpiry = new Date(users[idx].access_expires_at).getTime();
+    const baseTime = currentExpiry > Date.now() ? currentExpiry : Date.now();
+    const newExpiry = new Date(baseTime + additionalDays * 86400000).toISOString();
+
+    const updatedUser: UserProfile = {
+      ...users[idx],
+      access_expires_at: newExpiry,
+    };
+
+    users[idx] = updatedUser;
+    this.saveUsers(users);
+
+    if (id === "usr_student_01") {
+      ProfileManager.saveProfile({ access_expires_at: newExpiry });
+    }
+
+    return updatedUser;
+  }
+
+  public static deleteUser(id: string): boolean {
+    const users = this.getAllUsers();
+    const filtered = users.filter((u) => u.id !== id);
+    if (filtered.length === users.length) return false;
+
+    this.saveUsers(filtered);
+    return true;
+  }
+
+  public static resetToDefaults(): void {
+    if (!this.isBrowser()) return;
+    localStorage.removeItem(USERS_STORAGE_KEY);
+    this.saveUsers(INITIAL_SYSTEM_USERS);
+  }
+
+  private static saveUsers(users: UserProfile[]) {
+    if (!this.isBrowser()) return;
+    try {
+      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+      window.dispatchEvent(new Event("rotorcraft_users_updated"));
+    } catch (err) {
+      console.error("Failed to save users:", err);
+    }
+  }
+}

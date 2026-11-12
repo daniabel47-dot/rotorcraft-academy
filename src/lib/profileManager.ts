@@ -8,6 +8,7 @@ export const DEFAULT_STUDENT_PROFILE: UserProfile = {
   name: "Christiaan van der Merwe",
   email: "c.vandermerwe@gmail.com",
   role: "STUDENT",
+  status: "ACTIVE",
   phone: "+27 82 555 9182",
   splNumber: "SACAA-SPL-084920",
   ato_id: "ATO_0184",

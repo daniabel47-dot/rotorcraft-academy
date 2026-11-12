@@ -102,12 +102,18 @@ export interface AiTutorQueryResponse {
 }
 
 export type UserRole = 'STUDENT' | 'ATO_MANAGER' | 'ADMIN';
+export type UserAccessStatus = 'ACTIVE' | 'PAUSED' | 'SUSPENDED';
 
 export interface UserProfile {
   id: string;
   name: string;
   email: string;
   role: UserRole;
+  status?: UserAccessStatus;
+  statusReason?: string;
+  statusUpdatedAt?: string;
+  createdAt?: string;
+  lastLoginAt?: string;
   phone?: string;
   splNumber?: string;
   ato_id?: string;

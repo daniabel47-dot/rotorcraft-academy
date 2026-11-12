@@ -62,20 +62,41 @@ export function StudentSidebar() {
       </div>
 
       {/* Active Pass Countdown Banner - Fixed Top */}
-      <div className="flex-shrink-0 mx-3 mt-3 mb-2 p-2.5 rounded-lg bg-indigo-950/60 border border-cyan-500/30">
+      <div className={`flex-shrink-0 mx-3 mt-3 mb-2 p-2.5 rounded-lg border ${
+        profile.status === "SUSPENDED"
+          ? "bg-red-950/40 border-red-500/40"
+          : profile.status === "PAUSED"
+          ? "bg-amber-950/40 border-amber-500/40"
+          : "bg-indigo-950/60 border-cyan-500/30"
+      }`}>
         <div className="flex items-center justify-between text-xs">
-          <span className="text-slate-400 font-medium">Active Pass</span>
-          <span className="flex items-center gap-1 text-cyan-400 font-mono text-[11px] font-bold">
-            <Flame className="w-3 h-3 text-cyan-400 animate-pulse" />
+          <span className="text-slate-400 font-medium">
+            {profile.status === "SUSPENDED" ? "Account Status" : profile.status === "PAUSED" ? "License Status" : "Active Pass"}
+          </span>
+          <span className={`flex items-center gap-1 font-mono text-[11px] font-bold ${
+            profile.status === "SUSPENDED" ? "text-red-400" : profile.status === "PAUSED" ? "text-amber-400" : "text-cyan-400"
+          }`}>
+            <Flame className="w-3 h-3 animate-pulse" />
             154 Days
           </span>
         </div>
         <div className="mt-2 w-full bg-indigo-900 rounded-full h-1.5 overflow-hidden">
-          <div className="bg-cyan-400 h-1.5 rounded-full" style={{ width: "85%" }}></div>
+          <div 
+            className={`h-1.5 rounded-full ${
+              profile.status === "SUSPENDED" ? "bg-red-500" : profile.status === "PAUSED" ? "bg-amber-500" : "bg-cyan-400"
+            }`} 
+            style={{ width: "85%" }}
+          ></div>
         </div>
         <div className="mt-1.5 text-[10px] text-slate-400 flex justify-between">
           <span>SACAA PPL(H) Ground</span>
-          <span className="text-emerald-400 font-semibold">Active</span>
+          {profile.status === "SUSPENDED" ? (
+            <span className="text-red-400 font-bold">Suspended</span>
+          ) : profile.status === "PAUSED" ? (
+            <span className="text-amber-400 font-bold">Paused</span>
+          ) : (
+            <span className="text-emerald-400 font-semibold">Active</span>
+          )}
         </div>
       </div>
 

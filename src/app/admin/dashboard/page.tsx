@@ -6,8 +6,9 @@ import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
 import { RAG_KNOWLEDGE_BASE } from "@/lib/data/ragKnowledgeBase";
 import { KnowledgeBaseManager } from "@/lib/ragKnowledgeStore";
 import { QuestionBankManager } from "@/lib/questionBank";
+import { UserManager } from "@/lib/userManager";
 import { SUBJECTS } from "@/lib/data/subjects";
-import { Question } from "@/types";
+import { Question, UserProfile } from "@/types";
 import { 
   ShieldCheck, 
   Database, 
@@ -18,12 +19,15 @@ import {
   CheckCircle2, 
   ArrowRight,
   TrendingUp,
-  Cpu
+  Cpu,
+  PauseCircle,
+  Ban
 } from "lucide-react";
 
 export default function AdminDashboardPage() {
   const [allQuestions, setAllQuestions] = React.useState<Question[]>(INITIAL_QUESTIONS);
   const [totalChunks, setTotalChunks] = React.useState(RAG_KNOWLEDGE_BASE.length);
+  const [allUsers, setAllUsers] = React.useState<UserProfile[]>([]);
 
   React.useEffect(() => {
     const syncKnowledge = () => {
@@ -32,20 +36,30 @@ export default function AdminDashboardPage() {
     const syncQuestions = () => {
       setAllQuestions(QuestionBankManager.getAllQuestions());
     };
+    const syncUsers = () => {
+      setAllUsers(UserManager.getAllUsers());
+    };
 
     syncKnowledge();
     syncQuestions();
+    syncUsers();
 
     window.addEventListener("rotorcraft_knowledge_updated", syncKnowledge);
     window.addEventListener("rotorcraft_questions_updated", syncQuestions);
+    window.addEventListener("rotorcraft_users_updated", syncUsers);
     return () => {
       window.removeEventListener("rotorcraft_knowledge_updated", syncKnowledge);
       window.removeEventListener("rotorcraft_questions_updated", syncQuestions);
+      window.removeEventListener("rotorcraft_users_updated", syncUsers);
     };
   }, []);
 
   const totalQuestions = allQuestions.length;
   const approvedQuestions = allQuestions.filter((q) => q.status === "APPROVED").length;
+
+  const activeUsersCount = allUsers.filter((u) => (u.status || "ACTIVE") === "ACTIVE").length;
+  const pausedUsersCount = allUsers.filter((u) => u.status === "PAUSED").length;
+  const suspendedUsersCount = allUsers.filter((u) => u.status === "SUSPENDED").length;
 
   return (
     <div className="space-y-8 animate-fadeIn pb-12">
@@ -106,14 +120,20 @@ export default function AdminDashboardPage() {
           <div className="text-[11px] text-slate-400 mt-1">FAA & SACAA Embeddings</div>
         </div>
 
-        <div className="bg-white p-5 rounded-xl border border-canvas-border shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs mb-2">
-            <span>Active Student Licenses</span>
-            <Users className="w-4 h-4 text-cyan-500" />
+        <Link 
+          href="/admin/users" 
+          className="bg-white dark:bg-slate-900 p-5 rounded-xl border border-canvas-border shadow-xs hover:border-cyan-500 transition-all group cursor-pointer block"
+        >
+          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs mb-2">
+            <span>Registered Directory</span>
+            <Users className="w-4 h-4 text-cyan-500 group-hover:scale-110 transition-transform" />
           </div>
-          <div className="font-mono text-3xl font-black text-indigo-950">142</div>
-          <div className="text-[11px] text-slate-400 mt-1">Across 8 Partner ATOs</div>
-        </div>
+          <div className="font-mono text-3xl font-black text-indigo-950 dark:text-white">{allUsers.length} Users</div>
+          <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-1 flex items-center justify-between">
+            <span>{activeUsersCount} active</span>
+            <span className="text-amber-600 font-mono">{pausedUsersCount > 0 ? `${pausedUsersCount} paused` : ""}</span>
+          </div>
+        </Link>
 
         <div className="bg-white p-5 rounded-xl border border-canvas-border shadow-xs">
           <div className="flex items-center justify-between text-slate-500 text-xs mb-2">
