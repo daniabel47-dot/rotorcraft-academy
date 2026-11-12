@@ -25,6 +25,7 @@ export default function WeakAreaDrillPage() {
   const [drillCompleted, setDrillCompleted] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, 'A' | 'B' | 'C' | 'D'>>({});
+  const [submittedAnswers, setSubmittedAnswers] = useState<Record<string, boolean>>({});
   const [aiTutorOpen, setAiTutorOpen] = useState(false);
 
   // Identify weak subtopics (<75%)
@@ -38,7 +39,6 @@ export default function WeakAreaDrillPage() {
   const drillQuestions = useMemo(() => {
     const matched = INITIAL_QUESTIONS.filter((q) => weakTopicIds.has(q.sub_topic_id));
     if (matched.length > 0) return matched;
-    // Fallback if none: take first 5 questions
     return INITIAL_QUESTIONS.slice(0, 5);
   }, [weakTopicIds]);
 
@@ -50,6 +50,26 @@ export default function WeakAreaDrillPage() {
       ...prev,
       [currentQuestion.question_id]: optionId,
     }));
+  };
+
+  const handleSubmitAnswer = () => {
+    if (!currentQuestion) return;
+    setSubmittedAnswers((prev) => ({
+      ...prev,
+      [currentQuestion.question_id]: true,
+    }));
+  };
+
+  const handleResetAnswer = () => {
+    if (!currentQuestion) return;
+    setSubmittedAnswers((prev) => ({
+      ...prev,
+      [currentQuestion.question_id]: false,
+    }));
+  };
+
+  const handleNextQuestion = () => {
+    setCurrentIndex((prev) => Math.min(drillQuestions.length - 1, prev + 1));
   };
 
   // Score
@@ -93,7 +113,7 @@ export default function WeakAreaDrillPage() {
             Targeted Weak-Area Auto-Drill
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 mb-8 leading-relaxed">
-            Our adaptive algorithm scans your historical test attempts, isolates the specific aerodynamic and technical sub-topics scoring below the 75% SACAA pass mark, and dynamically compiles a targeted revision set with instant rationales.
+            Our adaptive algorithm scans your historical test attempts, isolates the specific aerodynamic and technical sub-topics scoring below the 75% SACAA pass mark, and dynamically compiles a targeted revision set. Select your choices freely, then submit to reveal detailed rationales.
           </p>
 
           {/* List of Detected Weak Sub-Topics */}
@@ -137,13 +157,14 @@ export default function WeakAreaDrillPage() {
                 Compiled Revision Set: <strong>{drillQuestions.length} Targeted Questions</strong>
               </span>
             </div>
-            <span className="text-emerald-700 font-bold">Instant Rationale Enabled</span>
+            <span className="text-emerald-700 font-bold">Submit on Demand</span>
           </div>
 
           {/* Launch Button */}
           <button
             onClick={() => {
               setAnswers({});
+              setSubmittedAnswers({});
               setCurrentIndex(0);
               setDrillActive(true);
               setDrillCompleted(false);
@@ -184,13 +205,17 @@ export default function WeakAreaDrillPage() {
         </button>
       </div>
 
-      {/* Question Card with Instant Feedback & AI Tutor drawer */}
+      {/* Question Card with Free Selection & Submit Answer Button */}
       {currentQuestion && (
         <div className="space-y-4">
           <QuestionCard
             question={currentQuestion}
             selectedOptionId={answers[currentQuestion.question_id] || null}
             onSelectOption={handleSelectOption}
+            isSubmitted={submittedAnswers[currentQuestion.question_id] || false}
+            onSubmitAnswer={handleSubmitAnswer}
+            onResetAnswer={handleResetAnswer}
+            onNextQuestion={currentIndex < drillQuestions.length - 1 ? handleNextQuestion : undefined}
             showImmediateFeedback={true}
             onOpenAiTutor={() => setAiTutorOpen(true)}
             questionNumber={currentIndex + 1}
@@ -208,7 +233,7 @@ export default function WeakAreaDrillPage() {
             </button>
 
             <button
-              onClick={() => setCurrentIndex((prev) => Math.min(drillQuestions.length - 1, prev + 1))}
+              onClick={handleNextQuestion}
               disabled={currentIndex === drillQuestions.length - 1}
               className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 disabled:opacity-40 text-cyan-400 text-xs font-bold transition-colors shadow-xs"
             >
@@ -237,6 +262,7 @@ export default function WeakAreaDrillPage() {
           subTopicBreakdown={scoreResults.breakdown}
           onRetake={() => {
             setAnswers({});
+            setSubmittedAnswers({});
             setCurrentIndex(0);
             setDrillCompleted(false);
           }}

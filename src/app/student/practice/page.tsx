@@ -26,6 +26,7 @@ function PracticeModeContent() {
   const [selectedSubTopic, setSelectedSubTopic] = useState<string>("ALL");
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, 'A' | 'B' | 'C' | 'D'>>({});
+  const [submittedAnswers, setSubmittedAnswers] = useState<Record<string, boolean>>({});
   const [flaggedQuestions, setFlaggedQuestions] = useState<Set<string>>(new Set());
   const [aiTutorOpen, setAiTutorOpen] = useState(false);
 
@@ -46,6 +47,26 @@ function PracticeModeContent() {
       ...prev,
       [currentQuestion.question_id]: optionId,
     }));
+  };
+
+  const handleSubmitAnswer = () => {
+    if (!currentQuestion) return;
+    setSubmittedAnswers((prev) => ({
+      ...prev,
+      [currentQuestion.question_id]: true,
+    }));
+  };
+
+  const handleResetAnswer = () => {
+    if (!currentQuestion) return;
+    setSubmittedAnswers((prev) => ({
+      ...prev,
+      [currentQuestion.question_id]: false,
+    }));
+  };
+
+  const handleNextQuestion = () => {
+    setCurrentIndex((prev) => Math.min(filteredQuestions.length - 1, prev + 1));
   };
 
   const handleToggleFlag = () => {
@@ -73,7 +94,7 @@ function PracticeModeContent() {
               Mode 1: Unlimited Practice
             </span>
             <span className="text-xs text-slate-400">•</span>
-            <span className="text-xs text-slate-500 font-medium">Instant Option Rationale & AI Tutor</span>
+            <span className="text-xs text-slate-500 font-medium">Select answer freely, then click Submit</span>
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-indigo-950 tracking-tight">
             Helicopter Theory Practice Engine
@@ -127,6 +148,7 @@ function PracticeModeContent() {
           <button
             onClick={() => {
               setAnswers({});
+              setSubmittedAnswers({});
               setCurrentIndex(0);
             }}
             className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
@@ -145,6 +167,10 @@ function PracticeModeContent() {
             question={currentQuestion}
             selectedOptionId={answers[currentQuestion.question_id] || null}
             onSelectOption={handleSelectOption}
+            isSubmitted={submittedAnswers[currentQuestion.question_id] || false}
+            onSubmitAnswer={handleSubmitAnswer}
+            onResetAnswer={handleResetAnswer}
+            onNextQuestion={currentIndex < filteredQuestions.length - 1 ? handleNextQuestion : undefined}
             showImmediateFeedback={true}
             isFlaggedForReview={flaggedQuestions.has(currentQuestion.question_id)}
             onToggleFlag={handleToggleFlag}
@@ -169,7 +195,7 @@ function PracticeModeContent() {
             </div>
 
             <button
-              onClick={() => setCurrentIndex((prev) => Math.min(filteredQuestions.length - 1, prev + 1))}
+              onClick={handleNextQuestion}
               disabled={currentIndex === filteredQuestions.length - 1}
               className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 disabled:opacity-40 text-cyan-400 text-xs font-bold transition-colors shadow-xs"
             >
