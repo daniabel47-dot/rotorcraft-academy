@@ -40,21 +40,26 @@ export function ThemeToggle({ className = "", variant = "compact" }: ThemeToggle
 
   if (variant === "segmented") {
     return (
-      <div className={`inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold ${className}`}>
+      <div 
+        className={`inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold ${className}`}
+        role="group"
+        aria-label="Visual theme selector"
+      >
         <button
           type="button"
           onClick={() => {
             ProfileManager.setTheme("light");
             setTheme("light");
           }}
-          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition-all ${
+          title="Day Mode (Light)"
+          aria-label="Day Mode (Light)"
+          className={`flex items-center justify-center p-2 rounded-lg transition-all ${
             theme === "light"
-              ? "bg-white text-slate-900 shadow-xs font-bold"
-              : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+              ? "bg-white text-amber-500 shadow-xs font-bold"
+              : "text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-300"
           }`}
         >
-          <Sun className="w-3.5 h-3.5 text-amber-500" />
-          <span>Day (Light)</span>
+          <Sun className="w-4 h-4 text-amber-500" />
         </button>
 
         <button
@@ -63,14 +68,15 @@ export function ThemeToggle({ className = "", variant = "compact" }: ThemeToggle
             ProfileManager.setTheme("dark");
             setTheme("dark");
           }}
-          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition-all ${
+          title="Night Mode (Dark)"
+          aria-label="Night Mode (Dark)"
+          className={`flex items-center justify-center p-2 rounded-lg transition-all ${
             theme === "dark"
               ? "bg-indigo-900 text-cyan-400 shadow-xs font-bold"
-              : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+              : "text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-300"
           }`}
         >
-          <Moon className="w-3.5 h-3.5 text-cyan-400" />
-          <span>Night (Dark)</span>
+          <Moon className="w-4 h-4 text-cyan-400" />
         </button>
       </div>
     );
