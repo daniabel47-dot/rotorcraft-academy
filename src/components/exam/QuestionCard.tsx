@@ -11,8 +11,6 @@ import {
   AlertTriangle,
   HelpCircle,
   Send,
-  RotateCcw,
-  ChevronRight,
   Shuffle
 } from "lucide-react";
 
@@ -228,62 +226,33 @@ export function QuestionCard({
       {showFeedback && (
         <div className="mt-5 space-y-4 animate-fadeIn">
           {isCorrect ? (
-            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-950 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-950 dark:text-emerald-200 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 text-xs font-bold">
-                <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0" />
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
                 <span>Correct! Option {selectedOptionId} is the aerodynamically valid rotary principle.</span>
               </div>
-              {onNextQuestion && (
-                <button
-                  onClick={onNextQuestion}
-                  className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 transition-colors self-end sm:self-auto"
-                >
-                  <span>Next Question</span>
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              )}
             </div>
           ) : (
-            <div className="p-4 rounded-xl bg-red-500/10 dark:bg-red-950/40 border border-red-500/30 text-red-950 dark:text-red-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="p-4 rounded-xl bg-red-500/10 dark:bg-red-950/40 border border-red-500/30 text-red-950 dark:text-red-200 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 text-xs font-bold">
-                <XCircle className="w-5 h-5 text-red-600 flex-shrink-0" />
+                <XCircle className="w-5 h-5 text-red-600 dark:text-red-400 flex-shrink-0" />
                 <span>
                   {hasSelected 
                     ? `Incorrect selection (Option ${selectedOptionId}). Review the flight manual rationale below.`
                     : "Question Unanswered (Time expired before answer selection). Review the correct rotary principle below."}
                 </span>
               </div>
-              <div className="flex items-center gap-2 self-end sm:self-auto">
-                {onResetAnswer && (
-                  <button
-                    onClick={onResetAnswer}
-                    className="px-3.5 py-1.5 rounded-lg bg-white border border-red-300 hover:bg-red-50 text-red-700 font-bold text-xs flex items-center gap-1.5 transition-colors"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Change Answer / Retry</span>
-                  </button>
-                )}
-                {onNextQuestion && (
-                  <button
-                    onClick={onNextQuestion}
-                    className="px-4 py-1.5 rounded-lg bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs flex items-center gap-1.5 transition-colors"
-                  >
-                    <span>Next</span>
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
             </div>
           )}
 
           {/* Option-by-Option Rationale Box (Revealed only after submission) */}
-          <div className="pt-4 border-t border-slate-200">
+          <div className="pt-4 border-t border-slate-200 dark:border-slate-800">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-950 flex items-center gap-1.5">
-                <BookOpen className="w-4 h-4 text-cyan-600" />
+              <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-950 dark:text-white flex items-center gap-1.5">
+                <BookOpen className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
                 Option-by-Option Rationale & Helicopter Syllabi Proof
               </h3>
-              <span className="text-[11px] font-mono text-slate-500">
+              <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                 {question.syllabus_reference}
               </span>
             </div>
