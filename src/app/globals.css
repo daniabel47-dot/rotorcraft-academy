@@ -4,9 +4,112 @@
 
 @layer base {
   body {
-    @apply bg-canvas text-slate-900 antialiased min-h-screen selection:bg-cyan-500 selection:text-indigo-950;
+    @apply bg-canvas text-slate-900 antialiased min-h-screen selection:bg-cyan-500 selection:text-indigo-950 transition-colors duration-150;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   }
+}
+
+/* ============================================================
+   DARK MODE COCKPIT THEME
+   Tailored for night aviation operations, high contrast & legibility
+   ============================================================ */
+
+.dark body {
+  background-color: #070a12 !important;
+  color: #f1f5f9 !important;
+}
+
+.dark .bg-canvas {
+  background-color: #070a12 !important;
+}
+
+.dark .bg-white {
+  background-color: #0f172a !important;
+}
+
+.dark .bg-slate-50 {
+  background-color: #0a1120 !important;
+}
+
+.dark .bg-slate-100 {
+  background-color: #1e293b !important;
+}
+
+.dark .border-canvas-border,
+.dark .border-slate-200,
+.dark .border-slate-300 {
+  border-color: #1e293b !important;
+}
+
+.dark .border-slate-100 {
+  border-color: #172033 !important;
+}
+
+.dark .text-slate-900,
+.dark .text-indigo-950 {
+  color: #f8fafc !important;
+}
+
+.dark .text-slate-800,
+.dark .text-slate-700 {
+  color: #e2e8f0 !important;
+}
+
+.dark .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+
+.dark .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+.dark .text-slate-400 {
+  color: #64748b !important;
+}
+
+/* Form inputs & dropdowns in dark mode */
+.dark input:not([type="checkbox"]):not([type="radio"]),
+.dark select,
+.dark textarea {
+  background-color: #090f1d !important;
+  color: #f8fafc !important;
+  border-color: #1e293b !important;
+}
+
+.dark input:focus,
+.dark select:focus,
+.dark textarea:focus {
+  border-color: #06b6d4 !important;
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: #64748b !important;
+}
+
+/* Cards & shadows */
+.dark .shadow-card {
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.6), 0 0 1px 1px rgba(255, 255, 255, 0.04) !important;
+}
+
+.dark .hover\:bg-slate-50:hover,
+.dark .hover\:bg-slate-50\/80:hover {
+  background-color: #162033 !important;
+}
+
+.dark .hover\:bg-slate-100:hover {
+  background-color: #1e293b !important;
+}
+
+/* Scrollbars in dark mode */
+.dark ::-webkit-scrollbar-track {
+  background: #090f1d;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: #1e293b;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #334155;
 }
 
 @keyframes fadeIn {

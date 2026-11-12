@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { 
   Building2, 
   Users, 
@@ -82,6 +83,7 @@ export function AtoSidebar() {
 
       {/* Footer Switcher */}
       <div className="flex-shrink-0 mt-auto p-3 border-t border-indigo-800/60 bg-indigo-950/80 space-y-2">
+        <ThemeToggle className="w-full justify-center bg-indigo-900 border-indigo-700/80 text-cyan-300" />
         <Link
           href="/student/dashboard"
           className="flex items-center justify-center gap-1.5 w-full py-2 rounded-lg bg-indigo-800 hover:bg-indigo-700 text-xs font-medium text-slate-200 transition-colors"

@@ -108,11 +108,20 @@ export interface UserProfile {
   name: string;
   email: string;
   role: UserRole;
+  phone?: string;
+  splNumber?: string;
   ato_id?: string;
   ato_name?: string;
+  flightSchool?: string;
+  primaryHelicopter?: string;
+  targetExamDate?: string;
+  themePreference?: 'light' | 'dark' | 'system';
+  targetPassMark?: number;
+  avatar_url?: string;
+  avatarInitials?: string;
+  bio?: string;
   access_expires_at: string;
   active_pass_type: '6_MONTH' | '12_MONTH' | 'ATO_BUNDLE' | 'ADMIN';
-  avatar_url?: string;
   student_flight_hours?: number;
   readiness_status?: 'NOT_READY' | 'APPROACHING' | 'EXAM_READY';
 }

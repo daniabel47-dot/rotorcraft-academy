@@ -1,0 +1,103 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import { Sun, Moon } from "lucide-react";
+import { ProfileManager } from "@/lib/profileManager";
+
+interface ThemeToggleProps {
+  className?: string;
+  variant?: "compact" | "segmented";
+}
+
+export function ThemeToggle({ className = "", variant = "compact" }: ThemeToggleProps) {
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+    const initialTheme = ProfileManager.getTheme();
+    setTheme(initialTheme);
+    ProfileManager.applyInitialTheme();
+
+    const handleThemeChange = (e: any) => {
+      setTheme(e.detail?.theme || ProfileManager.getTheme());
+    };
+
+    window.addEventListener("rotorcraft_theme_changed", handleThemeChange);
+    return () => window.removeEventListener("rotorcraft_theme_changed", handleThemeChange);
+  }, []);
+
+  const handleToggle = () => {
+    const next = ProfileManager.toggleTheme();
+    setTheme(next);
+  };
+
+  if (!mounted) {
+    return (
+      <div className={`w-8 h-8 rounded-lg bg-slate-100/50 ${className}`} />
+    );
+  }
+
+  if (variant === "segmented") {
+    return (
+      <div className={`inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold ${className}`}>
+        <button
+          type="button"
+          onClick={() => {
+            ProfileManager.setTheme("light");
+            setTheme("light");
+          }}
+          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition-all ${
+            theme === "light"
+              ? "bg-white text-slate-900 shadow-xs font-bold"
+              : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+          }`}
+        >
+          <Sun className="w-3.5 h-3.5 text-amber-500" />
+          <span>Day (Light)</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            ProfileManager.setTheme("dark");
+            setTheme("dark");
+          }}
+          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition-all ${
+            theme === "dark"
+              ? "bg-indigo-900 text-cyan-400 shadow-xs font-bold"
+              : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+          }`}
+        >
+          <Moon className="w-3.5 h-3.5 text-cyan-400" />
+          <span>Night (Dark)</span>
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={handleToggle}
+      title={theme === "light" ? "Switch to Night Mode (Dark)" : "Switch to Day Mode (Light)"}
+      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border transition-all text-xs font-semibold ${
+        theme === "dark"
+          ? "bg-indigo-900/90 border-indigo-700/80 text-cyan-400 hover:bg-indigo-800"
+          : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
+      } ${className}`}
+    >
+      {theme === "dark" ? (
+        <>
+          <Moon className="w-3.5 h-3.5 text-cyan-400 fill-cyan-400/20" />
+          <span className="text-[11px]">Night Mode</span>
+        </>
+      ) : (
+        <>
+          <Sun className="w-3.5 h-3.5 text-amber-500" />
+          <span className="text-[11px]">Day Mode</span>
+        </>
+      )}
+    </button>
+  );
+}

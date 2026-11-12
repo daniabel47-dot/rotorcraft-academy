@@ -1,8 +1,10 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ProfileManager } from "@/lib/profileManager";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { 
   RotateCw, 
   LayoutDashboard, 
@@ -21,6 +23,14 @@ import {
 
 export function StudentSidebar() {
   const pathname = usePathname();
+  const [profile, setProfile] = useState(ProfileManager.getProfile());
+
+  useEffect(() => {
+    const sync = () => setProfile(ProfileManager.getProfile());
+    sync();
+    window.addEventListener("rotorcraft_profile_updated", sync);
+    return () => window.removeEventListener("rotorcraft_profile_updated", sync);
+  }, []);
 
   const navItems = [
     { name: "Master Dashboard", href: "/student/dashboard", icon: LayoutDashboard },
@@ -121,8 +131,11 @@ export function StudentSidebar() {
       </nav>
 
       {/* Role Switcher & User Profile - Pinned at Absolute Bottom of User Screen */}
-      <div className="flex-shrink-0 mt-auto p-3 border-t border-indigo-800/60 bg-indigo-950/80 space-y-2">
-        <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider px-1">
+      <div className="flex-shrink-0 mt-auto p-3 border-t border-indigo-800/60 bg-indigo-950/80 space-y-2.5">
+        {/* Cockpit Theme Mode Switcher */}
+        <ThemeToggle className="w-full justify-center bg-indigo-900 border-indigo-700/80 text-cyan-300 hover:bg-indigo-850" />
+
+        <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider px-1 pt-1">
           Switch Demo Persona
         </div>
         <div className="grid grid-cols-2 gap-1.5">
@@ -142,16 +155,16 @@ export function StudentSidebar() {
           </Link>
         </div>
 
-        <div className="pt-2 flex items-center justify-between px-1 text-xs text-slate-400">
-          <div className="flex items-center gap-2">
+        <div className="pt-1.5 flex items-center justify-between px-1 text-xs text-slate-400 border-t border-indigo-900/60">
+          <Link href="/student/account" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
             <div className="w-7 h-7 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center font-bold text-xs flex-shrink-0">
-              CM
+              {profile.avatarInitials || "CM"}
             </div>
             <div className="truncate w-32">
-              <div className="font-semibold text-slate-200 text-[11px] truncate">C. van der Merwe</div>
+              <div className="font-semibold text-slate-200 text-[11px] truncate">{profile.name}</div>
               <div className="text-[10px] text-slate-400 truncate">PPL(H) Candidate</div>
             </div>
-          </div>
+          </Link>
           <Link href="/login" title="Exit / Switch User">
             <LogOut className="w-4 h-4 text-slate-400 hover:text-red-400 transition-colors" />
           </Link>
