@@ -4,7 +4,6 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { ProfileManager } from "@/lib/profileManager";
 import { UserProfile } from "@/types";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { 
   User, 
   ShieldCheck, 
@@ -141,11 +140,8 @@ export default function StudentAccountPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3 w-full sm:w-auto">
-          {/* Theme Toggle Pill */}
-          <ThemeToggle variant="segmented" />
-
-          {!isEditing && (
+        {!isEditing && (
+          <div className="flex items-center gap-3 w-full sm:w-auto">
             <button
               onClick={() => setIsEditing(true)}
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold text-xs shadow-glow transition-all"
@@ -153,8 +149,8 @@ export default function StudentAccountPage() {
               <Edit3 className="w-4 h-4" />
               <span>Edit Profile</span>
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Save Success Alert */}
