@@ -1,0 +1,189 @@
+"use client";
+
+import React from "react";
+import Link from "next/link";
+import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
+import { RAG_KNOWLEDGE_BASE } from "@/lib/data/ragKnowledgeBase";
+import { SUBJECTS } from "@/lib/data/subjects";
+import { 
+  ShieldCheck, 
+  Database, 
+  Sparkles, 
+  BookMarked, 
+  Users, 
+  DollarSign, 
+  CheckCircle2, 
+  ArrowRight,
+  TrendingUp,
+  Cpu
+} from "lucide-react";
+
+export default function AdminDashboardPage() {
+  const totalQuestions = INITIAL_QUESTIONS.length;
+  const approvedQuestions = INITIAL_QUESTIONS.filter((q) => q.status === "APPROVED").length;
+  const totalChunks = RAG_KNOWLEDGE_BASE.length;
+
+  return (
+    <div className="space-y-8 animate-fadeIn pb-12">
+      {/* Top Banner */}
+      <div className="bg-white rounded-2xl border border-canvas-border p-6 sm:p-8 shadow-card flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-900">
+              SUPER ADMIN
+            </span>
+            <span className="text-xs text-slate-500 font-semibold">Central Architecture Control</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-black text-indigo-950 tracking-tight">
+            Platform Master Operations
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-600 mt-1">
+            Question Bank Ingestion Pipeline, Closed Vector Store & System Subscriptions
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <Link
+            href="/admin/questions/generator"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold text-xs transition-colors shadow-glow"
+          >
+            <Sparkles className="w-4 h-4 text-indigo-950" />
+            <span>AI Question Drafter</span>
+          </Link>
+          <Link
+            href="/admin/questions"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs transition-colors"
+          >
+            <Database className="w-4 h-4" />
+            <span>Manage Question Bank</span>
+          </Link>
+        </div>
+      </div>
+
+      {/* Metrics Grid */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white p-5 rounded-xl border border-canvas-border shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 text-xs mb-2">
+            <span>Verified Question Bank</span>
+            <Database className="w-4 h-4 text-cyan-600" />
+          </div>
+          <div className="font-mono text-3xl font-black text-indigo-950">{totalQuestions}</div>
+          <div className="text-[11px] text-emerald-600 font-semibold mt-1">
+            {approvedQuestions} approved exam-standard
+          </div>
+        </div>
+
+        <div className="bg-white p-5 rounded-xl border border-canvas-border shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 text-xs mb-2">
+            <span>Vector RAG Chunks</span>
+            <BookMarked className="w-4 h-4 text-indigo-900" />
+          </div>
+          <div className="font-mono text-3xl font-black text-indigo-950">{totalChunks}</div>
+          <div className="text-[11px] text-slate-400 mt-1">FAA & SACAA Embeddings</div>
+        </div>
+
+        <div className="bg-white p-5 rounded-xl border border-canvas-border shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 text-xs mb-2">
+            <span>Active Student Licenses</span>
+            <Users className="w-4 h-4 text-cyan-500" />
+          </div>
+          <div className="font-mono text-3xl font-black text-indigo-950">142</div>
+          <div className="text-[11px] text-slate-400 mt-1">Across 8 Partner ATOs</div>
+        </div>
+
+        <div className="bg-white p-5 rounded-xl border border-canvas-border shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 text-xs mb-2">
+            <span>Monthly Run-Rate (MRR)</span>
+            <DollarSign className="w-4 h-4 text-emerald-600" />
+          </div>
+          <div className="font-mono text-3xl font-black text-emerald-600">R 84,200</div>
+          <div className="text-[11px] text-slate-400 mt-1">PayFast & Stripe ZAR/USD</div>
+        </div>
+      </div>
+
+      {/* Operational Modules Strip */}
+      <div className="grid md:grid-cols-2 gap-6">
+        {/* Module 1: Question Bank Overview */}
+        <div className="bg-white rounded-2xl border border-canvas-border p-6 shadow-card">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-bold text-indigo-950 text-base flex items-center gap-2">
+              <Database className="w-4 h-4 text-cyan-600" />
+              Syllabus Distribution Across 8 Subjects
+            </h3>
+            <Link
+              href="/admin/questions"
+              className="text-xs font-bold text-cyan-600 hover:underline flex items-center gap-1"
+            >
+              View Bank <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          <div className="space-y-3">
+            {SUBJECTS.map((s) => {
+              const count = INITIAL_QUESTIONS.filter((q) => q.subject_code === s.code).length;
+              return (
+                <div key={s.code} className="flex items-center justify-between text-xs py-1 border-b border-slate-100 last:border-none">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-bold text-[10px] px-1.5 py-0.2 rounded bg-indigo-900 text-cyan-400">
+                      {s.code}
+                    </span>
+                    <span className="font-medium text-slate-800">{s.name}</span>
+                  </div>
+                  <span className="font-mono text-slate-500 font-semibold">{count} active Qs</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Module 2: Closed RAG Vector Ingest Status */}
+        <div className="bg-white rounded-2xl border border-canvas-border p-6 shadow-card">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-bold text-indigo-950 text-base flex items-center gap-2">
+              <Cpu className="w-4 h-4 text-cyan-600" />
+              Vector Knowledge Store Ingest Status
+            </h3>
+            <Link
+              href="/admin/knowledge-base"
+              className="text-xs font-bold text-cyan-600 hover:underline flex items-center gap-1"
+            >
+              Manage Embeddings <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          <div className="space-y-3 text-xs">
+            <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between">
+              <div>
+                <div className="font-bold text-slate-900">FAA Helicopter Flying Handbook (FAA-H-8083-21B)</div>
+                <div className="text-[10px] text-slate-500 font-mono">Chapters 2, 3, 4, 6, 7, 10, 11, 12, 13 Indexed</div>
+              </div>
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                ACTIVE
+              </span>
+            </div>
+
+            <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between">
+              <div>
+                <div className="font-bold text-slate-900">SACAA CAR & CATS Part 61 & 91 Standards</div>
+                <div className="text-[10px] text-slate-500 font-mono">Rules of the Air & Personnel Licensing</div>
+              </div>
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                ACTIVE
+              </span>
+            </div>
+
+            <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between">
+              <div>
+                <div className="font-bold text-slate-900">Robinson R22 & R44 Pilot's Operating Handbooks</div>
+                <div className="text-[10px] text-slate-500 font-mono">Systems, Powerplant, Drivetrain & Performance</div>
+              </div>
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                ACTIVE
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

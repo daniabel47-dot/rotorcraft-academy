@@ -1,0 +1,131 @@
+// TypeScript Definitions for Rotorcraft Academy (PPL-H)
+
+export type SubjectCode =
+  | 'POF_H'
+  | 'ATG_H'
+  | 'FPP_H'
+  | 'ALW_H'
+  | 'MET_H'
+  | 'HP_H'
+  | 'NAV_H'
+  | 'COM_H';
+
+export interface SubTopic {
+  id: string;
+  name: string;
+  description: string;
+  questionCount?: number;
+}
+
+export interface Subject {
+  code: SubjectCode;
+  name: string;
+  shortName: string;
+  iconName: string;
+  description: string;
+  subTopics: SubTopic[];
+  sacaaQuestionCount: number;
+  timeLimitMinutes: number;
+}
+
+export interface QuestionOption {
+  option_id: 'A' | 'B' | 'C' | 'D';
+  text: string;
+  is_correct: boolean;
+  explanation: string;
+}
+
+export interface Question {
+  question_id: string;
+  subject_code: SubjectCode;
+  subject_name: string;
+  sub_topic_id: string;
+  sub_topic_name: string;
+  difficulty_level: 'STANDARD' | 'EXAM_STANDARD' | 'ADVANCED';
+  question_text: string;
+  options: QuestionOption[];
+  syllabus_reference: string;
+  status: 'APPROVED' | 'DRAFT' | 'REVIEW';
+  diagram_url?: string;
+}
+
+export interface UserAnswerRecord {
+  question_id: string;
+  selected_option_id: string;
+  is_correct: boolean;
+  time_spent_seconds: number;
+  flagged_for_review?: boolean;
+}
+
+export interface TestSession {
+  session_id: string;
+  user_id: string;
+  mode: 'PRACTICE' | 'MOCK' | 'WEAK_DRILL';
+  subject_code?: SubjectCode;
+  started_at: string;
+  completed_at?: string;
+  time_limit_seconds?: number;
+  total_questions: number;
+  score_percentage: number;
+  passed: boolean;
+  answers: UserAnswerRecord[];
+  sub_topic_breakdown?: Record<string, { total: number; correct: number }>;
+}
+
+export interface SubTopicPerformance {
+  sub_topic_id: string;
+  sub_topic_name: string;
+  subject_code: SubjectCode;
+  total_attempted: number;
+  correct_count: number;
+  percentage: number;
+  status: 'WEAK' | 'SATISFACTORY' | 'PROFICIENT'; // <75% is WEAK
+}
+
+export interface KnowledgeChunk {
+  chunk_id: string;
+  source_title: string;
+  source_chapter: string;
+  subject_code: SubjectCode;
+  sub_topic_id?: string;
+  keywords: string[];
+  content: string;
+  citation: string;
+}
+
+export interface AiTutorQueryResponse {
+  answer: string;
+  citations: string[];
+  grounded_chunks: KnowledgeChunk[];
+  is_grounded: boolean;
+  refusal?: boolean;
+}
+
+export type UserRole = 'STUDENT' | 'ATO_MANAGER' | 'ADMIN';
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  ato_id?: string;
+  ato_name?: string;
+  access_expires_at: string;
+  active_pass_type: '6_MONTH' | '12_MONTH' | 'ATO_BUNDLE' | 'ADMIN';
+  avatar_url?: string;
+  student_flight_hours?: number;
+  readiness_status?: 'NOT_READY' | 'APPROACHING' | 'EXAM_READY';
+}
+
+export interface AtoStudentSummary {
+  id: string;
+  name: string;
+  email: string;
+  enrolledDate: string;
+  daysRemaining: number;
+  overallScore: number;
+  completedMocks: number;
+  totalStudyHours: number;
+  readiness_status: 'NOT_READY' | 'APPROACHING' | 'EXAM_READY';
+  subject_scores: Record<SubjectCode, number>;
+}

@@ -1,0 +1,216 @@
+"use client";
+
+import React, { useState, useMemo, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
+import { SUBJECTS } from "@/lib/data/subjects";
+import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
+import { QuestionCard } from "@/components/exam/QuestionCard";
+import { AiTutorDrawer } from "@/components/tutor/AiTutorDrawer";
+import { SubjectCode, Question } from "@/types";
+import { 
+  Filter, 
+  RotateCcw, 
+  ChevronLeft, 
+  ChevronRight, 
+  BookOpen, 
+  Sparkles,
+  Bot,
+  CheckCircle2
+} from "lucide-react";
+
+function PracticeModeContent() {
+  const searchParams = useSearchParams();
+  const initialSubject = (searchParams.get("subject") as SubjectCode) || "ALL";
+
+  const [selectedSubject, setSelectedSubject] = useState<SubjectCode | "ALL">(initialSubject);
+  const [selectedSubTopic, setSelectedSubTopic] = useState<string>("ALL");
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [answers, setAnswers] = useState<Record<string, 'A' | 'B' | 'C' | 'D'>>({});
+  const [flaggedQuestions, setFlaggedQuestions] = useState<Set<string>>(new Set());
+  const [aiTutorOpen, setAiTutorOpen] = useState(false);
+
+  // Filter questions based on selected subject and subtopic
+  const filteredQuestions = useMemo(() => {
+    return INITIAL_QUESTIONS.filter((q) => {
+      if (selectedSubject !== "ALL" && q.subject_code !== selectedSubject) return false;
+      if (selectedSubTopic !== "ALL" && q.sub_topic_id !== selectedSubTopic) return false;
+      return true;
+    });
+  }, [selectedSubject, selectedSubTopic]);
+
+  const currentQuestion: Question | undefined = filteredQuestions[currentIndex] || filteredQuestions[0];
+
+  const handleSelectOption = (optionId: 'A' | 'B' | 'C' | 'D') => {
+    if (!currentQuestion) return;
+    setAnswers((prev) => ({
+      ...prev,
+      [currentQuestion.question_id]: optionId,
+    }));
+  };
+
+  const handleToggleFlag = () => {
+    if (!currentQuestion) return;
+    setFlaggedQuestions((prev) => {
+      const next = new Set(prev);
+      if (next.has(currentQuestion.question_id)) {
+        next.delete(currentQuestion.question_id);
+      } else {
+        next.add(currentQuestion.question_id);
+      }
+      return next;
+    });
+  };
+
+  const activeSubjectObj = SUBJECTS.find((s) => s.code === selectedSubject);
+
+  return (
+    <div className="space-y-6 animate-fadeIn pb-12">
+      {/* Top Engine Header & Filters */}
+      <div className="bg-white rounded-2xl border border-canvas-border p-5 shadow-card flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-cyan-100 text-cyan-900 uppercase">
+              Mode 1: Unlimited Practice
+            </span>
+            <span className="text-xs text-slate-400">•</span>
+            <span className="text-xs text-slate-500 font-medium">Instant Option Rationale & AI Tutor</span>
+          </div>
+          <h1 className="text-xl sm:text-2xl font-black text-indigo-950 tracking-tight">
+            Helicopter Theory Practice Engine
+          </h1>
+        </div>
+
+        {/* Filter Controls */}
+        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
+          {/* Subject Dropdown */}
+          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs">
+            <Filter className="w-3.5 h-3.5 text-slate-500" />
+            <select
+              value={selectedSubject}
+              onChange={(e) => {
+                setSelectedSubject(e.target.value as SubjectCode | "ALL");
+                setSelectedSubTopic("ALL");
+                setCurrentIndex(0);
+              }}
+              className="bg-transparent font-medium text-slate-700 focus:outline-none cursor-pointer"
+            >
+              <option value="ALL">All 8 PPL(H) Subjects</option>
+              {SUBJECTS.map((s) => (
+                <option key={s.code} value={s.code}>
+                  {s.shortName}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* SubTopic Dropdown (if subject selected) */}
+          {activeSubjectObj && (
+            <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs max-w-[200px]">
+              <select
+                value={selectedSubTopic}
+                onChange={(e) => {
+                  setSelectedSubTopic(e.target.value);
+                  setCurrentIndex(0);
+                }}
+                className="bg-transparent font-medium text-slate-700 focus:outline-none truncate cursor-pointer"
+              >
+                <option value="ALL">All Sub-Topics</option>
+                {activeSubjectObj.subTopics.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <button
+            onClick={() => {
+              setAnswers({});
+              setCurrentIndex(0);
+            }}
+            className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            title="Reset session answers"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Main Question Interface */}
+      {currentQuestion ? (
+        <div className="max-w-4xl mx-auto space-y-4">
+          <QuestionCard
+            question={currentQuestion}
+            selectedOptionId={answers[currentQuestion.question_id] || null}
+            onSelectOption={handleSelectOption}
+            showImmediateFeedback={true}
+            isFlaggedForReview={flaggedQuestions.has(currentQuestion.question_id)}
+            onToggleFlag={handleToggleFlag}
+            onOpenAiTutor={() => setAiTutorOpen(true)}
+            questionNumber={currentIndex + 1}
+            totalQuestions={filteredQuestions.length}
+          />
+
+          {/* Navigation Controls */}
+          <div className="flex items-center justify-between pt-2">
+            <button
+              onClick={() => setCurrentIndex((prev) => Math.max(0, prev - 1))}
+              disabled={currentIndex === 0}
+              className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-xs font-bold text-slate-700 transition-colors shadow-xs"
+            >
+              <ChevronLeft className="w-4 h-4" />
+              <span>Previous Question</span>
+            </button>
+
+            <div className="text-xs font-mono font-semibold text-slate-500">
+              Question {currentIndex + 1} of {filteredQuestions.length}
+            </div>
+
+            <button
+              onClick={() => setCurrentIndex((prev) => Math.min(filteredQuestions.length - 1, prev + 1))}
+              disabled={currentIndex === filteredQuestions.length - 1}
+              className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 disabled:opacity-40 text-cyan-400 text-xs font-bold transition-colors shadow-xs"
+            >
+              <span>Next Question</span>
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="bg-white rounded-2xl p-12 text-center border border-canvas-border shadow-xs max-w-md mx-auto">
+          <BookOpen className="w-10 h-10 text-slate-400 mx-auto mb-3" />
+          <h3 className="text-base font-bold text-slate-800">No questions match this filter</h3>
+          <p className="text-xs text-slate-500 mt-1 mb-4">
+            Try switching to "All Sub-Topics" or selecting another subject.
+          </p>
+          <button
+            onClick={() => {
+              setSelectedSubject("ALL");
+              setSelectedSubTopic("ALL");
+            }}
+            className="px-4 py-2 rounded-lg bg-indigo-900 text-cyan-400 text-xs font-bold"
+          >
+            Clear Filters
+          </button>
+        </div>
+      )}
+
+      {/* RAG AI Ground Tutor Slide-Over Drawer */}
+      <AiTutorDrawer
+        isOpen={aiTutorOpen}
+        onClose={() => setAiTutorOpen(false)}
+        activeQuestion={currentQuestion}
+      />
+    </div>
+  );
+}
+
+export default function PracticeModePage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-center text-xs text-slate-500">Loading Practice Engine...</div>}>
+      <PracticeModeContent />
+    </Suspense>
+  );
+}
