@@ -42,7 +42,7 @@ export class QuestionBankManager {
     }
   }
 
-  public static getAllQuestions(): Question[] {
+  public static getAllQuestions(options?: { includeDeactivated?: boolean }): Question[] {
     if (!this.isBrowser()) return INITIAL_QUESTIONS;
 
     const deleted = this.getDeletedIds();
@@ -59,7 +59,13 @@ export class QuestionBankManager {
       .filter((q) => !deleted.has(q.question_id))
       .map((q) => updated[q.question_id] || q);
 
-    return [...processedCustom, ...processedBase];
+    const all = [...processedCustom, ...processedBase];
+
+    if (options?.includeDeactivated) {
+      return all;
+    }
+
+    return all.filter((q) => q.status !== "DEACTIVATED" && q.is_active !== false);
   }
 
   public static addQuestion(newQuestion: Question) {
@@ -130,6 +136,64 @@ export class QuestionBankManager {
       window.dispatchEvent(new Event("rotorcraft_questions_updated"));
     } catch (err) {
       console.error("Failed to update question:", err);
+    }
+  }
+
+  public static deactivateQuestion(
+    questionId: string,
+    reason: string,
+    deactivatedBy: string,
+    deactivatedById?: string
+  ): Question | null {
+    if (!this.isBrowser()) return null;
+    try {
+      const all = this.getAllQuestions({ includeDeactivated: true });
+      const target = all.find((q) => q.question_id === questionId);
+      if (!target) return null;
+
+      const updated: Question = {
+        ...target,
+        status: "DEACTIVATED",
+        is_active: false,
+        deactivated_at: new Date().toISOString(),
+        deactivated_by: deactivatedBy || "Admin",
+        deactivated_by_id: deactivatedById || "usr_admin_01",
+        deactivation_reason: reason.trim() || "No reason logged.",
+      };
+
+      this.updateQuestion(updated);
+      return updated;
+    } catch (err) {
+      console.error("Failed to deactivate question:", err);
+      return null;
+    }
+  }
+
+  public static reactivateQuestion(
+    questionId: string,
+    reactivatedStatus: "APPROVED" | "DRAFT" = "APPROVED"
+  ): Question | null {
+    if (!this.isBrowser()) return null;
+    try {
+      const all = this.getAllQuestions({ includeDeactivated: true });
+      const target = all.find((q) => q.question_id === questionId);
+      if (!target) return null;
+
+      const updated: Question = {
+        ...target,
+        status: reactivatedStatus,
+        is_active: true,
+        deactivated_at: undefined,
+        deactivated_by: undefined,
+        deactivated_by_id: undefined,
+        deactivation_reason: undefined,
+      };
+
+      this.updateQuestion(updated);
+      return updated;
+    } catch (err) {
+      console.error("Failed to reactivate question:", err);
+      return null;
     }
   }
 

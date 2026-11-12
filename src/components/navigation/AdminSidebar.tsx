@@ -30,7 +30,7 @@ export function AdminSidebar() {
       setChunksCount(KnowledgeBaseManager.getAllChunks().length);
     };
     const syncQuestions = () => {
-      setQuestionsCount(QuestionBankManager.getAllQuestions().length);
+      setQuestionsCount(QuestionBankManager.getAllQuestions({ includeDeactivated: true }).length);
     };
     const syncUsers = () => {
       setUsersCount(UserManager.getAllUsers().length);

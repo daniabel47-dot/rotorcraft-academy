@@ -45,8 +45,13 @@ export interface Question {
   question_text: string;
   options: QuestionOption[];
   syllabus_reference: string;
-  status: 'APPROVED' | 'DRAFT' | 'REVIEW';
+  status: 'APPROVED' | 'DRAFT' | 'REVIEW' | 'DEACTIVATED';
   diagram_url?: string;
+  is_active?: boolean;
+  deactivated_at?: string;
+  deactivated_by?: string;
+  deactivated_by_id?: string;
+  deactivation_reason?: string;
 }
 
 export interface UserAnswerRecord {

@@ -34,7 +34,7 @@ export default function AdminDashboardPage() {
       setTotalChunks(KnowledgeBaseManager.getAllChunks().length);
     };
     const syncQuestions = () => {
-      setAllQuestions(QuestionBankManager.getAllQuestions());
+      setAllQuestions(QuestionBankManager.getAllQuestions({ includeDeactivated: true }));
     };
     const syncUsers = () => {
       setAllUsers(UserManager.getAllUsers());
@@ -56,6 +56,7 @@ export default function AdminDashboardPage() {
 
   const totalQuestions = allQuestions.length;
   const approvedQuestions = allQuestions.filter((q) => q.status === "APPROVED").length;
+  const deactivatedQuestions = allQuestions.filter((q) => q.status === "DEACTIVATED").length;
 
   const activeUsersCount = allUsers.filter((u) => (u.status || "ACTIVE") === "ACTIVE").length;
   const pausedUsersCount = allUsers.filter((u) => u.status === "PAUSED").length;
@@ -105,9 +106,12 @@ export default function AdminDashboardPage() {
             <span>Verified Question Bank</span>
             <Database className="w-4 h-4 text-cyan-600" />
           </div>
-          <div className="font-mono text-3xl font-black text-indigo-950">{totalQuestions}</div>
-          <div className="text-[11px] text-emerald-600 font-semibold mt-1">
-            {approvedQuestions} approved exam-standard
+          <div className="font-mono text-3xl font-black text-indigo-950 dark:text-white">{totalQuestions}</div>
+          <div className="text-[11px] font-semibold mt-1 flex items-center justify-between">
+            <span className="text-emerald-600 dark:text-emerald-400">{approvedQuestions} approved</span>
+            {deactivatedQuestions > 0 && (
+              <span className="text-rose-600 dark:text-rose-400 font-mono">{deactivatedQuestions} deactivated</span>
+            )}
           </div>
         </div>
 

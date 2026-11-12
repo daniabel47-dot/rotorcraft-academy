@@ -4,8 +4,9 @@ import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
 import { SUBJECTS } from "@/lib/data/subjects";
-import { Question, SubjectCode, QuestionOption } from "@/types";
+import { Question, SubjectCode, QuestionOption, UserProfile } from "@/types";
 import { QuestionBankManager } from "@/lib/questionBank";
+import { UserManager } from "@/lib/userManager";
 import { 
   Database, 
   Plus, 
@@ -27,15 +28,25 @@ import {
   RotateCcw,
   AlertTriangle,
   X,
-  Check
+  Check,
+  Ban,
+  UserCheck
 } from "lucide-react";
 
 export default function AdminQuestionsPage() {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [selectedSubject, setSelectedSubject] = useState<SubjectCode | "ALL">("ALL");
-  const [statusFilter, setStatusFilter] = useState<"ALL" | "APPROVED" | "DRAFT">("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "APPROVED" | "DRAFT" | "DEACTIVATED">("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [activeQuestion, setActiveQuestion] = useState<Question | null>(null);
+
+  // Deactivate Question Modal State
+  const [isDeactivateModalOpen, setIsDeactivateModalOpen] = useState(false);
+  const [questionToDeactivate, setQuestionToDeactivate] = useState<Question | null>(null);
+  const [deactivationReason, setDeactivationReason] = useState("");
+  const [deactivatedBy, setDeactivatedBy] = useState("Rotorcraft Operations Admin");
+  const [deactivatedById, setDeactivatedById] = useState("usr_admin_01");
+  const [adminUsers, setAdminUsers] = useState<UserProfile[]>([]);
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -48,7 +59,7 @@ export default function AdminQuestionsPage() {
   const [formSubTopicId, setFormSubTopicId] = useState("");
   const [formSubTopicName, setFormSubTopicName] = useState("");
   const [formDifficulty, setFormDifficulty] = useState<"STANDARD" | "EXAM_STANDARD" | "ADVANCED">("EXAM_STANDARD");
-  const [formStatus, setFormStatus] = useState<"APPROVED" | "DRAFT">("APPROVED");
+  const [formStatus, setFormStatus] = useState<"APPROVED" | "DRAFT" | "DEACTIVATED">("APPROVED");
   const [formQuestionText, setFormQuestionText] = useState("");
   const [formSyllabusRef, setFormSyllabusRef] = useState("");
   const [correctOptionLetter, setCorrectOptionLetter] = useState<'A' | 'B' | 'C' | 'D'>('B');
@@ -70,9 +81,30 @@ export default function AdminQuestionsPage() {
   const [hasCopiedTemplate, setHasCopiedTemplate] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Sync questions from manager
+  const DEACTIVATION_PRESETS = [
+    "SACAA Syllabus Amendment (CAR/CATS Part 61.02)",
+    "Technical / Aerodynamic Formulation Inaccuracy",
+    "Ambiguous or Disputed Distractor Options",
+    "Superseded by POH / RFM Revision",
+    "Duplicate Question Entry",
+    "Temporarily Withdrawn for Question Content Review",
+  ];
+
+  const formatDateTime = (iso?: string) => {
+    if (!iso) return "N/A";
+    try {
+      const d = new Date(iso);
+      const datePart = d.toLocaleDateString("en-ZA", { day: "2-digit", month: "short", year: "numeric" });
+      const timePart = d.toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit", hour12: true });
+      return `${datePart} at ${timePart}`;
+    } catch {
+      return iso;
+    }
+  };
+
+  // Sync questions from manager (including deactivated questions for audit and inspection)
   const syncQuestions = () => {
-    const all = QuestionBankManager.getAllQuestions();
+    const all = QuestionBankManager.getAllQuestions({ includeDeactivated: true });
     setQuestions(all);
     if (activeQuestion) {
       const updated = all.find((q) => q.question_id === activeQuestion.question_id);
@@ -82,6 +114,14 @@ export default function AdminQuestionsPage() {
 
   useEffect(() => {
     syncQuestions();
+    try {
+      const admins = UserManager.getAllUsers().filter((u) => u.role === "ADMIN");
+      setAdminUsers(admins);
+      if (admins.length > 0) {
+        setDeactivatedBy(admins[0].name);
+        setDeactivatedById(admins[0].id);
+      }
+    } catch {}
     window.addEventListener("rotorcraft_questions_updated", syncQuestions);
     return () => window.removeEventListener("rotorcraft_questions_updated", syncQuestions);
   }, []);
@@ -536,11 +576,58 @@ export default function AdminQuestionsPage() {
     setTimeout(() => setBannerMessage(null), 5000);
   };
 
-  // Delete Question
-  const handleDelete = (questionId: string) => {
-    if (!confirm(`Are you sure you want to delete question ${questionId}? It will be removed from all practice engines and mock exams.`)) return;
+  // Open Deactivate Modal
+  const handleOpenDeactivateModal = (q: Question) => {
+    setQuestionToDeactivate(q);
+    setDeactivationReason("");
+    setIsDeactivateModalOpen(true);
+  };
+
+  // Confirm Deactivation with Reason & User Logging
+  const handleConfirmDeactivation = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!questionToDeactivate) return;
+    if (!deactivationReason.trim()) {
+      alert("Please provide a reason for deactivating this question.");
+      return;
+    }
+
+    const updated = QuestionBankManager.deactivateQuestion(
+      questionToDeactivate.question_id,
+      deactivationReason.trim(),
+      deactivatedBy,
+      deactivatedById
+    );
+
+    if (updated) {
+      setBannerMessage(`Question ${questionToDeactivate.question_id} has been deactivated and removed from active exams.`);
+      if (activeQuestion?.question_id === questionToDeactivate.question_id) {
+        setActiveQuestion(updated);
+      }
+    }
+    setIsDeactivateModalOpen(false);
+    setQuestionToDeactivate(null);
+    setTimeout(() => setBannerMessage(null), 5000);
+  };
+
+  // Reactivate Question
+  const handleReactivate = (questionId: string) => {
+    if (!confirm(`Are you sure you want to reactivate question ${questionId}? It will be restored to the active examination pool.`)) return;
+    const updated = QuestionBankManager.reactivateQuestion(questionId, "APPROVED");
+    if (updated) {
+      setBannerMessage(`Question ${questionId} reactivated and restored to exam pool.`);
+      if (activeQuestion?.question_id === questionId) {
+        setActiveQuestion(updated);
+      }
+    }
+    setTimeout(() => setBannerMessage(null), 4000);
+  };
+
+  // Permanent Delete Question
+  const handlePermanentDelete = (questionId: string) => {
+    if (!confirm(`Are you sure you want to permanently purge question ${questionId}? This will completely remove it from the system.`)) return;
     QuestionBankManager.deleteQuestion(questionId);
-    setBannerMessage(`Question ${questionId} removed from bank.`);
+    setBannerMessage(`Question ${questionId} permanently purged.`);
     if (activeQuestion?.question_id === questionId) {
       setActiveQuestion(null);
     }
@@ -676,9 +763,10 @@ export default function AdminQuestionsPage() {
             onChange={(e) => setStatusFilter(e.target.value as any)}
             className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-950 focus:outline-none"
           >
-            <option value="ALL">All Statuses</option>
-            <option value="APPROVED">Approved</option>
-            <option value="DRAFT">Draft</option>
+            <option value="ALL">All Statuses ({questions.length})</option>
+            <option value="APPROVED">Approved ({questions.filter((q) => q.status === "APPROVED").length})</option>
+            <option value="DRAFT">Draft ({questions.filter((q) => q.status === "DRAFT").length})</option>
+            <option value="DEACTIVATED">Deactivated / Removed ({questions.filter((q) => q.status === "DEACTIVATED").length})</option>
           </select>
         </div>
 
@@ -743,10 +831,12 @@ export default function AdminQuestionsPage() {
                         className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${
                           q.status === "APPROVED"
                             ? "bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300"
+                            : q.status === "DEACTIVATED"
+                            ? "bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-300"
                             : "bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300"
                         }`}
                       >
-                        {q.status}
+                        {q.status === "DEACTIVATED" ? "DEACTIVATED" : q.status}
                       </span>
                     </div>
                   </div>
@@ -754,6 +844,14 @@ export default function AdminQuestionsPage() {
                   <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 line-clamp-2 leading-relaxed">
                     {q.question_text}
                   </p>
+
+                  {q.status === "DEACTIVATED" && q.deactivation_reason && (
+                    <div className="mt-1.5 text-[10px] text-rose-700 dark:text-rose-300 bg-rose-50/70 dark:bg-rose-950/30 px-2 py-1 rounded border border-rose-200/60 dark:border-rose-900/40 truncate flex items-center gap-1">
+                      <Ban className="w-3 h-3 flex-shrink-0 text-rose-600 dark:text-rose-400" />
+                      <span className="font-semibold text-rose-900 dark:text-rose-200">{q.deactivated_by || "Admin"}:</span>
+                      <span className="truncate">{q.deactivation_reason}</span>
+                    </div>
+                  )}
 
                   <div className="mt-2 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
                     <span className="truncate max-w-[280px]">{q.sub_topic_name}</span>
@@ -782,7 +880,7 @@ export default function AdminQuestionsPage() {
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => handleOpenEditModal(activeQuestion)}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-cyan-700 hover:bg-cyan-50 transition-colors"
+                    className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-cyan-700 hover:bg-cyan-50 dark:hover:bg-slate-800 transition-colors"
                     title="Edit Question"
                   >
                     <Edit3 className="w-4 h-4" />
@@ -792,21 +890,93 @@ export default function AdminQuestionsPage() {
                     <button
                       onClick={() => handleApprove(activeQuestion.question_id)}
                       className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1 shadow-xs"
+                      title="Approve Question for Exam Standard"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>Approve</span>
                     </button>
                   )}
 
+                  {activeQuestion.status === "DEACTIVATED" ? (
+                    <button
+                      onClick={() => handleReactivate(activeQuestion.question_id)}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1 shadow-xs transition-colors"
+                      title="Reactivate Question & Return to Exam Pool"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Reactivate</span>
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => handleOpenDeactivateModal(activeQuestion)}
+                      className="px-2.5 py-1 rounded-lg border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 font-bold text-xs flex items-center gap-1 transition-colors"
+                      title="Deactivate and Remove Question (Logs user & reason)"
+                    >
+                      <Ban className="w-3.5 h-3.5" />
+                      <span>Remove</span>
+                    </button>
+                  )}
+
                   <button
-                    onClick={() => handleDelete(activeQuestion.question_id)}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors"
-                    title="Delete Question"
+                    onClick={() => handlePermanentDelete(activeQuestion.question_id)}
+                    className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
+                    title="Permanently Purge Question from Database"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               </div>
+
+              {/* Deactivated Audit Details Card */}
+              {activeQuestion.status === "DEACTIVATED" && (
+                <div className="p-4 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50/90 dark:bg-rose-950/40 text-xs space-y-2.5 animate-fadeIn">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 font-bold text-rose-900 dark:text-rose-200">
+                      <Ban className="w-4 h-4 text-rose-600 dark:text-rose-400 flex-shrink-0" />
+                      <span>Question Deactivated & Removed from Engines</span>
+                    </div>
+                    <span className="text-[10px] font-mono text-rose-700 dark:text-rose-400 font-semibold">
+                      {formatDateTime(activeQuestion.deactivated_at)}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-rose-200 dark:border-rose-900/60">
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-rose-700 dark:text-rose-400 block mb-0.5">
+                        Deactivated By
+                      </span>
+                      <div className="font-semibold text-rose-950 dark:text-rose-100 flex items-center gap-1.5">
+                        <div className="w-5 h-5 rounded-full bg-rose-200 dark:bg-rose-900 text-rose-800 dark:text-rose-300 flex items-center justify-center font-bold text-[10px]">
+                          {activeQuestion.deactivated_by ? activeQuestion.deactivated_by.slice(0, 2).toUpperCase() : "AD"}
+                        </div>
+                        <span className="truncate">{activeQuestion.deactivated_by || "Administrator"}</span>
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-rose-700 dark:text-rose-400 block mb-0.5">
+                        Logged Reason
+                      </span>
+                      <p className="font-medium text-rose-950 dark:text-rose-100 leading-snug">
+                        {activeQuestion.deactivation_reason || "No reason logged."}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 flex items-center justify-between border-t border-rose-200 dark:border-rose-900/40">
+                    <span className="text-[11px] text-rose-700 dark:text-rose-400">
+                      Excluded from PPL(H) student examinations
+                    </span>
+                    <button
+                      onClick={() => handleReactivate(activeQuestion.question_id)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition-colors"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Reactivate Question</span>
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
@@ -1466,6 +1636,139 @@ export default function AdminQuestionsPage() {
                 </button>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Deactivate / Remove Question Reason Logging Modal */}
+      {isDeactivateModalOpen && questionToDeactivate && (
+        <div className="fixed inset-0 z-50 bg-indigo-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-2xl max-w-lg w-full overflow-hidden animate-fadeIn">
+            {/* Header */}
+            <div className="p-5 border-b border-canvas-border dark:border-slate-800 flex items-center justify-between bg-rose-50/60 dark:bg-rose-950/30">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300 flex items-center justify-center font-bold">
+                  <Ban className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-slate-900 dark:text-white">
+                    Deactivate & Remove Question
+                  </h3>
+                  <div className="text-[11px] font-mono text-rose-700 dark:text-rose-400 font-semibold">
+                    {questionToDeactivate.question_id} • {questionToDeactivate.subject_name}
+                  </div>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsDeactivateModalOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmDeactivation} className="p-5 space-y-4">
+              {/* Question preview snippet */}
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+                  Question Text
+                </span>
+                <p className="text-slate-800 dark:text-slate-200 font-medium line-clamp-2">
+                  {questionToDeactivate.question_text}
+                </p>
+              </div>
+
+              {/* Administrator Selection */}
+              <div>
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
+                  Deactivated by Administrator (User Audit)
+                </label>
+                <select
+                  value={deactivatedById}
+                  onChange={(e) => {
+                    const selId = e.target.value;
+                    setDeactivatedById(selId);
+                    const found = adminUsers.find((u) => u.id === selId);
+                    if (found) setDeactivatedBy(found.name);
+                  }}
+                  className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-rose-500 font-medium"
+                >
+                  {adminUsers.length > 0 ? (
+                    adminUsers.map((adm) => (
+                      <option key={adm.id} value={adm.id}>
+                        {adm.name} ({adm.email})
+                      </option>
+                    ))
+                  ) : (
+                    <option value="usr_admin_01">Rotorcraft Operations Admin (admin@rotorcraftacademy.com)</option>
+                  )}
+                </select>
+              </div>
+
+              {/* Quick Preset Buttons */}
+              <div>
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
+                  Select Reason Preset (or type custom rationale below)
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {DEACTIVATION_PRESETS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setDeactivationReason(preset)}
+                      className={`text-[11px] px-2.5 py-1 rounded-lg border transition-all text-left ${
+                        deactivationReason === preset
+                          ? "bg-rose-100 dark:bg-rose-950 border-rose-400 text-rose-900 dark:text-rose-200 font-bold"
+                          : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300"
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Detailed Reason Textarea */}
+              <div>
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
+                  Logged Reason for Deactivation <span className="text-rose-500">*</span>
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  value={deactivationReason}
+                  onChange={(e) => setDeactivationReason(e.target.value)}
+                  placeholder="Explain why this question is being deactivated (e.g., changes to SACAA CAR Part 61.02 syllabus, or disputed answer key)..."
+                  className="w-full text-xs p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-rose-500"
+                />
+              </div>
+
+              {/* Impact Notice */}
+              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
+                <p className="text-[11px] leading-relaxed">
+                  This question will be <strong>immediately removed from all student exam engines</strong> (Practice Mode, SACAA Timed Mocks, and Weak Area Drills). The deactivation reason and user identity will be permanently logged.
+                </p>
+              </div>
+
+              {/* Modal Actions */}
+              <div className="flex items-center justify-end gap-3 pt-2 border-t border-canvas-border dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsDeactivateModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-md transition-colors"
+                >
+                  <Ban className="w-3.5 h-3.5" />
+                  <span>Confirm Deactivation</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
