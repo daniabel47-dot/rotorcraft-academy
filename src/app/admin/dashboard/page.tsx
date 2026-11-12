@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
 import { RAG_KNOWLEDGE_BASE } from "@/lib/data/ragKnowledgeBase";
+import { KnowledgeBaseManager } from "@/lib/ragKnowledgeStore";
 import { SUBJECTS } from "@/lib/data/subjects";
 import { 
   ShieldCheck, 
@@ -21,7 +22,16 @@ import {
 export default function AdminDashboardPage() {
   const totalQuestions = INITIAL_QUESTIONS.length;
   const approvedQuestions = INITIAL_QUESTIONS.filter((q) => q.status === "APPROVED").length;
-  const totalChunks = RAG_KNOWLEDGE_BASE.length;
+  const [totalChunks, setTotalChunks] = React.useState(RAG_KNOWLEDGE_BASE.length);
+
+  React.useEffect(() => {
+    const sync = () => {
+      setTotalChunks(KnowledgeBaseManager.getAllChunks().length);
+    };
+    sync();
+    window.addEventListener("rotorcraft_knowledge_updated", sync);
+    return () => window.removeEventListener("rotorcraft_knowledge_updated", sync);
+  }, []);
 
   return (
     <div className="space-y-8 animate-fadeIn pb-12">

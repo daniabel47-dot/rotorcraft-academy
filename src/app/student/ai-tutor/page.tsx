@@ -14,7 +14,8 @@ import {
   ChevronRight
 } from "lucide-react";
 import { RAG_KNOWLEDGE_BASE } from "@/lib/data/ragKnowledgeBase";
-import { AiTutorQueryResponse } from "@/types";
+import { KnowledgeBaseManager } from "@/lib/ragKnowledgeStore";
+import { AiTutorQueryResponse, KnowledgeChunk } from "@/types";
 
 interface Message {
   id: string;
@@ -35,6 +36,7 @@ My operating architecture is strictly grounded within verified helicopter public
 • FAA Helicopter Flying Handbook (FAA-H-8083-21B)
 • South African Civil Aviation Authority (SACAA) PPL(H) Syllabi
 • Robinson R22 & R44 Pilot's Operating Handbooks (POH)
+• Admin Ingested Rotorcraft Flight Manuals (RFM)
 
 Ask me any technical or aerodynamic helicopter question. Every response includes verified textbook citations.`,
       citations: ["Source: FAA Helicopter Flying Handbook (FAA-H-8083-21B) & SACAA Syllabi"],
@@ -42,6 +44,16 @@ Ask me any technical or aerodynamic helicopter question. Every response includes
   ]);
   const [inputText, setInputText] = useState("");
   const [loading, setLoading] = useState(false);
+  const [activeChunks, setActiveChunks] = useState<KnowledgeChunk[]>(RAG_KNOWLEDGE_BASE);
+
+  React.useEffect(() => {
+    const sync = () => {
+      setActiveChunks(KnowledgeBaseManager.getAllChunks());
+    };
+    sync();
+    window.addEventListener("rotorcraft_knowledge_updated", sync);
+    return () => window.removeEventListener("rotorcraft_knowledge_updated", sync);
+  }, []);
 
   const sampleQueries = [
     "How does a teetering rotor head compensate for dissymmetry of lift?",
@@ -65,11 +77,13 @@ Ask me any technical or aerodynamic helicopter question. Every response includes
     setLoading(true);
 
     try {
+      const customChunks = KnowledgeBaseManager.getCustomChunks();
       const res = await fetch("/api/ai-tutor", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           userPrompt: textToSend,
+          customChunks,
         }),
       });
 
@@ -227,14 +241,14 @@ Ask me any technical or aerodynamic helicopter question. Every response includes
           <div className="bg-white rounded-2xl border border-canvas-border p-5 shadow-card">
             <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-950 mb-3 flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-cyan-600" />
-              Verified Knowledge Chunks ({RAG_KNOWLEDGE_BASE.length} Loaded)
+              Verified Knowledge Chunks ({activeChunks.length} Active)
             </h3>
             <p className="text-xs text-slate-600 mb-4 leading-relaxed">
               Every query executes semantic vector matching strictly against these authorized flight training publications:
             </p>
 
             <div className="space-y-2.5 text-xs">
-              {RAG_KNOWLEDGE_BASE.slice(0, 4).map((chunk) => (
+              {activeChunks.slice(0, 4).map((chunk) => (
                 <div
                   key={chunk.chunk_id}
                   className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:border-cyan-400 transition-colors"

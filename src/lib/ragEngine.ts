@@ -6,16 +6,25 @@ interface QueryContext {
   subjectCode?: SubjectCode;
   subTopicId?: string;
   userPrompt?: string;
+  customChunks?: KnowledgeChunk[];
 }
 
-export function searchKnowledgeChunks(query: string, subjectCode?: SubjectCode): { chunk: KnowledgeChunk; score: number }[] {
+export function searchKnowledgeChunks(
+  query: string, 
+  subjectCode?: SubjectCode,
+  customChunks?: KnowledgeChunk[]
+): { chunk: KnowledgeChunk; score: number }[] {
   const queryLower = query.toLowerCase();
   const searchTerms = queryLower
     .replace(/[^\w\s]/gi, '')
     .split(/\s+/)
     .filter((w) => w.length > 2);
 
-  const scored = RAG_KNOWLEDGE_BASE.map((chunk) => {
+  const pool = customChunks && customChunks.length > 0
+    ? [...customChunks, ...RAG_KNOWLEDGE_BASE]
+    : RAG_KNOWLEDGE_BASE;
+
+  const scored = pool.map((chunk) => {
     let score = 0;
 
     // Subject bonus
@@ -64,7 +73,7 @@ export function executeRagGroundTutorQuery(ctx: QueryContext): AiTutorQueryRespo
     };
   }
 
-  const results = searchKnowledgeChunks(combinedQuery, ctx.subjectCode);
+  const results = searchKnowledgeChunks(combinedQuery, ctx.subjectCode, ctx.customChunks);
 
   // Guardrail 2 Check: Out of scope refusal if no confident grounded knowledge found
   if (results.length === 0 || results[0].score < 3) {
