@@ -21,7 +21,9 @@ import {
   UploadCloud,
   FileText,
   FileUp,
+  FileSpreadsheet,
   Download,
+  Copy,
   RotateCcw,
   AlertTriangle,
   X,
@@ -62,6 +64,10 @@ export default function AdminQuestionsPage() {
   const [bulkFileName, setBulkFileName] = useState("");
   const [bulkParsedQuestions, setBulkParsedQuestions] = useState<Question[]>([]);
   const [bulkError, setBulkError] = useState<string | null>(null);
+  const [bulkTargetSubject, setBulkTargetSubject] = useState<SubjectCode>("POF_H");
+  const [bulkInputMethod, setBulkInputMethod] = useState<"FILE" | "PASTE">("FILE");
+  const [bulkPastedText, setBulkPastedText] = useState("");
+  const [hasCopiedTemplate, setHasCopiedTemplate] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Sync questions from manager
@@ -237,11 +243,11 @@ export default function AdminQuestionsPage() {
           const list = Array.isArray(parsed) ? parsed : [parsed];
           validateAndSetBulk(list);
         } else {
-          // Parse CSV or delimited text
-          parseCSVQuestions(content);
+          // Parse 9-column CSV
+          parseCSVQuestions(content, bulkTargetSubject);
         }
       } catch (err: any) {
-        setBulkError(`Failed to parse file: ${err.message}. Please check JSON format.`);
+        setBulkError(`Failed to parse file: ${err.message}. Please verify file format.`);
       }
     };
     reader.readAsText(file);
@@ -252,9 +258,9 @@ export default function AdminQuestionsPage() {
     rawList.forEach((item, idx) => {
       if (item.question_text && item.options && item.options.length >= 2) {
         validQuestions.push({
-          question_id: item.question_id || `POFH-BULK-${Date.now().toString().slice(-4)}-${idx + 1}`,
-          subject_code: item.subject_code || "POF_H",
-          subject_name: item.subject_name || "Principles of Flight — Helicopter",
+          question_id: item.question_id || `${bulkTargetSubject.replace('_', '')}-BULK-${Date.now().toString().slice(-4)}-${idx + 1}`,
+          subject_code: item.subject_code || bulkTargetSubject,
+          subject_name: item.subject_name || (SUBJECTS.find((s) => s.code === bulkTargetSubject)?.name || "Principles of Flight — Helicopter"),
           sub_topic_id: item.sub_topic_id || "GENERAL_ROTARY",
           sub_topic_name: item.sub_topic_name || "General Rotary Theory",
           difficulty_level: item.difficulty_level || "EXAM_STANDARD",
@@ -274,88 +280,248 @@ export default function AdminQuestionsPage() {
     }
   };
 
-  const parseCSVQuestions = (csv: string) => {
-    const lines = csv.split(/\r?\n/).filter((l) => l.trim().length > 0);
-    if (lines.length < 2) {
-      setBulkError("CSV must contain a header line and at least 1 question row.");
-      return;
+  // RFC-4180 Compliant CSV Parser
+  const parseRFC4180CSV = (text: string): string[][] => {
+    const rows: string[][] = [];
+    let currentRow: string[] = [];
+    let currentField = "";
+    let insideQuotes = false;
+    let i = 0;
+
+    while (i < text.length) {
+      const char = text[i];
+      const nextChar = text[i + 1];
+
+      if (char === '"') {
+        if (insideQuotes && nextChar === '"') {
+          currentField += '"';
+          i += 2;
+          continue;
+        } else {
+          insideQuotes = !insideQuotes;
+          i++;
+          continue;
+        }
+      }
+
+      if (char === ',' && !insideQuotes) {
+        currentRow.push(currentField.trim());
+        currentField = "";
+        i++;
+        continue;
+      }
+
+      if ((char === '\r' || char === '\n') && !insideQuotes) {
+        if (char === '\r' && nextChar === '\n') {
+          i++;
+        }
+        currentRow.push(currentField.trim());
+        if (currentRow.some((f) => f.length > 0)) {
+          rows.push(currentRow);
+        }
+        currentRow = [];
+        currentField = "";
+        i++;
+        continue;
+      }
+
+      currentField += char;
+      i++;
     }
 
-    const questionsParsed: Question[] = [];
-    // Skip header line
-    for (let i = 1; i < lines.length; i++) {
-      const parts = lines[i].split(",").map((p) => p.trim().replace(/^["']|["']$/g, ""));
-      if (parts.length >= 6) {
-        const [qText, optA, optB, optC, optD, correctLetter] = parts;
-        questionsParsed.push({
-          question_id: `CSV-Q-${Date.now().toString().slice(-4)}-${i}`,
-          subject_code: "POF_H",
-          subject_name: "Principles of Flight — Helicopter",
-          sub_topic_id: "CSV_IMPORT",
-          sub_topic_name: "CSV Imported Rotary Theory",
-          difficulty_level: "EXAM_STANDARD",
-          question_text: qText,
-          options: [
-            { option_id: 'A', text: optA, is_correct: correctLetter?.toUpperCase() === 'A', explanation: "Choice A" },
-            { option_id: 'B', text: optB, is_correct: correctLetter?.toUpperCase() === 'B', explanation: "Choice B" },
-            { option_id: 'C', text: optC, is_correct: correctLetter?.toUpperCase() === 'C', explanation: "Choice C" },
-            { option_id: 'D', text: optD, is_correct: correctLetter?.toUpperCase() === 'D', explanation: "Choice D" },
-          ],
-          syllabus_reference: "SACAA PPL(H) / FAA-H-8083-21B",
-          status: "APPROVED",
-        });
+    if (currentField.length > 0 || currentRow.length > 0) {
+      currentRow.push(currentField.trim());
+      if (currentRow.some((f) => f.length > 0)) {
+        rows.push(currentRow);
       }
     }
 
-    if (questionsParsed.length > 0) {
-      setBulkParsedQuestions(questionsParsed);
-    } else {
-      setBulkError("Unable to extract rows. Ensure columns: Question, OptionA, OptionB, OptionC, OptionD, CorrectLetter");
+    return rows;
+  };
+
+  const SAMPLE_9_COLUMN_CSV = `Question,Correct Answer,Reason,wrong answer,reason,wrong answer,reason,wrong answer,reason
+"In forward flight, how does a semi-rigid main rotor system automatically compensate for dissymmetry of lift?","Through blade flapping: the advancing blade flaps up decreasing its angle of attack, while the retreating blade flaps down increasing its angle of attack.","Correct. Blade flapping changes relative wind velocity vectors. Upward flapping on the advancing blade decreases angle of attack, and downward flapping on the retreating blade increases angle of attack, equalizing lift across the rotor disc.","By increasing collective pitch on the retreating blade automatically through mechanical mixer linkages.","Incorrect. Collective pitch changes the blade angle of all rotor blades simultaneously, and does not compensate for forward speed differential.","By utilizing cyclic feathering inputs controlled strictly by the automatic flight control system (AFCS).","Incorrect. Blade flapping is an inherent aerodynamic response in teetering rotor heads, not dependent on AFCS.","Through horizontal hunting action controlled by the drag hinges on the advancing side.","Incorrect. Hunting action (lead/lag) compensates for Conservation of Angular Momentum (Coriolis Effect), not dissymmetry of lift."
+"What is the primary function of the sprag clutch (freewheeling unit) positioned between the engine and rotor transmission in a helicopter?","To automatically disengage the engine from the rotor system during autorotation, preventing engine drag from slowing down the rotor.","Correct. The sprag clutch allows the rotor system to turn freely whenever rotor speed exceeds engine input shaft speed.","To disengage the tail rotor during high-speed cruise flight to save fuel.","Incorrect. Tail rotor drive must remain continuously coupled to counteract main rotor torque and provide yaw trim.","To act as a mechanical governor limiting rotor RPM to 110% Vne.","Incorrect. Rotor RPM is governed by electronic or mechanical fuel control, not the freewheeling clutch.","To synchronize main rotor phase angle with tail rotor rotation.","Incorrect. Main and tail rotors are geared through positive shaft drive ratios, not the clutch."
+"Why does the Height-Velocity Diagram (Dead Man's Curve) mandate avoiding high-speed flight very close to the ground (the lower right shaded area)?","Because in the event of sudden engine failure, pilot reaction time is insufficient to flare before impacting terrain or ground obstacles.","Correct. High groundspeed with minimal height leaves zero margin for the pilot to recognize failure, raise nose to flare, and cushion landing.","Because ground effect tip vortices cause severe blade flapping and catastrophic mast bumping.","Incorrect. Mast bumping is caused by low-G pushover, not high-speed ground effect.","Because the tail rotor enters Vortex Ring State during high-speed low passes.","Incorrect. VRS requires low forward airspeed below 30 knots with descent, not high forward airspeed.","Because induced flow decreases to zero, resulting in retreating blade stall.","Incorrect. Retreating blade stall occurs at high gross weight and high density altitude, not purely from low height."`;
+
+  // Parse 9-Column CSV
+  const parseCSVQuestions = (csv: string, targetSubject: SubjectCode = bulkTargetSubject) => {
+    try {
+      const rows = parseRFC4180CSV(csv);
+      if (rows.length === 0) {
+        setBulkError("CSV is empty. Please provide CSV content containing the 9 required columns.");
+        setBulkParsedQuestions([]);
+        return;
+      }
+
+      // Detect header row (row 0 contains 'question' or 'correct' or 'wrong')
+      let startIndex = 0;
+      const firstRow = rows[0];
+      const isHeader =
+        firstRow.some((c) => c.toLowerCase().includes("question")) ||
+        firstRow.some((c) => c.toLowerCase().includes("correct")) ||
+        firstRow.some((c) => c.toLowerCase().includes("wrong"));
+
+      if (isHeader) {
+        startIndex = 1;
+      }
+
+      if (rows.length <= startIndex) {
+        setBulkError("CSV contains a header line but no data rows. Please add question data rows below the header.");
+        setBulkParsedQuestions([]);
+        return;
+      }
+
+      const questionsParsed: Question[] = [];
+      const errorRows: string[] = [];
+      const subjectObj = SUBJECTS.find((s) => s.code === targetSubject) || SUBJECTS[0];
+
+      for (let i = startIndex; i < rows.length; i++) {
+        const row = rows[i];
+        if (row.length < 9) {
+          errorRows.push(`Row ${i + 1}: Found only ${row.length} columns (expected 9: Question, Correct Answer, Reason, wrong answer, reason, wrong answer, reason, wrong answer, reason).`);
+          continue;
+        }
+
+        const qText = row[0]?.trim();
+        const correctText = row[1]?.trim();
+        const correctReason = row[2]?.trim();
+        const wrong1Text = row[3]?.trim();
+        const wrong1Reason = row[4]?.trim();
+        const wrong2Text = row[5]?.trim();
+        const wrong2Reason = row[6]?.trim();
+        const wrong3Text = row[7]?.trim();
+        const wrong3Reason = row[8]?.trim();
+
+        if (!qText || !correctText || !wrong1Text) {
+          errorRows.push(`Row ${i + 1}: Missing Question text or required answer choices.`);
+          continue;
+        }
+
+        // 1 correct option + 3 distractors with their respective rationales
+        const rawOptions = [
+          {
+            text: correctText,
+            is_correct: true,
+            explanation: correctReason || "Correct helicopter flight principle according to SACAA/FAA flight manual.",
+          },
+          {
+            text: wrong1Text,
+            is_correct: false,
+            explanation: wrong1Reason || "Incorrect distractor.",
+          },
+          {
+            text: wrong2Text || "None of the above",
+            is_correct: false,
+            explanation: wrong2Reason || "Incorrect distractor.",
+          },
+          {
+            text: wrong3Text || "All of the above",
+            is_correct: false,
+            explanation: wrong3Reason || "Incorrect distractor.",
+          },
+        ];
+
+        // Shuffle option positions across A, B, C, D so the correct answer is randomly distributed
+        const shuffled = [...rawOptions].sort(() => Math.random() - 0.5);
+        const letters: ('A' | 'B' | 'C' | 'D')[] = ['A', 'B', 'C', 'D'];
+        const optionsList: QuestionOption[] = shuffled.map((opt, idx) => ({
+          option_id: letters[idx],
+          text: opt.text,
+          is_correct: opt.is_correct,
+          explanation: opt.explanation,
+        }));
+
+        const cleanSubjectCode = targetSubject;
+        const qId = `${cleanSubjectCode.replace('_', '')}-CSV-${Date.now().toString().slice(-4)}-${i}`;
+
+        questionsParsed.push({
+          question_id: qId,
+          subject_code: cleanSubjectCode,
+          subject_name: subjectObj.name,
+          sub_topic_id: subjectObj.subTopics[0]?.id || "CSV_IMPORT",
+          sub_topic_name: subjectObj.subTopics[0]?.name || "CSV Ingested Rotary Syllabus",
+          difficulty_level: "EXAM_STANDARD",
+          question_text: qText,
+          options: optionsList,
+          syllabus_reference: "SACAA PPL(H) Ground School Question Bank / FAA-H-8083-21B",
+          status: "APPROVED",
+        });
+      }
+
+      if (questionsParsed.length > 0) {
+        setBulkParsedQuestions(questionsParsed);
+        if (errorRows.length > 0) {
+          setBulkError(`Parsed ${questionsParsed.length} question(s) successfully, but skipped ${errorRows.length} invalid row(s): ${errorRows.slice(0, 2).join("; ")}`);
+        } else {
+          setBulkError(null);
+        }
+      } else {
+        setBulkError(`No valid questions parsed. Column requirement: Question, Correct Answer, Reason, wrong answer, reason, wrong answer, reason, wrong answer, reason. ${errorRows.join(" | ")}`);
+        setBulkParsedQuestions([]);
+      }
+    } catch (err: any) {
+      setBulkError(`CSV Parse Error: ${err.message}`);
+      setBulkParsedQuestions([]);
+    }
+  };
+
+  // Change bulk subject
+  const handleBulkSubjectChange = (newSubject: SubjectCode) => {
+    setBulkTargetSubject(newSubject);
+    const subObj = SUBJECTS.find((s) => s.code === newSubject) || SUBJECTS[0];
+    if (bulkParsedQuestions.length > 0) {
+      setBulkParsedQuestions((prev) =>
+        prev.map((q) => ({
+          ...q,
+          subject_code: newSubject,
+          subject_name: subObj.name,
+          sub_topic_id: subObj.subTopics[0]?.id || "CSV_IMPORT",
+          sub_topic_name: subObj.subTopics[0]?.name || "CSV Ingested Rotary Syllabus",
+        }))
+      );
+    }
+  };
+
+  // Download CSV template
+  const handleDownloadCSVTemplate = () => {
+    const blob = new Blob([SAMPLE_9_COLUMN_CSV], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", "sacaa_pplh_9column_question_template.csv");
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  // Copy CSV sample to clipboard
+  const handleCopyTemplate = () => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(SAMPLE_9_COLUMN_CSV);
+      setHasCopiedTemplate(true);
+      setTimeout(() => setHasCopiedTemplate(false), 3000);
     }
   };
 
   // Quick-Load Bulk Sample
   const handleQuickLoadBulkSample = () => {
-    const samples: Question[] = [
-      {
-        question_id: `ATGH-SAMPLE-${Date.now().toString().slice(-4)}-1`,
-        subject_code: "ATG_H",
-        subject_name: "Aircraft Technical & General — Helicopter",
-        sub_topic_id: "DRIVETRAIN",
-        sub_topic_name: "Power Transmission & Freewheel Sprag Clutch",
-        difficulty_level: "EXAM_STANDARD",
-        question_text: "What is the primary function of the sprag clutch (freewheeling unit) positioned between the engine and rotor transmission in a helicopter?",
-        options: [
-          { option_id: 'A', text: "To disengage the tail rotor during high-speed cruise flight to save fuel.", is_correct: false, explanation: "Incorrect. Tail rotor drive must remain continuously coupled to counteract main rotor torque and provide yaw trim." },
-          { option_id: 'B', text: "To automatically disengage the engine from the rotor system during autorotation, preventing engine drag from slowing down the rotor.", is_correct: true, explanation: "Correct. The sprag clutch allows the rotor system to turn freely whenever rotor speed exceeds engine input shaft speed." },
-          { option_id: 'C', text: "To act as a mechanical governor limiting rotor RPM to 110% Vne.", is_correct: false, explanation: "Incorrect. Rotor RPM is governed by electronic or mechanical fuel control, not the freewheeling clutch." },
-          { option_id: 'D', text: "To synchronize main rotor phase angle with tail rotor rotation.", is_correct: false, explanation: "Incorrect. Main and tail rotors are geared through positive shaft drive ratios, not the clutch." }
-        ],
-        syllabus_reference: "FAA-H-8083-21B Chapter 4 / Robinson R44 POH Section 7",
-        status: "APPROVED"
-      },
-      {
-        question_id: `FPPH-SAMPLE-${Date.now().toString().slice(-4)}-2`,
-        subject_code: "FPP_H",
-        subject_name: "Flight Planning & Performance — Helicopter",
-        sub_topic_id: "HEIGHT_VELOCITY",
-        sub_topic_name: "Height-Velocity Diagram Avoidance Regions",
-        difficulty_level: "EXAM_STANDARD",
-        question_text: "Why does the Height-Velocity Diagram (Dead Man's Curve) mandate avoiding high-speed flight very close to the ground (the lower right shaded area)?",
-        options: [
-          { option_id: 'A', text: "Because ground effect tip vortices cause severe blade flapping and catastrophic mast bumping.", is_correct: false, explanation: "Incorrect. Mast bumping is caused by low-G pushover, not high-speed ground effect." },
-          { option_id: 'B', text: "Because in the event of sudden engine failure, pilot reaction time is insufficient to flare before impacting terrain or ground obstacles.", is_correct: true, explanation: "Correct. High groundspeed with minimal height leaves zero margin for the pilot to recognize failure, raise nose to flare, and cushion landing." },
-          { option_id: 'C', text: "Because the tail rotor enters Vortex Ring State during high-speed low passes.", is_correct: false, explanation: "Incorrect. VRS requires low forward airspeed below 30 knots with descent, not high forward airspeed." },
-          { option_id: 'D', text: "Because induced flow decreases to zero, resulting in retreating blade stall.", is_correct: false, explanation: "Incorrect. Retreating blade stall occurs at high gross weight and high density altitude, not purely from low height." }
-        ],
-        syllabus_reference: "FAA-H-8083-21B Chapter 7 / SACAA PPL(H) Performance 3.2",
-        status: "APPROVED"
-      }
-    ];
+    setBulkFileName("sacaa_9column_helicopter_sample.csv");
+    setBulkFileText(SAMPLE_9_COLUMN_CSV);
+    setBulkPastedText(SAMPLE_9_COLUMN_CSV);
+    parseCSVQuestions(SAMPLE_9_COLUMN_CSV, bulkTargetSubject);
+  };
 
-    setBulkParsedQuestions(samples);
-    setBulkFileName("Helicopter_Exam_Questions_Sample.json");
-    setBulkError(null);
+  // Parse Pasted CSV Text
+  const handleParsePastedCSV = () => {
+    if (!bulkPastedText.trim()) {
+      setBulkError("Please paste CSV text into the box before parsing.");
+      return;
+    }
+    setBulkFileName("direct_pasted_input.csv");
+    setBulkFileText(bulkPastedText);
+    parseCSVQuestions(bulkPastedText, bulkTargetSubject);
   };
 
   // Commit Bulk Import
@@ -775,78 +941,281 @@ export default function AdminQuestionsPage() {
               {modalMode === "BULK" ? (
                 /* Bulk File Upload Tab */
                 <div className="space-y-5">
-                  <div
-                    onClick={() => fileInputRef.current?.click()}
-                    className="border-2 border-dashed border-slate-300 hover:border-cyan-500 rounded-2xl p-6 text-center cursor-pointer bg-slate-50 hover:bg-cyan-50/30 transition-all"
-                  >
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept=".json,.csv,.txt"
-                      onChange={(e) => {
-                        if (e.target.files && e.target.files[0]) {
-                          handleBulkFileChange(e.target.files[0]);
-                        }
-                      }}
-                      className="hidden"
-                    />
-                    <FileUp className="w-8 h-8 text-cyan-600 mx-auto mb-2" />
-                    <div className="text-xs font-bold text-slate-800">
-                      Click to browse or drop Question JSON or CSV file here
+                  {/* Format Specification Banner */}
+                  <div className="p-4 rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white border border-indigo-800/40 shadow-sm space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="p-1.5 rounded-lg bg-cyan-500/20 text-cyan-400">
+                          <FileSpreadsheet className="w-4 h-4" />
+                        </span>
+                        <div>
+                          <h4 className="text-xs font-bold text-white tracking-wide">
+                            Standardized 9-Column CSV Schema
+                          </h4>
+                          <p className="text-[11px] text-slate-300">
+                            Upload rotary theory questions conforming to the official question bank structure.
+                          </p>
+                        </div>
+                      </div>
+                      <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-cyan-400 text-indigo-950">
+                        RFC 4180
+                      </span>
                     </div>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      Accepts PRD 5.1 compliant JSON array or comma-delimited questions
-                    </p>
+
+                    {/* 9 Columns Horizontal Layout */}
+                    <div>
+                      <div className="text-[10px] font-mono text-cyan-300 font-bold uppercase tracking-wider mb-1.5">
+                        Required Column Order:
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          { col: "1. Question", role: "Scenario/Text", bg: "bg-indigo-800/80 text-cyan-200 border-indigo-700" },
+                          { col: "2. Correct Answer", role: "Key Answer", bg: "bg-emerald-950/80 text-emerald-300 border-emerald-700" },
+                          { col: "3. Reason", role: "Proof / Rationale", bg: "bg-emerald-950/80 text-emerald-300 border-emerald-700" },
+                          { col: "4. wrong answer", role: "Distractor 1", bg: "bg-slate-800 text-slate-300 border-slate-700" },
+                          { col: "5. reason", role: "Why 1 is wrong", bg: "bg-slate-800 text-slate-300 border-slate-700" },
+                          { col: "6. wrong answer", role: "Distractor 2", bg: "bg-slate-800 text-slate-300 border-slate-700" },
+                          { col: "7. reason", role: "Why 2 is wrong", bg: "bg-slate-800 text-slate-300 border-slate-700" },
+                          { col: "8. wrong answer", role: "Distractor 3", bg: "bg-slate-800 text-slate-300 border-slate-700" },
+                          { col: "9. reason", role: "Why 3 is wrong", bg: "bg-slate-800 text-slate-300 border-slate-700" },
+                        ].map((c, i) => (
+                          <div key={i} className={`px-2 py-1 rounded-md border text-[10px] font-medium flex items-center gap-1.5 ${c.bg}`}>
+                            <span className="font-bold">{c.col}</span>
+                            <span className="opacity-60 text-[9px]">({c.role})</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="text-[11px] text-slate-400 bg-white/5 p-2 rounded-xl flex items-center gap-2">
+                      <Sparkles className="w-3.5 h-3.5 text-cyan-400 flex-shrink-0" />
+                      <span>
+                        <strong className="text-white">Randomized Answer Keys:</strong> During import, the correct answer and 3 distractors are automatically shuffled across Options A, B, C, and D with their matching reasons so correct options are never predictably Option A.
+                      </span>
+                    </div>
                   </div>
 
-                  {/* Quick Load Test Sample */}
-                  <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-                    <span className="text-slate-600">Want to test bulk ingestion with sample rotary questions?</span>
-                    <button
-                      type="button"
-                      onClick={handleQuickLoadBulkSample}
-                      className="px-3 py-1.5 rounded-lg bg-cyan-100 hover:bg-cyan-200 text-cyan-900 font-bold text-xs transition-colors"
-                    >
-                      Quick-Load 2 Sample Questions
-                    </button>
+                  {/* Controls: Target Subject & Template Tools */}
+                  <div className="grid md:grid-cols-12 gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+                    <div className="md:col-span-5">
+                      <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                        Target PPL(H) Subject
+                      </label>
+                      <select
+                        value={bulkTargetSubject}
+                        onChange={(e) => handleBulkSubjectChange(e.target.value as SubjectCode)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-900 bg-white focus:outline-none focus:border-cyan-500"
+                      >
+                        {SUBJECTS.map((s) => (
+                          <option key={s.code} value={s.code}>
+                            {s.code} - {s.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="md:col-span-7 flex flex-wrap items-end gap-2">
+                      <button
+                        type="button"
+                        onClick={handleDownloadCSVTemplate}
+                        className="flex-1 min-w-[130px] flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold text-xs transition-colors shadow-xs"
+                      >
+                        <Download className="w-3.5 h-3.5 text-cyan-600" />
+                        <span>Download Template</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleCopyTemplate}
+                        className="flex-1 min-w-[130px] flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold text-xs transition-colors shadow-xs"
+                      >
+                        {hasCopiedTemplate ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            <span className="text-emerald-700">Copied!</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5 text-slate-500" />
+                            <span>Copy CSV Sample</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleQuickLoadBulkSample}
+                        className="flex-1 min-w-[140px] flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-100 hover:bg-cyan-200 text-cyan-900 font-bold text-xs transition-colors"
+                      >
+                        <FileSpreadsheet className="w-3.5 h-3.5 text-cyan-700" />
+                        <span>Quick-Load Sample</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Input Method Switcher */}
+                  <div className="space-y-3">
+                    <div className="flex border-b border-slate-200 gap-4 text-xs font-bold">
+                      <button
+                        type="button"
+                        onClick={() => setBulkInputMethod("FILE")}
+                        className={`pb-2 border-b-2 transition-colors ${
+                          bulkInputMethod === "FILE"
+                            ? "border-cyan-500 text-indigo-950 font-bold"
+                            : "border-transparent text-slate-400 hover:text-slate-600 font-medium"
+                        }`}
+                      >
+                        Upload CSV / JSON File
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBulkInputMethod("PASTE")}
+                        className={`pb-2 border-b-2 transition-colors ${
+                          bulkInputMethod === "PASTE"
+                            ? "border-cyan-500 text-indigo-950 font-bold"
+                            : "border-transparent text-slate-400 hover:text-slate-600 font-medium"
+                        }`}
+                      >
+                        Paste CSV Text Directly
+                      </button>
+                    </div>
+
+                    {bulkInputMethod === "FILE" ? (
+                      <div
+                        onClick={() => fileInputRef.current?.click()}
+                        className="border-2 border-dashed border-slate-300 hover:border-cyan-500 rounded-2xl p-6 text-center cursor-pointer bg-slate-50 hover:bg-cyan-50/30 transition-all"
+                      >
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          accept=".csv,.txt,.json"
+                          onChange={(e) => {
+                            if (e.target.files && e.target.files[0]) {
+                              handleBulkFileChange(e.target.files[0]);
+                            }
+                          }}
+                          className="hidden"
+                        />
+                        <FileUp className="w-8 h-8 text-cyan-600 mx-auto mb-2" />
+                        <div className="text-xs font-bold text-slate-800">
+                          Click to browse or drop Question CSV or JSON file here
+                        </div>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          Requires 9-column CSV: Question, Correct Answer, Reason, wrong answer, reason, wrong answer, reason, wrong answer, reason
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <textarea
+                          rows={5}
+                          value={bulkPastedText}
+                          onChange={(e) => setBulkPastedText(e.target.value)}
+                          placeholder="Paste CSV rows here (including header):&#10;Question,Correct Answer,Reason,wrong answer,reason,wrong answer,reason,wrong answer,reason&#10;&quot;In forward flight, how does...&quot;,&quot;Through blade flapping...&quot;,&quot;Correct reason...&quot;,&quot;Wrong answer 1&quot;,&quot;Distractor reason 1&quot;,&quot;Wrong answer 2&quot;,&quot;Distractor reason 2&quot;,&quot;Wrong answer 3&quot;,&quot;Distractor reason 3&quot;"
+                          className="w-full p-3 font-mono text-[11px] rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:outline-none focus:border-cyan-500 leading-relaxed text-slate-800"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleParsePastedCSV}
+                          className="px-4 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs transition-colors flex items-center gap-2 shadow-xs"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>Parse & Validate Pasted CSV</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {bulkError && (
-                    <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs font-semibold flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 text-red-600 flex-shrink-0" />
-                      <span>{bulkError}</span>
+                    <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs font-semibold flex items-start gap-2.5">
+                      <AlertTriangle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
+                      <div className="leading-relaxed">
+                        <span className="font-bold block mb-0.5">CSV Validation Error:</span>
+                        <span>{bulkError}</span>
+                      </div>
                     </div>
                   )}
 
                   {/* Parsed Preview */}
                   {bulkParsedQuestions.length > 0 && (
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between text-xs font-bold text-slate-900">
-                        <span>Ready to Import ({bulkParsedQuestions.length} Questions)</span>
-                        <span className="font-mono text-emerald-600 text-[11px]">{bulkFileName}</span>
+                    <div className="space-y-3 pt-2">
+                      <div className="flex items-center justify-between text-xs font-bold text-slate-900 bg-slate-100 p-2.5 rounded-xl border border-slate-200">
+                        <div className="flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                          <span>Ready to Import: {bulkParsedQuestions.length} Questions</span>
+                          <span className="text-slate-400">•</span>
+                          <span className="font-mono text-[11px] text-indigo-900 font-bold">
+                            Subject: {bulkTargetSubject}
+                          </span>
+                        </div>
+                        <span className="font-mono text-emerald-700 text-[11px] bg-white px-2 py-0.5 rounded border border-emerald-200">
+                          {bulkFileName || "Parsed CSV"}
+                        </span>
                       </div>
 
-                      <div className="space-y-2.5 max-h-56 overflow-y-auto pr-1">
-                        {bulkParsedQuestions.map((q, idx) => (
-                          <div key={idx} className="p-3 rounded-lg border border-slate-200 bg-white text-xs">
-                            <div className="flex items-center justify-between mb-1">
-                              <span className="font-mono font-bold text-[10px] px-1.5 py-0.2 rounded bg-indigo-900 text-cyan-400">
-                                {q.question_id}
-                              </span>
-                              <span className="font-mono text-[10px] text-slate-500">{q.subject_code}</span>
+                      <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+                        {bulkParsedQuestions.map((q, idx) => {
+                          const correctOpt = q.options.find((o) => o.is_correct);
+
+                          return (
+                            <div key={idx} className="p-3.5 rounded-xl border border-slate-200 bg-white text-xs shadow-xs space-y-2">
+                              <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-mono font-bold text-[10px] px-2 py-0.5 rounded bg-indigo-900 text-cyan-400">
+                                    Q{idx + 1} • {q.question_id}
+                                  </span>
+                                  <span className="font-mono text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
+                                    {q.subject_code}
+                                  </span>
+                                </div>
+                                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                                  Key: Option {correctOpt?.option_id}
+                                </span>
+                              </div>
+
+                              <p className="font-bold text-slate-900 leading-snug">{q.question_text}</p>
+
+                              {/* Options List */}
+                              <div className="grid sm:grid-cols-2 gap-2 pt-1">
+                                {q.options.map((opt) => (
+                                  <div
+                                    key={opt.option_id}
+                                    className={`p-2 rounded-lg border text-[11px] ${
+                                      opt.is_correct
+                                        ? "bg-emerald-50 border-emerald-300 text-emerald-950 font-medium"
+                                        : "bg-slate-50 border-slate-200 text-slate-700"
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-1.5 mb-0.5">
+                                      <span
+                                        className={`font-mono font-bold text-[10px] px-1.5 py-0.2 rounded ${
+                                          opt.is_correct ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700"
+                                        }`}
+                                      >
+                                        Option {opt.option_id}
+                                      </span>
+                                      <span className="text-[10px] font-bold">
+                                        {opt.is_correct ? "Correct Answer" : "Distractor"}
+                                      </span>
+                                    </div>
+                                    <p className="line-clamp-2">{opt.text}</p>
+                                    <p className="text-[10px] text-slate-500 mt-1 italic line-clamp-2">
+                                      Rationale: {opt.explanation}
+                                    </p>
+                                  </div>
+                                ))}
+                              </div>
                             </div>
-                            <p className="font-semibold text-slate-800 line-clamp-2">{q.question_text}</p>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
 
                       <button
                         type="button"
                         onClick={handleCommitBulkImport}
-                        className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-colors"
+                        className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-colors"
                       >
-                        <CheckCircle2 className="w-4 h-4" />
-                        <span>Confirm & Add {bulkParsedQuestions.length} Questions to Bank</span>
+                        <CheckCircle2 className="w-4 h-4 stroke-[2.5]" />
+                        <span>Confirm & Ingest {bulkParsedQuestions.length} Questions into Question Bank</span>
                       </button>
                     </div>
                   )}
