@@ -80,7 +80,11 @@ export default function StudentAccountPage() {
 
     sync();
     window.addEventListener("rotorcraft_profile_updated", sync);
-    return () => window.removeEventListener("rotorcraft_profile_updated", sync);
+    window.addEventListener("rotorcraft_users_updated", sync);
+    return () => {
+      window.removeEventListener("rotorcraft_profile_updated", sync);
+      window.removeEventListener("rotorcraft_users_updated", sync);
+    };
   }, []);
 
   const handleSaveProfile = (e: React.FormEvent) => {

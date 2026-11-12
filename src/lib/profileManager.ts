@@ -1,6 +1,7 @@
 import { UserProfile } from "@/types";
 
 const PROFILE_STORAGE_KEY = "rotorcraft_user_profile";
+const USERS_STORAGE_KEY = "rotorcraft_all_users";
 const THEME_STORAGE_KEY = "rotorcraft_theme_mode";
 
 export const DEFAULT_STUDENT_PROFILE: UserProfile = {
@@ -50,8 +51,8 @@ export class ProfileManager {
     try {
       const current = this.getProfile();
       // compute initials if name changed
-      let initials = current.avatarInitials;
-      if (updated.name) {
+      let initials = updated.avatarInitials || current.avatarInitials;
+      if (updated.name && !updated.avatarInitials) {
         const parts = updated.name.trim().split(/\s+/);
         initials = parts.length >= 2 
           ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
@@ -65,7 +66,39 @@ export class ProfileManager {
       };
 
       localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(merged));
+
+      // Synchronize directly into UserManager's storage key ("rotorcraft_all_users")
+      try {
+        const rawUsers = localStorage.getItem(USERS_STORAGE_KEY);
+        if (rawUsers) {
+          const users: UserProfile[] = JSON.parse(rawUsers);
+          const studentId = merged.id || "usr_student_01";
+          const idx = users.findIndex((u) => u.id === studentId);
+          if (idx !== -1) {
+            users[idx] = {
+              ...users[idx],
+              name: merged.name,
+              email: merged.email || users[idx].email,
+              phone: merged.phone || users[idx].phone,
+              splNumber: merged.splNumber || users[idx].splNumber,
+              flightSchool: merged.flightSchool || users[idx].flightSchool,
+              ato_name: merged.ato_name || users[idx].ato_name,
+              primaryHelicopter: merged.primaryHelicopter || users[idx].primaryHelicopter,
+              targetExamDate: merged.targetExamDate || users[idx].targetExamDate,
+              targetPassMark: merged.targetPassMark || users[idx].targetPassMark,
+              avatarInitials: merged.avatarInitials,
+              bio: merged.bio || users[idx].bio,
+            };
+            localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+          }
+        }
+      } catch (err) {
+        console.error("Failed to sync profile to all_users:", err);
+      }
+
+      // Broadcast events so every component in the system updates immediately
       window.dispatchEvent(new Event("rotorcraft_profile_updated"));
+      window.dispatchEvent(new Event("rotorcraft_users_updated"));
       return merged;
     } catch (err) {
       console.error("Failed to save profile:", err);

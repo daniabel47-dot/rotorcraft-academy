@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { MOCK_ATO_STUDENTS } from "@/lib/data/mockStore";
+import { getAtoStudents, MOCK_ATO_STUDENTS } from "@/lib/data/mockStore";
+import { ProfileManager } from "@/lib/profileManager";
 import { SacaaClearanceCertificate } from "@/components/certificate/SacaaClearanceCertificate";
 import { FileCheck, ShieldCheck, Printer, ArrowLeft, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
@@ -12,7 +13,7 @@ function AtoReportsContent() {
   const searchParams = useSearchParams();
   const studentIdParam = searchParams.get("studentId");
 
-  const [students, setStudents] = useState(MOCK_ATO_STUDENTS);
+  const [students, setStudents] = useState(getAtoStudents);
   const [selectedStudentId, setSelectedStudentId] = useState<string>(
     studentIdParam || MOCK_ATO_STUDENTS[0].id
   );
@@ -23,16 +24,19 @@ function AtoReportsContent() {
       const sessions = TelemetryManager.getTestSessions();
       const scores = TelemetryManager.getSubjectScores();
       const hours = TelemetryManager.getTotalStudyHours();
+      const profile = ProfileManager.getProfile();
 
       setStudents((prev) =>
         prev.map((s, idx) => {
-          if (idx === 0) {
+          if (idx === 0 || s.id === "usr_student_01") {
             const subjectScoreMap: any = {};
             Object.values(scores).forEach((item: any) => {
               subjectScoreMap[item.code] = item.score;
             });
             return {
               ...s,
+              name: profile.name || s.name,
+              email: profile.email || s.email,
               overallScore: avg > 0 ? avg : s.overallScore,
               completedMocks: s.completedMocks + sessions.filter((x) => x.mode === "MOCK").length,
               totalStudyHours: parseFloat((s.totalStudyHours + hours).toFixed(1)),
@@ -47,7 +51,13 @@ function AtoReportsContent() {
 
     sync();
     window.addEventListener("rotorcraft_telemetry_updated", sync);
-    return () => window.removeEventListener("rotorcraft_telemetry_updated", sync);
+    window.addEventListener("rotorcraft_profile_updated", sync);
+    window.addEventListener("rotorcraft_users_updated", sync);
+    return () => {
+      window.removeEventListener("rotorcraft_telemetry_updated", sync);
+      window.removeEventListener("rotorcraft_profile_updated", sync);
+      window.removeEventListener("rotorcraft_users_updated", sync);
+    };
   }, []);
 
   const selectedStudent =

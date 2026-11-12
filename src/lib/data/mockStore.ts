@@ -1,6 +1,7 @@
 import { Question, UserProfile, TestSession, SubTopicPerformance, AtoStudentSummary, SubjectCode } from "@/types";
 import { INITIAL_QUESTIONS } from "./initialQuestions";
 import { SUBJECTS } from "./subjects";
+import { ProfileManager } from "../profileManager";
 
 export const MOCK_USERS: Record<string, UserProfile> = {
   student: {
@@ -199,3 +200,21 @@ export const MOCK_ATO_STUDENTS: AtoStudentSummary[] = [
     },
   },
 ];
+
+export function getAtoStudents(): AtoStudentSummary[] {
+  if (typeof window === "undefined") return MOCK_ATO_STUDENTS;
+  try {
+    const profile = ProfileManager.getProfile();
+    return MOCK_ATO_STUDENTS.map((s, idx) =>
+      idx === 0 || s.id === "usr_student_01"
+        ? {
+            ...s,
+            name: profile.name || s.name,
+            email: profile.email || s.email,
+          }
+        : s
+    );
+  } catch {
+    return MOCK_ATO_STUDENTS;
+  }
+}

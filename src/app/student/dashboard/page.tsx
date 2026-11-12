@@ -3,9 +3,9 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { SUBJECTS } from "@/lib/data/subjects";
-import { MOCK_USERS } from "@/lib/data/mockStore";
+import { ProfileManager } from "@/lib/profileManager";
 import { TelemetryManager } from "@/lib/telemetry";
-import { SubTopicPerformance, SubjectCode, TestSession } from "@/types";
+import { SubTopicPerformance, SubjectCode, TestSession, UserProfile } from "@/types";
 import { 
   Target, 
   RotateCw, 
@@ -31,7 +31,7 @@ import {
 import { formatScoreBg } from "@/lib/utils";
 
 export default function StudentDashboardPage() {
-  const student = MOCK_USERS.student;
+  const [profile, setProfile] = useState<UserProfile>(() => ProfileManager.getProfile());
 
   const [subjectScores, setSubjectScores] = useState<Record<string, { score: number; hours: number }>>({
     POF_H: { score: 79, hours: 14.5 },
@@ -69,6 +69,10 @@ export default function StudentDashboardPage() {
   };
 
   useEffect(() => {
+    const syncProfile = () => {
+      setProfile(ProfileManager.getProfile());
+    };
+
     const syncTelemetry = () => {
       const scores = TelemetryManager.getSubjectScores();
       const weaks = TelemetryManager.getWeakSubTopics();
@@ -78,27 +82,35 @@ export default function StudentDashboardPage() {
       if (avg > 0) setOverallAvg(avg);
     };
 
+    syncProfile();
     syncTelemetry();
+
+    window.addEventListener("rotorcraft_profile_updated", syncProfile);
+    window.addEventListener("rotorcraft_users_updated", syncProfile);
     window.addEventListener("rotorcraft_telemetry_updated", syncTelemetry);
-    return () => window.removeEventListener("rotorcraft_telemetry_updated", syncTelemetry);
+    return () => {
+      window.removeEventListener("rotorcraft_profile_updated", syncProfile);
+      window.removeEventListener("rotorcraft_users_updated", syncProfile);
+      window.removeEventListener("rotorcraft_telemetry_updated", syncTelemetry);
+    };
   }, []);
 
   return (
     <div className="space-y-8 animate-fadeIn">
       {/* Top Greetings Banner Canvas */}
-      <div className="bg-white rounded-2xl border border-canvas-border shadow-card p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-card p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative overflow-hidden">
         <div className="relative z-10 max-w-xl">
           <div className="flex items-center gap-2 mb-2">
-            <span className="text-xs font-semibold text-cyan-600 uppercase tracking-wider">
-              {student.ato_name}
+            <span className="text-xs font-semibold text-cyan-600 dark:text-cyan-400 uppercase tracking-wider">
+              {profile.ato_name || profile.flightSchool || "Pretoria Helicopter Training Academy"}
             </span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-indigo-950 tracking-tight">
-            Welcome back, {student.name.split(" ")[0]}!
+          <h1 className="text-2xl sm:text-3xl font-black text-indigo-950 dark:text-white tracking-tight">
+            Welcome back, {profile.name ? profile.name.trim().split(" ")[0] : "Cadet"}!
           </h1>
-          <p className="mt-1 text-slate-600 text-xs sm:text-sm">
+          <p className="mt-1 text-slate-600 dark:text-slate-300 text-xs sm:text-sm">
             Your SACAA PPL(H) theoretical exam preparation trajectory is currently at{" "}
-            <span className={`font-bold ${overallAvg >= 75 ? "text-emerald-700" : "text-amber-700"}`}>
+            <span className={`font-bold ${overallAvg >= 75 ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}`}>
               {overallAvg.toFixed(1)}% overall proficiency
             </span> (Exam-Ready Threshold: ≥ 75%).
           </p>

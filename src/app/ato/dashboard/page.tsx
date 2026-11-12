@@ -2,7 +2,8 @@
 
 import React from "react";
 import Link from "next/link";
-import { MOCK_ATO_STUDENTS } from "@/lib/data/mockStore";
+import { getAtoStudents } from "@/lib/data/mockStore";
+import { ProfileManager } from "@/lib/profileManager";
 import { 
   Building2, 
   Users, 
@@ -19,7 +20,7 @@ import { formatScoreBg } from "@/lib/utils";
 import { TelemetryManager } from "@/lib/telemetry";
 
 export default function AtoDashboardPage() {
-  const [students, setStudents] = React.useState(MOCK_ATO_STUDENTS);
+  const [students, setStudents] = React.useState(getAtoStudents);
 
   React.useEffect(() => {
     const sync = () => {
@@ -27,16 +28,19 @@ export default function AtoDashboardPage() {
       const sessions = TelemetryManager.getTestSessions();
       const scores = TelemetryManager.getSubjectScores();
       const hours = TelemetryManager.getTotalStudyHours();
+      const profile = ProfileManager.getProfile();
 
       setStudents((prev) =>
         prev.map((s, idx) => {
-          if (idx === 0) {
+          if (idx === 0 || s.id === "usr_student_01") {
             const subjectScoreMap: any = {};
             Object.values(scores).forEach((item: any) => {
               subjectScoreMap[item.code] = item.score;
             });
             return {
               ...s,
+              name: profile.name || s.name,
+              email: profile.email || s.email,
               overallScore: avg > 0 ? avg : s.overallScore,
               completedMocks: s.completedMocks + sessions.filter((x) => x.mode === "MOCK").length,
               totalStudyHours: parseFloat((s.totalStudyHours + hours).toFixed(1)),
@@ -51,7 +55,13 @@ export default function AtoDashboardPage() {
 
     sync();
     window.addEventListener("rotorcraft_telemetry_updated", sync);
-    return () => window.removeEventListener("rotorcraft_telemetry_updated", sync);
+    window.addEventListener("rotorcraft_profile_updated", sync);
+    window.addEventListener("rotorcraft_users_updated", sync);
+    return () => {
+      window.removeEventListener("rotorcraft_telemetry_updated", sync);
+      window.removeEventListener("rotorcraft_profile_updated", sync);
+      window.removeEventListener("rotorcraft_users_updated", sync);
+    };
   }, []);
 
   const totalStudents = students.length;

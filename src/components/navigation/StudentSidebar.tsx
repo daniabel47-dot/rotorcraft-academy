@@ -29,7 +29,11 @@ export function StudentSidebar() {
     const sync = () => setProfile(ProfileManager.getProfile());
     sync();
     window.addEventListener("rotorcraft_profile_updated", sync);
-    return () => window.removeEventListener("rotorcraft_profile_updated", sync);
+    window.addEventListener("rotorcraft_users_updated", sync);
+    return () => {
+      window.removeEventListener("rotorcraft_profile_updated", sync);
+      window.removeEventListener("rotorcraft_users_updated", sync);
+    };
   }, []);
 
   const navItems = [

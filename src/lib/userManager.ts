@@ -259,11 +259,33 @@ export class UserManager {
 
     try {
       const raw = localStorage.getItem(USERS_STORAGE_KEY);
-      if (!raw) {
-        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(INITIAL_SYSTEM_USERS));
-        return INITIAL_SYSTEM_USERS;
+      let users: UserProfile[] = raw ? JSON.parse(raw) : [...INITIAL_SYSTEM_USERS];
+
+      // Always guarantee usr_student_01 reflects ProfileManager data
+      const activeProfile = ProfileManager.getProfile();
+      if (activeProfile && activeProfile.name) {
+        const studentId = activeProfile.id || "usr_student_01";
+        const idx = users.findIndex((u) => u.id === studentId);
+        if (idx !== -1) {
+          users[idx] = {
+            ...users[idx],
+            name: activeProfile.name,
+            email: activeProfile.email || users[idx].email,
+            phone: activeProfile.phone || users[idx].phone,
+            splNumber: activeProfile.splNumber || users[idx].splNumber,
+            flightSchool: activeProfile.flightSchool || users[idx].flightSchool,
+            ato_name: activeProfile.ato_name || users[idx].ato_name,
+            primaryHelicopter: activeProfile.primaryHelicopter || users[idx].primaryHelicopter,
+            targetExamDate: activeProfile.targetExamDate || users[idx].targetExamDate,
+            targetPassMark: activeProfile.targetPassMark || users[idx].targetPassMark,
+            avatarInitials: activeProfile.avatarInitials || users[idx].avatarInitials,
+            bio: activeProfile.bio || users[idx].bio,
+            status: activeProfile.status || users[idx].status,
+          };
+        }
       }
-      return JSON.parse(raw);
+
+      return users;
     } catch {
       return INITIAL_SYSTEM_USERS;
     }

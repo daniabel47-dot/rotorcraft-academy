@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { MOCK_ATO_STUDENTS } from "@/lib/data/mockStore";
+import { getAtoStudents } from "@/lib/data/mockStore";
+import { ProfileManager } from "@/lib/profileManager";
 import { AtoStudentSummary } from "@/types";
 import { 
   Users, 
@@ -18,10 +19,31 @@ import {
 import { formatScoreBg } from "@/lib/utils";
 
 export default function AtoStudentsPage() {
-  const [students, setStudents] = useState<AtoStudentSummary[]>(MOCK_ATO_STUDENTS);
+  const [students, setStudents] = useState<AtoStudentSummary[]>(getAtoStudents);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteName, setInviteName] = useState("");
   const [inviteSuccess, setInviteSuccess] = useState(false);
+
+  useEffect(() => {
+    const sync = () => {
+      const profile = ProfileManager.getProfile();
+      setStudents((prev) =>
+        prev.map((s, idx) =>
+          idx === 0 || s.id === "usr_student_01"
+            ? { ...s, name: profile.name || s.name, email: profile.email || s.email }
+            : s
+        )
+      );
+    };
+
+    sync();
+    window.addEventListener("rotorcraft_profile_updated", sync);
+    window.addEventListener("rotorcraft_users_updated", sync);
+    return () => {
+      window.removeEventListener("rotorcraft_profile_updated", sync);
+      window.removeEventListener("rotorcraft_users_updated", sync);
+    };
+  }, []);
 
   const handleInvite = (e: React.FormEvent) => {
     e.preventDefault();
