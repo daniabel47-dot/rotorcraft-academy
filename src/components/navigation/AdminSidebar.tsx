@@ -24,8 +24,8 @@ export function AdminSidebar() {
   ];
 
   return (
-    <aside className="w-64 flex-shrink-0 bg-indigo-900 text-slate-200 flex flex-col min-h-screen border-r border-indigo-950">
-      <div className="p-5 border-b border-indigo-800/60">
+    <aside className="w-64 flex-shrink-0 h-screen max-h-screen bg-indigo-900 text-slate-200 flex flex-col border-r border-indigo-950 select-none overflow-hidden">
+      <div className="flex-shrink-0 p-5 border-b border-indigo-800/60">
         <div className="flex items-center gap-3">
           <div className="h-9 w-9 rounded-lg bg-indigo-800 flex items-center justify-center text-emerald-400">
             <ShieldCheck className="h-5 w-5" />
@@ -41,8 +41,8 @@ export function AdminSidebar() {
         </div>
       </div>
 
-      <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-        <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+      <nav className="flex-1 min-h-0 px-3 py-4 space-y-1 overflow-y-auto">
+        <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
           Platform Operations
         </div>
         {navItems.map((item) => {
@@ -74,7 +74,7 @@ export function AdminSidebar() {
         })}
       </nav>
 
-      <div className="p-3 border-t border-indigo-800/60 bg-indigo-950/40">
+      <div className="flex-shrink-0 mt-auto p-3 border-t border-indigo-800/60 bg-indigo-950/80">
         <Link
           href="/student/dashboard"
           className="flex items-center justify-center gap-1.5 w-full py-2 rounded-lg bg-indigo-800 hover:bg-indigo-700 text-xs font-medium text-slate-200 transition-colors"

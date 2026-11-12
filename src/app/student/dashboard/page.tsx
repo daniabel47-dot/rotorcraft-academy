@@ -1,9 +1,11 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { SUBJECTS } from "@/lib/data/subjects";
-import { MOCK_USERS, MOCK_PERFORMANCE_HISTORY } from "@/lib/data/mockStore";
+import { MOCK_USERS } from "@/lib/data/mockStore";
+import { TelemetryManager } from "@/lib/telemetry";
+import { SubTopicPerformance } from "@/types";
 import { 
   Target, 
   RotateCw, 
@@ -24,13 +26,7 @@ import { formatScoreBg } from "@/lib/utils";
 export default function StudentDashboardPage() {
   const student = MOCK_USERS.student;
 
-  // Filter weak sub-topics (< 75%)
-  const weakTopics = Object.values(MOCK_PERFORMANCE_HISTORY).filter(
-    (item) => item.percentage < 75
-  );
-
-  // Subject mock scores
-  const subjectScores: Record<string, { score: number; hours: number }> = {
+  const [subjectScores, setSubjectScores] = useState<Record<string, { score: number; hours: number }>>({
     POF_H: { score: 79, hours: 14.5 },
     ATG_H: { score: 82, hours: 8.2 },
     FPP_H: { score: 76, hours: 6.0 },
@@ -39,7 +35,24 @@ export default function StudentDashboardPage() {
     HP_H: { score: 84, hours: 3.2 },
     NAV_H: { score: 75, hours: 7.4 },
     COM_H: { score: 88, hours: 2.8 },
-  };
+  });
+  const [weakTopics, setWeakTopics] = useState<SubTopicPerformance[]>([]);
+  const [overallAvg, setOverallAvg] = useState<number>(79.2);
+
+  useEffect(() => {
+    const syncTelemetry = () => {
+      const scores = TelemetryManager.getSubjectScores();
+      const weaks = TelemetryManager.getWeakSubTopics();
+      const avg = TelemetryManager.getOverallAverage();
+      setSubjectScores(scores);
+      setWeakTopics(weaks);
+      if (avg > 0) setOverallAvg(avg);
+    };
+
+    syncTelemetry();
+    window.addEventListener("rotorcraft_telemetry_updated", syncTelemetry);
+    return () => window.removeEventListener("rotorcraft_telemetry_updated", syncTelemetry);
+  }, []);
 
   return (
     <div className="space-y-8 animate-fadeIn">
@@ -56,7 +69,9 @@ export default function StudentDashboardPage() {
           </h1>
           <p className="mt-1 text-slate-600 text-xs sm:text-sm">
             Your SACAA PPL(H) theoretical exam preparation trajectory is currently at{" "}
-            <span className="font-bold text-emerald-700">79.2% overall proficiency</span> (Exam-Ready Threshold: ≥ 75%).
+            <span className={`font-bold ${overallAvg >= 75 ? "text-emerald-700" : "text-amber-700"}`}>
+              {overallAvg.toFixed(1)}% overall proficiency
+            </span> (Exam-Ready Threshold: ≥ 75%).
           </p>
         </div>
 

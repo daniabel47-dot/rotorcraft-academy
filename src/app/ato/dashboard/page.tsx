@@ -16,9 +16,43 @@ import {
   Plus
 } from "lucide-react";
 import { formatScoreBg } from "@/lib/utils";
+import { TelemetryManager } from "@/lib/telemetry";
 
 export default function AtoDashboardPage() {
-  const students = MOCK_ATO_STUDENTS;
+  const [students, setStudents] = React.useState(MOCK_ATO_STUDENTS);
+
+  React.useEffect(() => {
+    const sync = () => {
+      const avg = TelemetryManager.getOverallAverage();
+      const sessions = TelemetryManager.getTestSessions();
+      const scores = TelemetryManager.getSubjectScores();
+      const hours = TelemetryManager.getTotalStudyHours();
+
+      setStudents((prev) =>
+        prev.map((s, idx) => {
+          if (idx === 0) {
+            const subjectScoreMap: any = {};
+            Object.values(scores).forEach((item: any) => {
+              subjectScoreMap[item.code] = item.score;
+            });
+            return {
+              ...s,
+              overallScore: avg > 0 ? avg : s.overallScore,
+              completedMocks: s.completedMocks + sessions.filter((x) => x.mode === "MOCK").length,
+              totalStudyHours: parseFloat((s.totalStudyHours + hours).toFixed(1)),
+              readiness_status: avg >= 75 ? "EXAM_READY" : "APPROACHING",
+              subject_scores: { ...s.subject_scores, ...subjectScoreMap },
+            };
+          }
+          return s;
+        })
+      );
+    };
+
+    sync();
+    window.addEventListener("rotorcraft_telemetry_updated", sync);
+    return () => window.removeEventListener("rotorcraft_telemetry_updated", sync);
+  }, []);
 
   const totalStudents = students.length;
   const avgCohortScore = (

@@ -6,7 +6,8 @@ import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
 import { QuestionCard } from "@/components/exam/QuestionCard";
 import { AiTutorDrawer } from "@/components/tutor/AiTutorDrawer";
 import { ExamResultModal } from "@/components/exam/ExamResultModal";
-import { Question } from "@/types";
+import { Question, SubTopicPerformance, TestSession } from "@/types";
+import { TelemetryManager } from "@/lib/telemetry";
 import { 
   Target, 
   AlertTriangle, 
@@ -28,9 +29,18 @@ export default function WeakAreaDrillPage() {
   const [submittedAnswers, setSubmittedAnswers] = useState<Record<string, boolean>>({});
   const [aiTutorOpen, setAiTutorOpen] = useState(false);
 
-  // Identify weak subtopics (<75%)
-  const weakTopics = useMemo(() => {
-    return Object.values(MOCK_PERFORMANCE_HISTORY).filter((item) => item.percentage < 75);
+  const [weakTopics, setWeakTopics] = useState<SubTopicPerformance[]>([]);
+
+  // Load weak subtopics dynamically from telemetry store (<75%)
+  React.useEffect(() => {
+    const loadTelemetry = () => {
+      const weaks = TelemetryManager.getWeakSubTopics();
+      setWeakTopics(weaks);
+    };
+    loadTelemetry();
+
+    window.addEventListener("rotorcraft_telemetry_updated", loadTelemetry);
+    return () => window.removeEventListener("rotorcraft_telemetry_updated", loadTelemetry);
   }, []);
 
   const weakTopicIds = useMemo(() => new Set(weakTopics.map((w) => w.sub_topic_id)), [weakTopics]);
@@ -54,10 +64,52 @@ export default function WeakAreaDrillPage() {
 
   const handleSubmitAnswer = () => {
     if (!currentQuestion) return;
+    const selectedOptionId = answers[currentQuestion.question_id];
+    if (!selectedOptionId) return;
+
     setSubmittedAnswers((prev) => ({
       ...prev,
       [currentQuestion.question_id]: true,
     }));
+
+    const isCorrect = currentQuestion.options.find(
+      (o) => o.option_id === selectedOptionId
+    )?.is_correct ?? false;
+
+    // Immediately record to telemetry
+    TelemetryManager.recordQuestionAnswer({
+      questionId: currentQuestion.question_id,
+      subjectCode: currentQuestion.subject_code,
+      subTopicId: currentQuestion.sub_topic_id,
+      subTopicName: currentQuestion.sub_topic_name,
+      isCorrect,
+      timeSpentSeconds: 35,
+    });
+  };
+
+  const handleCompleteDrill = () => {
+    setDrillCompleted(true);
+
+    // Save drill session record
+    const sessionRecord: TestSession = {
+      session_id: `DRILL-${Date.now().toString().slice(-6)}`,
+      user_id: "usr_student_01",
+      mode: "WEAK_DRILL",
+      started_at: new Date(Date.now() - 15 * 60000).toISOString(),
+      completed_at: new Date().toISOString(),
+      total_questions: drillQuestions.length,
+      score_percentage: scoreResults.percentage,
+      passed: scoreResults.percentage >= 75,
+      answers: drillQuestions.map((q) => ({
+        question_id: q.question_id,
+        selected_option_id: answers[q.question_id] || "",
+        is_correct: q.options.find((o) => o.option_id === answers[q.question_id])?.is_correct ?? false,
+        time_spent_seconds: 40,
+      })),
+      sub_topic_breakdown: scoreResults.breakdown,
+    };
+
+    TelemetryManager.saveTestSession(sessionRecord);
   };
 
   const handleResetAnswer = () => {
@@ -198,7 +250,7 @@ export default function WeakAreaDrillPage() {
         </div>
 
         <button
-          onClick={() => setDrillCompleted(true)}
+          onClick={handleCompleteDrill}
           className="px-4 py-2 rounded-lg bg-indigo-900 text-cyan-400 font-bold text-xs hover:bg-indigo-800 transition-colors"
         >
           Complete Drill Session

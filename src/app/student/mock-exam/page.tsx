@@ -8,7 +8,8 @@ import { QuestionCard } from "@/components/exam/QuestionCard";
 import { ExamTimer } from "@/components/exam/ExamTimer";
 import { QuestionGridNav } from "@/components/exam/QuestionGridNav";
 import { ExamResultModal } from "@/components/exam/ExamResultModal";
-import { SubjectCode, Question } from "@/types";
+import { SubjectCode, Question, TestSession } from "@/types";
+import { TelemetryManager } from "@/lib/telemetry";
 import { 
   Clock, 
   ShieldAlert, 
@@ -67,6 +68,44 @@ function MockExamContent() {
 
   const handleSubmitExam = () => {
     setExamSubmitted(true);
+
+    // Save questions telemetry & overall session
+    examQuestions.forEach((q, idx) => {
+      const selected = userAnswers[idx];
+      if (selected) {
+        const isCorrect = q.options.find((o) => o.option_id === selected)?.is_correct ?? false;
+        TelemetryManager.recordQuestionAnswer({
+          questionId: q.question_id,
+          subjectCode: q.subject_code,
+          subTopicId: q.sub_topic_id,
+          subTopicName: q.sub_topic_name,
+          isCorrect,
+          timeSpentSeconds: 60,
+        });
+      }
+    });
+
+    const sessionRecord: TestSession = {
+      session_id: `MOCK-${Date.now().toString().slice(-6)}`,
+      user_id: "usr_student_01",
+      mode: "MOCK",
+      subject_code: selectedSubject,
+      started_at: new Date(Date.now() - 40 * 60000).toISOString(),
+      completed_at: new Date().toISOString(),
+      time_limit_seconds: activeSubjectObj.timeLimitMinutes * 60,
+      total_questions: examQuestions.length,
+      score_percentage: scoreResults.percentage,
+      passed: scoreResults.percentage >= 75,
+      answers: examQuestions.map((q, idx) => ({
+        question_id: q.question_id,
+        selected_option_id: userAnswers[idx] || "",
+        is_correct: q.options.find((o) => o.option_id === userAnswers[idx])?.is_correct ?? false,
+        time_spent_seconds: 60,
+      })),
+      sub_topic_breakdown: scoreResults.breakdown,
+    };
+
+    TelemetryManager.saveTestSession(sessionRecord);
   };
 
   // Calculate results

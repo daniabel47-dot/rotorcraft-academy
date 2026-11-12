@@ -9,14 +9,14 @@ export default function StudentLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen flex bg-canvas">
-      {/* Deep Indigo Left Navigation */}
+    <div className="h-screen w-screen overflow-hidden flex bg-canvas">
+      {/* Pinned Left Sidebar with its own internal scroll */}
       <StudentSidebar />
 
-      {/* Main Student Canvas */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
-        {/* Subtle Top Utility Header */}
-        <header className="h-14 border-b border-canvas-border bg-white/80 backdrop-blur-sm px-6 flex items-center justify-between">
+      {/* Main Content Area: Independent Vertical Scroll */}
+      <div className="flex-1 flex flex-col min-w-0 h-screen max-h-screen overflow-hidden">
+        {/* Pinned Top Utility Header */}
+        <header className="flex-shrink-0 h-14 border-b border-canvas-border bg-white/80 backdrop-blur-sm px-6 flex items-center justify-between z-20">
           <div className="flex items-center gap-2 text-xs">
             <span className="font-semibold text-slate-500">Student Portal</span>
             <span className="text-slate-300">/</span>
@@ -30,8 +30,11 @@ export default function StudentLayout({
           </div>
         </header>
 
-        <main className="flex-1 p-6 sm:p-8 max-w-7xl w-full mx-auto">
-          {children}
+        {/* Independent Scrollable Main Viewport */}
+        <main className="flex-1 overflow-y-auto min-h-0 p-6 sm:p-8">
+          <div className="max-w-7xl w-full mx-auto">
+            {children}
+          </div>
         </main>
       </div>
     </div>

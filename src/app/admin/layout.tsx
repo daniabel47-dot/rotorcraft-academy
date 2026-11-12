@@ -9,13 +9,13 @@ export default function AdminLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen flex bg-canvas">
-      {/* Deep Indigo Left Navigation */}
+    <div className="h-screen w-screen overflow-hidden flex bg-canvas">
+      {/* Pinned Left Navigation */}
       <AdminSidebar />
 
-      {/* Main Admin Canvas */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
-        <header className="h-14 border-b border-canvas-border bg-white/80 backdrop-blur-sm px-6 flex items-center justify-between">
+      {/* Main Admin Canvas with independent scroll */}
+      <div className="flex-1 flex flex-col min-w-0 h-screen max-h-screen overflow-hidden">
+        <header className="flex-shrink-0 h-14 border-b border-canvas-border bg-white/80 backdrop-blur-sm px-6 flex items-center justify-between z-20">
           <div className="flex items-center gap-2 text-xs">
             <span className="font-semibold text-slate-500">Super Admin Console</span>
             <span className="text-slate-300">/</span>
@@ -28,8 +28,10 @@ export default function AdminLayout({
           </div>
         </header>
 
-        <main className="flex-1 p-6 sm:p-8 max-w-7xl w-full mx-auto">
-          {children}
+        <main className="flex-1 overflow-y-auto min-h-0 p-6 sm:p-8">
+          <div className="max-w-7xl w-full mx-auto">
+            {children}
+          </div>
         </main>
       </div>
     </div>

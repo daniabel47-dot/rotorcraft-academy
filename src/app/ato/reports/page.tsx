@@ -1,22 +1,57 @@
 "use client";
 
-import React, { useState, Suspense } from "react";
+import React, { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { MOCK_ATO_STUDENTS } from "@/lib/data/mockStore";
 import { SacaaClearanceCertificate } from "@/components/certificate/SacaaClearanceCertificate";
 import { FileCheck, ShieldCheck, Printer, ArrowLeft, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
+import { TelemetryManager } from "@/lib/telemetry";
 
 function AtoReportsContent() {
   const searchParams = useSearchParams();
   const studentIdParam = searchParams.get("studentId");
 
+  const [students, setStudents] = useState(MOCK_ATO_STUDENTS);
   const [selectedStudentId, setSelectedStudentId] = useState<string>(
     studentIdParam || MOCK_ATO_STUDENTS[0].id
   );
 
+  useEffect(() => {
+    const sync = () => {
+      const avg = TelemetryManager.getOverallAverage();
+      const sessions = TelemetryManager.getTestSessions();
+      const scores = TelemetryManager.getSubjectScores();
+      const hours = TelemetryManager.getTotalStudyHours();
+
+      setStudents((prev) =>
+        prev.map((s, idx) => {
+          if (idx === 0) {
+            const subjectScoreMap: any = {};
+            Object.values(scores).forEach((item: any) => {
+              subjectScoreMap[item.code] = item.score;
+            });
+            return {
+              ...s,
+              overallScore: avg > 0 ? avg : s.overallScore,
+              completedMocks: s.completedMocks + sessions.filter((x) => x.mode === "MOCK").length,
+              totalStudyHours: parseFloat((s.totalStudyHours + hours).toFixed(1)),
+              readiness_status: avg >= 75 ? "EXAM_READY" : "APPROACHING",
+              subject_scores: { ...s.subject_scores, ...subjectScoreMap },
+            };
+          }
+          return s;
+        })
+      );
+    };
+
+    sync();
+    window.addEventListener("rotorcraft_telemetry_updated", sync);
+    return () => window.removeEventListener("rotorcraft_telemetry_updated", sync);
+  }, []);
+
   const selectedStudent =
-    MOCK_ATO_STUDENTS.find((s) => s.id === selectedStudentId) || MOCK_ATO_STUDENTS[0];
+    students.find((s) => s.id === selectedStudentId) || students[0];
 
   const handlePrint = () => {
     window.print();
@@ -49,7 +84,7 @@ function AtoReportsContent() {
             onChange={(e) => setSelectedStudentId(e.target.value)}
             className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 bg-slate-50 focus:outline-none focus:border-cyan-500"
           >
-            {MOCK_ATO_STUDENTS.map((s) => (
+            {students.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name} ({s.overallScore.toFixed(1)}% - {s.overallScore >= 75 ? "CLEARED" : "IN PROGRESS"})
               </option>

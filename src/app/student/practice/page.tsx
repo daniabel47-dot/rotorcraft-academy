@@ -7,6 +7,7 @@ import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
 import { QuestionCard } from "@/components/exam/QuestionCard";
 import { AiTutorDrawer } from "@/components/tutor/AiTutorDrawer";
 import { SubjectCode, Question } from "@/types";
+import { TelemetryManager } from "@/lib/telemetry";
 import { 
   Filter, 
   RotateCcw, 
@@ -51,10 +52,27 @@ function PracticeModeContent() {
 
   const handleSubmitAnswer = () => {
     if (!currentQuestion) return;
+    const selectedOptionId = answers[currentQuestion.question_id];
+    if (!selectedOptionId) return;
+
     setSubmittedAnswers((prev) => ({
       ...prev,
       [currentQuestion.question_id]: true,
     }));
+
+    const isCorrect = currentQuestion.options.find(
+      (o) => o.option_id === selectedOptionId
+    )?.is_correct ?? false;
+
+    // Persist answer telemetry to local storage store
+    TelemetryManager.recordQuestionAnswer({
+      questionId: currentQuestion.question_id,
+      subjectCode: currentQuestion.subject_code,
+      subTopicId: currentQuestion.sub_topic_id,
+      subTopicName: currentQuestion.sub_topic_name,
+      isCorrect,
+      timeSpentSeconds: 40,
+    });
   };
 
   const handleResetAnswer = () => {

@@ -33,9 +33,9 @@ export function StudentSidebar() {
   ];
 
   return (
-    <aside className="w-64 flex-shrink-0 bg-indigo-900 text-slate-200 flex flex-col min-h-screen border-r border-indigo-950">
-      {/* Brand Header */}
-      <div className="p-5 border-b border-indigo-800/60">
+    <aside className="w-64 flex-shrink-0 h-screen max-h-screen bg-indigo-900 text-slate-200 flex flex-col border-r border-indigo-950 select-none overflow-hidden">
+      {/* Brand Header - Pinned at Top */}
+      <div className="flex-shrink-0 p-5 border-b border-indigo-800/60">
         <Link href="/" className="flex items-center gap-3 group">
           <div className="h-9 w-9 rounded-lg bg-indigo-800 flex items-center justify-center text-cyan-400 group-hover:scale-105 transition-transform shadow-inner">
             <RotateCw className="h-5 w-5 animate-[spin_8s_linear_infinite]" />
@@ -51,8 +51,8 @@ export function StudentSidebar() {
         </Link>
       </div>
 
-      {/* Active Pass Countdown Banner */}
-      <div className="mx-3 mt-4 mb-2 p-3 rounded-lg bg-indigo-950/60 border border-cyan-500/30">
+      {/* Active Pass Countdown Banner - Fixed Top */}
+      <div className="flex-shrink-0 mx-3 mt-3 mb-2 p-2.5 rounded-lg bg-indigo-950/60 border border-cyan-500/30">
         <div className="flex items-center justify-between text-xs">
           <span className="text-slate-400 font-medium">Active Pass</span>
           <span className="flex items-center gap-1 text-cyan-400 font-mono text-[11px] font-bold">
@@ -69,9 +69,9 @@ export function StudentSidebar() {
         </div>
       </div>
 
-      {/* Navigation */}
-      <nav className="flex-1 px-3 py-3 space-y-1 overflow-y-auto">
-        <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+      {/* Navigation - Dedicated Scrollable Middle Section */}
+      <nav className="flex-1 min-h-0 px-3 py-2 space-y-1 overflow-y-auto">
+        <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
           Flight Exam Engine
         </div>
         {navItems.map((item) => {
@@ -87,9 +87,9 @@ export function StudentSidebar() {
                   : "text-slate-300 hover:bg-indigo-800/80 hover:text-white"
               }`}
             >
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2.5 truncate">
                 <Icon
-                  className={`w-4 h-4 transition-colors ${
+                  className={`w-4 h-4 flex-shrink-0 transition-colors ${
                     isActive
                       ? "text-indigo-950"
                       : item.isAi
@@ -97,11 +97,11 @@ export function StudentSidebar() {
                       : "text-slate-400 group-hover:text-cyan-400"
                   }`}
                 />
-                <span>{item.name}</span>
+                <span className="truncate">{item.name}</span>
               </div>
               {item.badge && (
                 <span
-                  className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold ${
+                  className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold flex-shrink-0 ${
                     isActive
                       ? "bg-indigo-950 text-cyan-400"
                       : "bg-indigo-950 text-slate-300"
@@ -111,7 +111,7 @@ export function StudentSidebar() {
                 </span>
               )}
               {item.isAi && !isActive && (
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-300 font-mono">
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-300 font-mono flex-shrink-0">
                   RAG
                 </span>
               )}
@@ -120,8 +120,8 @@ export function StudentSidebar() {
         })}
       </nav>
 
-      {/* Role Switcher & User Profile Footer */}
-      <div className="p-3 border-t border-indigo-800/60 bg-indigo-950/40 space-y-2">
+      {/* Role Switcher & User Profile - Pinned at Absolute Bottom of User Screen */}
+      <div className="flex-shrink-0 mt-auto p-3 border-t border-indigo-800/60 bg-indigo-950/80 space-y-2">
         <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider px-1">
           Switch Demo Persona
         </div>
@@ -144,7 +144,7 @@ export function StudentSidebar() {
 
         <div className="pt-2 flex items-center justify-between px-1 text-xs text-slate-400">
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center font-bold text-xs">
+            <div className="w-7 h-7 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center font-bold text-xs flex-shrink-0">
               CM
             </div>
             <div className="truncate w-32">
