@@ -6,7 +6,7 @@ import { ProfileManager } from "@/lib/profileManager";
 
 interface ThemeToggleProps {
   className?: string;
-  variant?: "compact" | "segmented";
+  variant?: "compact" | "segmented" | "icon-only";
 }
 
 export function ThemeToggle({ className = "", variant = "compact" }: ThemeToggleProps) {
@@ -35,6 +35,28 @@ export function ThemeToggle({ className = "", variant = "compact" }: ThemeToggle
   if (!mounted) {
     return (
       <div className={`w-8 h-8 rounded-lg bg-slate-100/50 ${className}`} />
+    );
+  }
+
+  if (variant === "icon-only") {
+    return (
+      <button
+        type="button"
+        onClick={handleToggle}
+        title={theme === "light" ? "Switch to Night Mode (Dark)" : "Switch to Day Mode (Light)"}
+        aria-label={theme === "light" ? "Switch to Night Mode (Dark)" : "Switch to Day Mode (Light)"}
+        className={`w-10 h-10 rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
+          theme === "dark"
+            ? "bg-indigo-900 border-indigo-700/80 text-cyan-400 hover:bg-indigo-800"
+            : "bg-indigo-900 border-indigo-700/80 text-amber-400 hover:bg-indigo-850"
+        } ${className}`}
+      >
+        {theme === "dark" ? (
+          <Moon className="w-4 h-4 text-cyan-400 fill-cyan-400/20" />
+        ) : (
+          <Sun className="w-4 h-4 text-amber-400" />
+        )}
+      </button>
     );
   }
 
