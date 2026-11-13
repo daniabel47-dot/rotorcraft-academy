@@ -221,7 +221,7 @@ export default function AdminUsersPage() {
       )}
 
       {/* Top Banner */}
-      <div className="bg-canvas-pure rounded-2xl border border-canvas-border p-6 sm:p-8 shadow-card flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+      <div className="bg-canvas-pure dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 p-6 sm:p-8 shadow-card flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-300">
@@ -230,7 +230,7 @@ export default function AdminUsersPage() {
             <span className="text-xs text-slate-500 font-semibold">•</span>
             <span className="text-xs text-slate-500 font-semibold">User Lifecycle & License Entitlements</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-indigo-950 dark:text-white tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
             User Directory & Access Governance
           </h1>
         </div>
@@ -266,37 +266,37 @@ export default function AdminUsersPage() {
 
       {/* Metric Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-canvas-pure p-5 rounded-xl border border-canvas-border shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs mb-2">
+        <div className="bg-canvas-pure dark:bg-slate-900 p-5 rounded-xl border border-canvas-border dark:border-slate-800 shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs mb-2">
             <span>Total Registered Users</span>
-            <Users className="w-4 h-4 text-cyan-600" />
+            <Users className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
           </div>
-          <div className="font-mono text-3xl font-black text-indigo-950 dark:text-white">{totalCount}</div>
-          <div className="text-[11px] text-slate-500 mt-1">Students, ATOS & Admins</div>
+          <div className="font-mono text-3xl font-black text-slate-900 dark:text-white">{totalCount}</div>
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Students, ATOS & Admins</div>
         </div>
 
-        <div className="bg-canvas-pure p-5 rounded-xl border border-canvas-border shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs mb-2">
+        <div className="bg-canvas-pure dark:bg-slate-900 p-5 rounded-xl border border-canvas-border dark:border-slate-800 shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs mb-2">
             <span>Active Licenses</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           </div>
-          <div className="font-mono text-3xl font-black text-emerald-600">{activeCount}</div>
+          <div className="font-mono text-3xl font-black text-emerald-600 dark:text-emerald-400">{activeCount}</div>
           <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold mt-1">Full exam & tutor access</div>
         </div>
 
-        <div className="bg-canvas-pure p-5 rounded-xl border border-canvas-border shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs mb-2">
+        <div className="bg-canvas-pure dark:bg-slate-900 p-5 rounded-xl border border-canvas-border dark:border-slate-800 shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs mb-2">
             <span>Paused Accounts</span>
-            <PauseCircle className="w-4 h-4 text-amber-500" />
+            <PauseCircle className="w-4 h-4 text-amber-500 dark:text-amber-400" />
           </div>
           <div className="font-mono text-3xl font-black text-amber-600 dark:text-amber-400">{pausedCount}</div>
           <div className="text-[11px] text-amber-700 dark:text-amber-400 font-semibold mt-1">Study validity temporarily frozen</div>
         </div>
 
-        <div className="bg-canvas-pure p-5 rounded-xl border border-canvas-border shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs mb-2">
+        <div className="bg-canvas-pure dark:bg-slate-900 p-5 rounded-xl border border-canvas-border dark:border-slate-800 shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs mb-2">
             <span>Suspended Credentials</span>
-            <Ban className="w-4 h-4 text-red-600" />
+            <Ban className="w-4 h-4 text-red-600 dark:text-red-400" />
           </div>
           <div className="font-mono text-3xl font-black text-red-600 dark:text-red-400">{suspendedCount}</div>
           <div className="text-[11px] text-red-700 dark:text-red-400 font-semibold mt-1">Access revoked / compliance hold</div>
@@ -304,7 +304,7 @@ export default function AdminUsersPage() {
       </div>
 
       {/* Search & Filter Bar */}
-      <div className="bg-canvas-pure rounded-2xl border border-canvas-border p-4 shadow-card flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+      <div className="bg-canvas-pure dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 p-4 shadow-card flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
         {/* Search Input */}
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -348,7 +348,7 @@ export default function AdminUsersPage() {
       </div>
 
       {/* Users Table */}
-      <div className="bg-canvas-pure rounded-2xl border border-canvas-border shadow-card overflow-hidden">
+      <div className="bg-canvas-pure dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
@@ -605,7 +605,7 @@ export default function AdminUsersPage() {
       {/* MODAL 1: Status Change Modal (Pause / Suspend / Reactivate with Reason) */}
       {statusModalUser && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-canvas-pure rounded-2xl border border-canvas-border shadow-2xl max-w-lg w-full p-6 sm:p-7">
+          <div className="bg-canvas-pure dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-2xl max-w-lg w-full p-6 sm:p-7">
             <div className="flex items-center gap-3 mb-4 pb-4 border-b border-canvas-border">
               <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${
                 pendingStatus === "SUSPENDED" 
@@ -623,7 +623,7 @@ export default function AdminUsersPage() {
                 )}
               </div>
               <div>
-                <h3 className="text-base font-bold text-indigo-950 dark:text-white">
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
                   {pendingStatus === "ACTIVE" 
                     ? "Reactivate Account Access" 
                     : pendingStatus === "PAUSED" 
@@ -755,8 +755,8 @@ export default function AdminUsersPage() {
       {/* MODAL 2: Extend Pass Duration Modal */}
       {extendModalUser && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-canvas-pure rounded-2xl border border-canvas-border shadow-2xl max-w-md w-full p-6">
-            <h3 className="text-base font-bold text-indigo-950 dark:text-white mb-1">
+          <div className="bg-canvas-pure dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-2xl max-w-md w-full p-6">
+            <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1">
               Extend Ground School License
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
@@ -770,7 +770,7 @@ export default function AdminUsersPage() {
                 onClick={() => handleExtendPass(30)}
                 className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-cyan-500 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 text-left transition-all cursor-pointer"
               >
-                <div className="font-bold text-indigo-950 dark:text-white text-xs">+30 Days</div>
+                <div className="font-bold text-slate-900 dark:text-white text-xs">+30 Days</div>
                 <div className="text-[10px] text-slate-500">1 Month Extension</div>
               </button>
               <button
@@ -778,7 +778,7 @@ export default function AdminUsersPage() {
                 onClick={() => handleExtendPass(60)}
                 className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-cyan-500 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 text-left transition-all cursor-pointer"
               >
-                <div className="font-bold text-indigo-950 dark:text-white text-xs">+60 Days</div>
+                <div className="font-bold text-slate-900 dark:text-white text-xs">+60 Days</div>
                 <div className="text-[10px] text-slate-500">2 Months Extension</div>
               </button>
               <button
@@ -786,7 +786,7 @@ export default function AdminUsersPage() {
                 onClick={() => handleExtendPass(90)}
                 className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-cyan-500 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 text-left transition-all cursor-pointer"
               >
-                <div className="font-bold text-indigo-950 dark:text-white text-xs">+90 Days</div>
+                <div className="font-bold text-slate-900 dark:text-white text-xs">+90 Days</div>
                 <div className="text-[10px] text-slate-500">3 Months Extension</div>
               </button>
               <button
@@ -794,7 +794,7 @@ export default function AdminUsersPage() {
                 onClick={() => handleExtendPass(180)}
                 className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-cyan-500 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 text-left transition-all cursor-pointer"
               >
-                <div className="font-bold text-indigo-950 dark:text-white text-xs">+180 Days</div>
+                <div className="font-bold text-slate-900 dark:text-white text-xs">+180 Days</div>
                 <div className="text-[10px] text-slate-500">Full 6-Month Pass</div>
               </button>
             </div>
@@ -815,8 +815,8 @@ export default function AdminUsersPage() {
       {/* MODAL 3: Create / Edit User Modal */}
       {isEditModalOpen && editingUser && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-canvas-pure rounded-2xl border border-canvas-border shadow-2xl max-w-2xl w-full p-6 sm:p-7 max-h-[90vh] overflow-y-auto">
-            <h3 className="text-lg font-bold text-indigo-950 dark:text-white mb-1">
+          <div className="bg-canvas-pure dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-2xl max-w-2xl w-full p-6 sm:p-7 max-h-[90vh] overflow-y-auto">
+            <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-1">
               {isCreatingNew ? "Enroll & Provision New User" : `Edit User: ${editingUser.name}`}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mb-6">

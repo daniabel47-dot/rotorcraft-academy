@@ -23,6 +23,12 @@
   background-color: #070a12 !important;
 }
 
+.dark .bg-canvas-pure,
+.dark [class*="bg-canvas-pure"] {
+  background-color: #0f172a !important;
+  border-color: #1e293b !important;
+}
+
 .dark .bg-white {
   background-color: #0f172a !important;
 }
@@ -120,6 +126,10 @@
 }
 
 /* Text Colors */
+.text-indigo-950 {
+  color: #090d16;
+}
+
 .dark .text-slate-900,
 .dark .text-indigo-950,
 .dark .text-indigo-900 {
