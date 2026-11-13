@@ -7,6 +7,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { KnowledgeBaseManager } from "@/lib/ragKnowledgeStore";
 import { QuestionBankManager } from "@/lib/questionBank";
 import { UserManager } from "@/lib/userManager";
+import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
 import { RAG_KNOWLEDGE_BASE } from "@/lib/data/ragKnowledgeBase";
 import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
 import { 
@@ -24,6 +25,7 @@ export function AdminSidebar() {
   const [chunksCount, setChunksCount] = useState(RAG_KNOWLEDGE_BASE.length);
   const [questionsCount, setQuestionsCount] = useState(INITIAL_QUESTIONS.length);
   const [usersCount, setUsersCount] = useState(12);
+  const [pendingFlagsCount, setPendingFlagsCount] = useState(0);
 
   useEffect(() => {
     const syncKnowledge = () => {
@@ -35,25 +37,37 @@ export function AdminSidebar() {
     const syncUsers = () => {
       setUsersCount(UserManager.getAllUsers().length);
     };
+    const syncFlags = () => {
+      setPendingFlagsCount(FlaggedQuestionManager.getPendingFlags().length);
+    };
 
     syncKnowledge();
     syncQuestions();
     syncUsers();
+    syncFlags();
 
     window.addEventListener("rotorcraft_knowledge_updated", syncKnowledge);
     window.addEventListener("rotorcraft_questions_updated", syncQuestions);
     window.addEventListener("rotorcraft_users_updated", syncUsers);
+    window.addEventListener("rotorcraft_flagged_questions_updated", syncFlags);
     return () => {
       window.removeEventListener("rotorcraft_knowledge_updated", syncKnowledge);
       window.removeEventListener("rotorcraft_questions_updated", syncQuestions);
       window.removeEventListener("rotorcraft_users_updated", syncUsers);
+      window.removeEventListener("rotorcraft_flagged_questions_updated", syncFlags);
     };
   }, []);
 
   const navItems = [
     { name: "Admin Dashboard", href: "/admin/dashboard", icon: ShieldCheck },
     { name: "User Management", href: "/admin/users", icon: Users, badge: `${usersCount} Users` },
-    { name: "Question Bank (CRUD)", href: "/admin/questions", icon: Database, badge: `${questionsCount} Qs` },
+    { 
+      name: "Question Bank (CRUD)", 
+      href: "/admin/questions", 
+      icon: Database, 
+      badge: pendingFlagsCount > 0 ? `${pendingFlagsCount} Flagged` : `${questionsCount} Qs`,
+      badgeColor: pendingFlagsCount > 0 ? "bg-amber-500 text-indigo-950 font-bold" : undefined
+    },
     { name: "AI Question Generator", href: "/admin/questions/generator", icon: Sparkles, badge: "Draft" },
     { name: "RAG Knowledge Store", href: "/admin/knowledge-base", icon: BookMarked, badge: `${chunksCount} Chunks` },
   ];
@@ -99,7 +113,11 @@ export function AdminSidebar() {
               </div>
               {item.badge && (
                 <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold ${
-                  isActive ? "bg-indigo-950 text-cyan-400" : "bg-indigo-950 text-slate-300"
+                  (item as any).badgeColor
+                    ? (item as any).badgeColor
+                    : isActive 
+                    ? "bg-indigo-950 text-cyan-400" 
+                    : "bg-indigo-950 text-slate-300"
                 }`}>
                   {item.badge}
                 </span>

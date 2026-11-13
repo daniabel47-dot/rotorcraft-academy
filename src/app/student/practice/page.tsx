@@ -10,6 +10,7 @@ import { ExamResultModal } from "@/components/exam/ExamResultModal";
 import { AiTutorDrawer } from "@/components/tutor/AiTutorDrawer";
 import { SubjectCode, Question, TestSession } from "@/types";
 import { TelemetryManager } from "@/lib/telemetry";
+import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
 import { shuffleQuestionsWithOptions, shuffleQuestionOptions } from "@/lib/utils";
 import { 
   Filter, 
@@ -23,7 +24,9 @@ import {
   Shuffle,
   Send,
   Award,
-  Check
+  Check,
+  Bookmark,
+  X
 } from "lucide-react";
 
 function PracticeModeContent() {
@@ -36,7 +39,15 @@ function PracticeModeContent() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, 'A' | 'B' | 'C' | 'D'>>({});
   const [submittedAnswers, setSubmittedAnswers] = useState<Record<string, boolean>>({});
-  const [flaggedQuestions, setFlaggedQuestions] = useState<Set<string>>(new Set());
+  const [flaggedQuestions, setFlaggedQuestions] = useState<Set<string>>(() => {
+    try {
+      const pending = FlaggedQuestionManager.getPendingFlags().map((f) => f.question_id);
+      return new Set(pending);
+    } catch {
+      return new Set();
+    }
+  });
+  const [flagNotification, setFlagNotification] = useState<string | null>(null);
   const [aiTutorOpen, setAiTutorOpen] = useState(false);
 
   // Practice Test Submission & Grading State
@@ -51,14 +62,25 @@ function PracticeModeContent() {
 
   const sessionStartTimeRef = React.useRef<number>(Date.now());
 
-  // Sync questions with QuestionBankManager
+  // Sync questions and flagged questions
   useEffect(() => {
     const sync = () => {
       setAllQuestions(QuestionBankManager.getAllQuestions());
     };
+    const syncFlags = () => {
+      const pending = FlaggedQuestionManager.getPendingFlags().map((f) => f.question_id);
+      setFlaggedQuestions(new Set(pending));
+    };
+
     sync();
+    syncFlags();
+
     window.addEventListener("rotorcraft_questions_updated", sync);
-    return () => window.removeEventListener("rotorcraft_questions_updated", sync);
+    window.addEventListener("rotorcraft_flagged_questions_updated", syncFlags);
+    return () => {
+      window.removeEventListener("rotorcraft_questions_updated", sync);
+      window.removeEventListener("rotorcraft_flagged_questions_updated", syncFlags);
+    };
   }, []);
 
   // Filter base questions based on selected subject and subtopic
@@ -239,15 +261,30 @@ function PracticeModeContent() {
 
   const handleToggleFlag = () => {
     if (!currentQuestion) return;
-    setFlaggedQuestions((prev) => {
-      const next = new Set(prev);
-      if (next.has(currentQuestion.question_id)) {
+    const isCurrentlyFlagged = flaggedQuestions.has(currentQuestion.question_id);
+    if (isCurrentlyFlagged) {
+      FlaggedQuestionManager.unflagQuestion(currentQuestion.question_id);
+      setFlaggedQuestions((prev) => {
+        const next = new Set(prev);
         next.delete(currentQuestion.question_id);
-      } else {
+        return next;
+      });
+      setFlagNotification(null);
+    } else {
+      FlaggedQuestionManager.flagQuestion({
+        question: currentQuestion,
+        mode: "PRACTICE",
+      });
+      setFlaggedQuestions((prev) => {
+        const next = new Set(prev);
         next.add(currentQuestion.question_id);
-      }
-      return next;
-    });
+        return next;
+      });
+      setFlagNotification(
+        `Question ${currentQuestion.question_id} has been flagged for review. Flight operations admins have been notified for content verification.`
+      );
+      setTimeout(() => setFlagNotification(null), 5000);
+    }
   };
 
   const activeSubjectObj = SUBJECTS.find((s) => s.code === selectedSubject);
@@ -383,6 +420,22 @@ function PracticeModeContent() {
       {/* Main Question Interface */}
       {currentQuestion ? (
         <div className="max-w-4xl mx-auto space-y-4">
+          {flagNotification && (
+            <div className="p-3.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-950 dark:text-amber-200 text-xs font-semibold flex items-center justify-between gap-3 animate-fadeIn">
+              <div className="flex items-center gap-2">
+                <Bookmark className="w-4 h-4 text-amber-600 dark:text-amber-400 fill-amber-600 flex-shrink-0" />
+                <span>{flagNotification}</span>
+              </div>
+              <button
+                onClick={() => setFlagNotification(null)}
+                className="text-amber-700 dark:text-amber-300 hover:text-amber-950 cursor-pointer p-0.5"
+                title="Dismiss"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
           <QuestionCard
             question={currentQuestion}
             selectedOptionId={answers[currentQuestion.question_id] || null}

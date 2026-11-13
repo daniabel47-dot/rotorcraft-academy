@@ -7,6 +7,7 @@ import { SUBJECTS } from "@/lib/data/subjects";
 import { Question, SubjectCode, QuestionOption, UserProfile } from "@/types";
 import { QuestionBankManager } from "@/lib/questionBank";
 import { UserManager } from "@/lib/userManager";
+import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
 import { 
   Database, 
   Plus, 
@@ -30,13 +31,15 @@ import {
   X,
   Check,
   Ban,
-  UserCheck
+  UserCheck,
+  Bookmark
 } from "lucide-react";
 
 export default function AdminQuestionsPage() {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [selectedSubject, setSelectedSubject] = useState<SubjectCode | "ALL">("ALL");
-  const [statusFilter, setStatusFilter] = useState<"ALL" | "APPROVED" | "DRAFT" | "DEACTIVATED">("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "APPROVED" | "DRAFT" | "DEACTIVATED" | "FLAGGED">("ALL");
+  const [pendingFlags, setPendingFlags] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeQuestion, setActiveQuestion] = useState<Question | null>(null);
 
@@ -114,6 +117,11 @@ export default function AdminQuestionsPage() {
 
   useEffect(() => {
     syncQuestions();
+    const syncFlags = () => {
+      setPendingFlags(FlaggedQuestionManager.getPendingFlags());
+    };
+    syncFlags();
+
     try {
       const admins = UserManager.getAllUsers().filter((u) => u.role === "ADMIN");
       setAdminUsers(admins);
@@ -122,14 +130,40 @@ export default function AdminQuestionsPage() {
         setDeactivatedById(admins[0].id);
       }
     } catch {}
+
+    // Check URL parameters if navigating from notifications or dashboard
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const urlStatus = params.get("status");
+      const urlSearch = params.get("search");
+      if (urlStatus === "FLAGGED") {
+        setStatusFilter("FLAGGED");
+      }
+      if (urlSearch) {
+        setSearchQuery(urlSearch);
+        const match = QuestionBankManager.getAllQuestions({ includeDeactivated: true }).find(
+          (q) => q.question_id.toLowerCase() === urlSearch.toLowerCase()
+        );
+        if (match) setActiveQuestion(match);
+      }
+    }
+
     window.addEventListener("rotorcraft_questions_updated", syncQuestions);
-    return () => window.removeEventListener("rotorcraft_questions_updated", syncQuestions);
+    window.addEventListener("rotorcraft_flagged_questions_updated", syncFlags);
+    return () => {
+      window.removeEventListener("rotorcraft_questions_updated", syncQuestions);
+      window.removeEventListener("rotorcraft_flagged_questions_updated", syncFlags);
+    };
   }, []);
 
   // Filtered Questions
   const filtered = questions.filter((q) => {
     if (selectedSubject !== "ALL" && q.subject_code !== selectedSubject) return false;
-    if (statusFilter !== "ALL" && q.status !== statusFilter) return false;
+    if (statusFilter === "FLAGGED") {
+      if (!FlaggedQuestionManager.isQuestionFlagged(q.question_id)) return false;
+    } else if (statusFilter !== "ALL" && q.status !== statusFilter) {
+      return false;
+    }
     if (searchQuery) {
       const qLower = searchQuery.toLowerCase();
       return (
@@ -599,6 +633,12 @@ export default function AdminQuestionsPage() {
       deactivatedById
     );
 
+    FlaggedQuestionManager.markFlagAsDeactivated(
+      questionToDeactivate.question_id,
+      deactivationReason.trim(),
+      deactivatedBy
+    );
+
     if (updated) {
       setBannerMessage(`Question ${questionToDeactivate.question_id} has been deactivated and removed from active exams.`);
       if (activeQuestion?.question_id === questionToDeactivate.question_id) {
@@ -764,6 +804,7 @@ export default function AdminQuestionsPage() {
             className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-950 focus:outline-none"
           >
             <option value="ALL">All Statuses ({questions.length})</option>
+            <option value="FLAGGED">🚩 Flagged for Review ({pendingFlags.length})</option>
             <option value="APPROVED">Approved ({questions.filter((q) => q.status === "APPROVED").length})</option>
             <option value="DRAFT">Draft ({questions.filter((q) => q.status === "DRAFT").length})</option>
             <option value="DEACTIVATED">Deactivated / Removed ({questions.filter((q) => q.status === "DEACTIVATED").length})</option>
@@ -827,6 +868,12 @@ export default function AdminQuestionsPage() {
                     </div>
 
                     <div className="flex items-center gap-2">
+                      {FlaggedQuestionManager.isQuestionFlagged(q.question_id) && (
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500 text-indigo-950 flex items-center gap-1 shadow-xs animate-pulse">
+                          <Bookmark className="w-3 h-3 fill-indigo-950" />
+                          <span>FLAGGED FOR REVIEW</span>
+                        </span>
+                      )}
                       <span
                         className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${
                           q.status === "APPROVED"
@@ -926,6 +973,75 @@ export default function AdminQuestionsPage() {
                   </button>
                 </div>
               </div>
+
+              {/* Cadet Question Review Alert Box */}
+              {FlaggedQuestionManager.isQuestionFlagged(activeQuestion.question_id) && (() => {
+                const flagRecord = FlaggedQuestionManager.getFlagForQuestion(activeQuestion.question_id);
+                return (
+                  <div className="p-4 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/90 dark:bg-amber-950/40 text-xs space-y-2.5 animate-fadeIn">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 font-bold text-amber-900 dark:text-amber-200">
+                        <Bookmark className="w-4 h-4 text-amber-600 dark:text-amber-400 fill-amber-600 flex-shrink-0" />
+                        <span>Question Flagged for Review by Cadet</span>
+                      </div>
+                      <span className="text-[10px] font-mono text-amber-700 dark:text-amber-400 font-semibold">
+                        {formatDateTime(flagRecord?.flagged_at)}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-amber-200 dark:border-amber-900/60">
+                      <div>
+                        <span className="text-[10px] uppercase font-bold text-amber-700 dark:text-amber-400 block mb-0.5">
+                          Flagged By Cadet
+                        </span>
+                        <div className="font-semibold text-amber-950 dark:text-amber-100 flex items-center gap-1.5">
+                          <span>{flagRecord?.flagged_by_name || "Enrolled Cadet"}</span>
+                          {flagRecord?.flagged_by_email && (
+                            <span className="text-[10px] text-amber-700 dark:text-amber-400 font-mono">({flagRecord.flagged_by_email})</span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div>
+                        <span className="text-[10px] uppercase font-bold text-amber-700 dark:text-amber-400 block mb-0.5">
+                          Exam Mode Trigger
+                        </span>
+                        <span className="font-mono text-xs font-bold text-amber-900 dark:text-amber-200">
+                          {flagRecord?.exam_mode === "MOCK" ? "SACAA Timed Mock" : flagRecord?.exam_mode === "PRACTICE" ? "Practice Mode Engine" : "Weak Area Drill"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-amber-200 dark:border-amber-900/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <span className="text-[11px] text-amber-800 dark:text-amber-300">
+                        Syllabus Ref: <strong>{activeQuestion.syllabus_reference}</strong>
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => {
+                            if (flagRecord) {
+                              FlaggedQuestionManager.resolveFlag(flagRecord.id, "Operations Admin", "Reviewed and verified");
+                              setBannerMessage(`Flag for question ${activeQuestion.question_id} has been marked as resolved.`);
+                              setTimeout(() => setBannerMessage(null), 4000);
+                            }
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1 shadow-xs cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Resolve Flag</span>
+                        </button>
+                        <button
+                          onClick={() => handleOpenDeactivateModal(activeQuestion)}
+                          className="px-3 py-1.5 rounded-lg border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 font-bold text-xs flex items-center gap-1 transition-colors cursor-pointer"
+                        >
+                          <Ban className="w-3.5 h-3.5" />
+                          <span>Deactivate Question</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Deactivated Audit Details Card */}
               {activeQuestion.status === "DEACTIVATED" && (

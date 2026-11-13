@@ -7,8 +7,9 @@ import { RAG_KNOWLEDGE_BASE } from "@/lib/data/ragKnowledgeBase";
 import { KnowledgeBaseManager } from "@/lib/ragKnowledgeStore";
 import { QuestionBankManager } from "@/lib/questionBank";
 import { UserManager } from "@/lib/userManager";
+import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
 import { SUBJECTS } from "@/lib/data/subjects";
-import { Question, UserProfile } from "@/types";
+import { Question, UserProfile, FlaggedQuestionRecord } from "@/types";
 import { 
   ShieldCheck, 
   Database, 
@@ -17,17 +18,19 @@ import {
   Users, 
   DollarSign, 
   CheckCircle2, 
-  ArrowRight,
-  TrendingUp,
-  Cpu,
-  PauseCircle,
-  Ban
+  ArrowRight, 
+  TrendingUp, 
+  Cpu, 
+  PauseCircle, 
+  Ban,
+  Bookmark
 } from "lucide-react";
 
 export default function AdminDashboardPage() {
   const [allQuestions, setAllQuestions] = React.useState<Question[]>(INITIAL_QUESTIONS);
   const [totalChunks, setTotalChunks] = React.useState(RAG_KNOWLEDGE_BASE.length);
   const [allUsers, setAllUsers] = React.useState<UserProfile[]>([]);
+  const [pendingFlags, setPendingFlags] = React.useState<FlaggedQuestionRecord[]>([]);
 
   React.useEffect(() => {
     const syncKnowledge = () => {
@@ -39,18 +42,24 @@ export default function AdminDashboardPage() {
     const syncUsers = () => {
       setAllUsers(UserManager.getAllUsers());
     };
+    const syncFlags = () => {
+      setPendingFlags(FlaggedQuestionManager.getPendingFlags());
+    };
 
     syncKnowledge();
     syncQuestions();
     syncUsers();
+    syncFlags();
 
     window.addEventListener("rotorcraft_knowledge_updated", syncKnowledge);
     window.addEventListener("rotorcraft_questions_updated", syncQuestions);
     window.addEventListener("rotorcraft_users_updated", syncUsers);
+    window.addEventListener("rotorcraft_flagged_questions_updated", syncFlags);
     return () => {
       window.removeEventListener("rotorcraft_knowledge_updated", syncKnowledge);
       window.removeEventListener("rotorcraft_questions_updated", syncQuestions);
       window.removeEventListener("rotorcraft_users_updated", syncUsers);
+      window.removeEventListener("rotorcraft_flagged_questions_updated", syncFlags);
     };
   }, []);
 
@@ -139,15 +148,113 @@ export default function AdminDashboardPage() {
           </div>
         </Link>
 
-        <div className="bg-white p-5 rounded-xl border border-canvas-border shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs mb-2">
-            <span>Monthly Run-Rate (MRR)</span>
-            <DollarSign className="w-4 h-4 text-emerald-600" />
+        <Link
+          href="/admin/questions?status=FLAGGED"
+          className={`p-5 rounded-xl border shadow-xs transition-all group cursor-pointer block ${
+            pendingFlags.length > 0
+              ? "bg-amber-500/10 dark:bg-amber-950/20 border-amber-500/40 hover:border-amber-500"
+              : "bg-white dark:bg-slate-900 border-canvas-border hover:border-cyan-500"
+          }`}
+          title="View questions flagged for review by students"
+        >
+          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs mb-2">
+            <span>Flagged for Review</span>
+            <Bookmark className={`w-4 h-4 ${pendingFlags.length > 0 ? "text-amber-600 dark:text-amber-400 fill-amber-600 animate-pulse" : "text-slate-400"}`} />
           </div>
-          <div className="font-mono text-3xl font-black text-emerald-600">R 84,200</div>
-          <div className="text-[11px] text-slate-400 mt-1">PayFast & Stripe ZAR/USD</div>
-        </div>
+          <div className={`font-mono text-3xl font-black ${pendingFlags.length > 0 ? "text-amber-600 dark:text-amber-400" : "text-indigo-950 dark:text-white"}`}>
+            {pendingFlags.length}
+          </div>
+          <div className="text-[11px] font-semibold mt-1 flex items-center justify-between">
+            <span className={pendingFlags.length > 0 ? "text-amber-700 dark:text-amber-300 font-bold" : "text-emerald-600 dark:text-emerald-400"}>
+              {pendingFlags.length > 0 ? "Requires review" : "All verified"}
+            </span>
+            <span className="text-xs text-slate-400 font-mono">By Cadets</span>
+          </div>
+        </Link>
       </div>
+
+      {/* Cadet Question Review Alert Queue */}
+      {pendingFlags.length > 0 && (
+        <div className="bg-amber-500/10 dark:bg-amber-950/20 border border-amber-500/30 rounded-2xl p-6 shadow-sm animate-fadeIn">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-amber-500 text-indigo-950 flex items-center justify-center font-bold shadow-xs">
+                <Bookmark className="w-5 h-5 fill-indigo-950" />
+              </div>
+              <div>
+                <h3 className="font-bold text-slate-900 dark:text-white text-base flex items-center gap-2">
+                  <span>Cadet Question Review Queue</span>
+                  <span className="font-mono text-xs px-2 py-0.5 rounded-full bg-amber-200 dark:bg-amber-950 text-amber-900 dark:text-amber-300 font-bold">
+                    {pendingFlags.length} Pending
+                  </span>
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  Cadets flagged these exam questions for syllabus accuracy or distractor ambiguity review.
+                </p>
+              </div>
+            </div>
+
+            <Link
+              href="/admin/questions?status=FLAGGED"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs transition-colors self-start sm:self-auto shadow-xs"
+            >
+              <span>Manage in Question Bank</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {pendingFlags.map((f) => (
+              <div
+                key={f.id}
+                className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-canvas-border dark:border-slate-800 shadow-xs space-y-3 flex flex-col justify-between"
+              >
+                <div>
+                  <div className="flex items-center justify-between text-xs mb-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-900 text-cyan-400">
+                        {f.subject_code}
+                      </span>
+                      <span className="font-mono font-bold text-slate-900 dark:text-white">
+                        {f.question_id}
+                      </span>
+                    </div>
+                    <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 font-semibold">
+                      {f.exam_mode}
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-slate-700 dark:text-slate-200 line-clamp-3 leading-relaxed">
+                    {f.question_text}
+                  </p>
+                </div>
+
+                <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px]">
+                  <span className="text-slate-500 dark:text-slate-400 truncate max-w-[150px]">
+                    Flagged by {f.flagged_by_name}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => FlaggedQuestionManager.resolveFlag(f.id, "Operations Admin", "Reviewed and verified")}
+                      className="text-xs font-bold text-slate-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors cursor-pointer"
+                    >
+                      Resolve
+                    </button>
+                    <span>•</span>
+                    <Link
+                      href={`/admin/questions?search=${f.question_id}`}
+                      className="font-bold text-cyan-600 dark:text-cyan-400 hover:underline flex items-center gap-0.5"
+                    >
+                      <span>Review</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Operational Modules Strip */}
       <div className="grid md:grid-cols-2 gap-6">

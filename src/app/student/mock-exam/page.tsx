@@ -11,6 +11,7 @@ import { QuestionGridNav } from "@/components/exam/QuestionGridNav";
 import { ExamResultModal } from "@/components/exam/ExamResultModal";
 import { SubjectCode, Question, TestSession } from "@/types";
 import { TelemetryManager } from "@/lib/telemetry";
+import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
 import { shuffleQuestionsWithOptions } from "@/lib/utils";
 import { 
   Clock, 
@@ -98,12 +99,22 @@ function MockExamContent() {
   };
 
   const handleToggleFlag = () => {
+    const currentQ = examQuestions[currentIndex];
     setFlaggedIndices((prev) => {
       const next = new Set(prev);
       if (next.has(currentIndex)) {
         next.delete(currentIndex);
+        if (currentQ) {
+          FlaggedQuestionManager.unflagQuestion(currentQ.question_id);
+        }
       } else {
         next.add(currentIndex);
+        if (currentQ) {
+          FlaggedQuestionManager.flagQuestion({
+            question: currentQ,
+            mode: "MOCK",
+          });
+        }
       }
       return next;
     });

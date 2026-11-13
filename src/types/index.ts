@@ -152,3 +152,23 @@ export interface AtoStudentSummary {
   readiness_status: 'NOT_READY' | 'APPROACHING' | 'EXAM_READY';
   subject_scores: Record<SubjectCode, number>;
 }
+
+export interface FlaggedQuestionRecord {
+  id: string;
+  question_id: string;
+  question_text: string;
+  subject_code: SubjectCode;
+  sub_topic_name?: string;
+  syllabus_reference?: string;
+  flagged_at: string;
+  flagged_by_name: string;
+  flagged_by_id: string;
+  flagged_by_email?: string;
+  exam_mode: "PRACTICE" | "MOCK" | "WEAK_AREA_DRILL";
+  status: "PENDING" | "RESOLVED" | "DEACTIVATED";
+  resolved_at?: string;
+  resolved_by?: string;
+  resolution_note?: string;
+  is_read_by_admin?: boolean;
+}
+
