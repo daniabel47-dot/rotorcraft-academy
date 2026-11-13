@@ -233,9 +233,6 @@ export default function AdminUsersPage() {
           <h1 className="text-2xl sm:text-3xl font-black text-indigo-950 dark:text-white tracking-tight">
             User Directory & Access Governance
           </h1>
-          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-1">
-            Oversee all students, ATO managers, and administrator accounts. Grant, pause, or suspend ground school exam credentials in real-time.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
