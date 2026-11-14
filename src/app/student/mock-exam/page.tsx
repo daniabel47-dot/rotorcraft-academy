@@ -9,9 +9,11 @@ import { QuestionCard } from "@/components/exam/QuestionCard";
 import { ExamTimer } from "@/components/exam/ExamTimer";
 import { QuestionGridNav } from "@/components/exam/QuestionGridNav";
 import { ExamResultModal } from "@/components/exam/ExamResultModal";
-import { SubjectCode, Question, TestSession } from "@/types";
+import { UnansweredWarningModal } from "@/components/exam/UnansweredWarningModal";
+import { SubjectCode, Question, TestSession, UserProfile } from "@/types";
 import { TelemetryManager } from "@/lib/telemetry";
 import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
+import { ProfileManager } from "@/lib/profileManager";
 import { shuffleQuestionsWithOptions } from "@/lib/utils";
 import { 
   Clock, 
@@ -44,16 +46,30 @@ function MockExamContent() {
   const [examStarted, setExamStarted] = useState(false);
   const [examSubmitted, setExamSubmitted] = useState(false);
   const [isTimeExpired, setIsTimeExpired] = useState(false);
+  const [showUnansweredWarning, setShowUnansweredWarning] = useState(false);
   const [reviewMode, setReviewMode] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [examSessionKey, setExamSessionKey] = useState(0);
+
+  const [profile, setProfile] = useState<UserProfile>(() => ProfileManager.getProfile());
+
+  const assignedSubjectCodes = React.useMemo(() => {
+    return profile.assignedSubjects && profile.assignedSubjects.length > 0
+      ? new Set(profile.assignedSubjects)
+      : null;
+  }, [profile.assignedSubjects]);
+
+  const visibleSubjects = React.useMemo(() => {
+    if (!assignedSubjectCodes) return SUBJECTS;
+    return SUBJECTS.filter((s) => assignedSubjectCodes.has(s.code));
+  }, [assignedSubjectCodes]);
 
   // Exam answers & flags: index -> optionId
   const [userAnswers, setUserAnswers] = useState<Record<number, 'A' | 'B' | 'C' | 'D'>>({});
   const [flaggedIndices, setFlaggedIndices] = useState<Set<number>>(new Set());
   const [finalResults, setFinalResults] = useState<FinalResults | null>(null);
 
-  const activeSubjectObj = SUBJECTS.find((s) => s.code === selectedSubject) || SUBJECTS[0];
+  const activeSubjectObj = visibleSubjects.find((s) => s.code === selectedSubject) || visibleSubjects[0] || SUBJECTS[0];
 
   // Questions for mock exam
   const [examQuestions, setExamQuestions] = useState<Question[]>([]);
@@ -174,7 +190,7 @@ function MockExamContent() {
 
     const sessionRecord: TestSession = {
       session_id: `MOCK-${Date.now().toString().slice(-6)}`,
-      user_id: "usr_student_01",
+      user_id: profile.id || "usr_student_01",
       mode: "MOCK",
       subject_code: selectedSubject,
       started_at: new Date(sessionStartRef.current).toISOString(),
@@ -193,7 +209,32 @@ function MockExamContent() {
     };
 
     TelemetryManager.saveTestSession(sessionRecord);
-  }, [selectedSubject, activeSubjectObj]);
+  }, [selectedSubject, activeSubjectObj, profile.id]);
+
+  const handleRequestSubmitExam = useCallback(() => {
+    const total = examQuestionsRef.current.length;
+    const answered = Object.keys(userAnswersRef.current).length;
+    const unanswered = Math.max(0, total - answered);
+    if (unanswered > 0) {
+      setShowUnansweredWarning(true);
+    } else {
+      handleSubmitExam(false);
+    }
+  }, [handleSubmitExam]);
+
+  const handleReviewUnanswered = useCallback(() => {
+    setShowUnansweredWarning(false);
+    const currentAnswers = userAnswersRef.current;
+    const firstUnansweredIndex = examQuestionsRef.current.findIndex((_, idx) => !currentAnswers[idx]);
+    if (firstUnansweredIndex !== -1) {
+      setCurrentIndex(firstUnansweredIndex);
+    }
+  }, []);
+
+  const handleSubmitAnyway = useCallback(() => {
+    setShowUnansweredWarning(false);
+    handleSubmitExam(false);
+  }, [handleSubmitExam]);
 
   // Fallback calculation for live UI stats
   const scoreResults = React.useMemo(() => {
@@ -251,7 +292,7 @@ function MockExamContent() {
               Select Examination Subject
             </label>
             <div className="grid sm:grid-cols-2 gap-3">
-              {SUBJECTS.map((s) => (
+              {visibleSubjects.map((s) => (
                 <button
                   key={s.code}
                   onClick={() => setSelectedSubject(s.code)}
@@ -344,7 +385,7 @@ function MockExamContent() {
           {/* Finish & Submit Button */}
           {!reviewMode && !examSubmitted && (
             <button
-              onClick={() => handleSubmitExam(false)}
+              onClick={handleRequestSubmitExam}
               className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition-colors cursor-pointer"
             >
               Finish & Submit Exam
@@ -458,6 +499,16 @@ function MockExamContent() {
         </div>
       </div>
 
+      {/* Unanswered Questions Submission Warning Modal */}
+      <UnansweredWarningModal
+        isOpen={showUnansweredWarning}
+        unansweredCount={Math.max(0, examQuestions.length - Object.keys(userAnswers).length)}
+        totalQuestions={examQuestions.length}
+        onReviewUnanswered={handleReviewUnanswered}
+        onSubmitAnyway={handleSubmitAnyway}
+        onClose={() => setShowUnansweredWarning(false)}
+      />
+
       {/* Results Modal */}
       {examSubmitted && !reviewMode && (
         <ExamResultModal
@@ -471,6 +522,9 @@ function MockExamContent() {
           isTimeExpired={isTimeExpired}
           onRetake={handleStartExam}
           onReviewAnswers={() => {
+            setReviewMode(true);
+          }}
+          onClose={() => {
             setReviewMode(true);
           }}
         />

@@ -7,6 +7,7 @@ import { QuestionBankManager } from "@/lib/questionBank";
 import { QuestionCard } from "@/components/exam/QuestionCard";
 import { AiTutorDrawer } from "@/components/tutor/AiTutorDrawer";
 import { ExamResultModal } from "@/components/exam/ExamResultModal";
+import { UnansweredWarningModal } from "@/components/exam/UnansweredWarningModal";
 import { Question, SubTopicPerformance, TestSession } from "@/types";
 import { TelemetryManager } from "@/lib/telemetry";
 import { 
@@ -19,9 +20,10 @@ import {
   RotateCcw,
   Sparkles,
   TrendingUp,
-  Shuffle
+  ChevronDown,
+  ChevronUp
 } from "lucide-react";
-import { formatScoreBg, shuffleQuestionsWithOptions, shuffleQuestionOptions } from "@/lib/utils";
+import { formatScoreBg, shuffleQuestionsWithOptions } from "@/lib/utils";
 
 export default function WeakAreaDrillPage() {
   const [drillActive, setDrillActive] = useState(false);
@@ -30,6 +32,8 @@ export default function WeakAreaDrillPage() {
   const [answers, setAnswers] = useState<Record<string, 'A' | 'B' | 'C' | 'D'>>({});
   const [submittedAnswers, setSubmittedAnswers] = useState<Record<string, boolean>>({});
   const [aiTutorOpen, setAiTutorOpen] = useState(false);
+  const [isListExpanded, setIsListExpanded] = useState(false);
+  const [showUnansweredWarning, setShowUnansweredWarning] = useState(false);
 
   const [weakTopics, setWeakTopics] = useState<SubTopicPerformance[]>([]);
 
@@ -58,22 +62,6 @@ export default function WeakAreaDrillPage() {
   }, [weakTopicIds]);
 
   const currentQuestion = drillQuestions[currentIndex] || drillQuestions[0] || INITIAL_QUESTIONS[0];
-
-  const handleShuffleCurrentQuestion = () => {
-    if (!currentQuestion) return;
-    setDrillQuestions((prev) =>
-      prev.map((q) => (q.question_id === currentQuestion.question_id ? shuffleQuestionOptions(q) : q))
-    );
-    setAnswers((prev) => {
-      const next = { ...prev };
-      delete next[currentQuestion.question_id];
-      return next;
-    });
-    setSubmittedAnswers((prev) => ({
-      ...prev,
-      [currentQuestion.question_id]: false,
-    }));
-  };
 
   const handleSelectOption = (optionId: 'A' | 'B' | 'C' | 'D') => {
     if (!currentQuestion) return;
@@ -106,6 +94,28 @@ export default function WeakAreaDrillPage() {
       isCorrect,
       timeSpentSeconds: 35,
     });
+  };
+
+  const handleRequestComplete = () => {
+    const unanswered = drillQuestions.filter((q) => !submittedAnswers[q.question_id]).length;
+    if (unanswered > 0) {
+      setShowUnansweredWarning(true);
+    } else {
+      handleCompleteDrill();
+    }
+  };
+
+  const handleReviewUnanswered = () => {
+    setShowUnansweredWarning(false);
+    const firstUnansweredIndex = drillQuestions.findIndex((q) => !submittedAnswers[q.question_id]);
+    if (firstUnansweredIndex !== -1) {
+      setCurrentIndex(firstUnansweredIndex);
+    }
+  };
+
+  const handleConfirmSubmitAnyway = () => {
+    setShowUnansweredWarning(false);
+    handleCompleteDrill();
   };
 
   const handleCompleteDrill = () => {
@@ -185,55 +195,101 @@ export default function WeakAreaDrillPage() {
           <h1 className="text-3xl font-black text-indigo-950 tracking-tight mt-1 mb-2">
             Targeted Weak-Area Auto-Drill
           </h1>
-          <p className="text-xs sm:text-sm text-slate-600 mb-8 leading-relaxed">
-            Our adaptive algorithm scans your historical test attempts, isolates the specific aerodynamic and technical sub-topics scoring below the 75% SACAA pass mark, and dynamically compiles a targeted revision set. Select your choices freely, then submit to reveal detailed rationales.
+          <p className="text-xs sm:text-sm text-slate-600 mb-6 leading-relaxed">
+            Our adaptive algorithm scans your historical test attempts, isolates the specific aerodynamic and technical sub-topics scoring below the 75% SACAA pass mark, and dynamically compiles a targeted revision set.
           </p>
 
-          {/* List of Detected Weak Sub-Topics */}
-          <div className="mb-8">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-3">
-              Identified Sub-Topics Requiring Remediation ({weakTopics.length} Units)
-            </h3>
-            <div className="space-y-3">
-              {weakTopics.map((topic) => (
-                <div
-                  key={topic.sub_topic_id}
-                  className="p-4 rounded-xl border border-amber-300 bg-amber-50/70 flex items-center justify-between text-xs"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-amber-200 text-amber-900 flex items-center justify-center font-bold">
-                      <AlertTriangle className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <div className="font-bold text-slate-900 text-sm">{topic.sub_topic_name}</div>
-                      <div className="text-[11px] text-slate-500 font-mono">
-                        {topic.subject_code} • {topic.correct_count} of {topic.total_attempted} attempts correct
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-bold px-2 py-0.5 rounded border border-amber-300 bg-amber-100 text-amber-900">
-                      {topic.percentage}% Moving Avg
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Targeted Set Info */}
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs mb-8 flex items-center justify-between">
+          {/* Quick Launch & Revision Set Bar */}
+          <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs mb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-cyan-600" />
-              <span className="text-slate-700 font-semibold">
-                Compiled Revision Set: <strong>{drillQuestions.length} Targeted Questions</strong>
+              <Sparkles className="w-4 h-4 text-amber-600 flex-shrink-0" />
+              <span className="text-slate-800 font-semibold">
+                Compiled Revision Set: <strong className="text-amber-900">{drillQuestions.length} Targeted Questions</strong> across <strong className="text-amber-900">{weakTopics.length} Units</strong>
               </span>
             </div>
-            <span className="text-emerald-700 font-bold">Submit on Demand</span>
+            <button
+              onClick={() => {
+                setAnswers({});
+                setSubmittedAnswers({});
+                setCurrentIndex(0);
+                setDrillActive(true);
+                setDrillCompleted(false);
+              }}
+              className="w-full sm:w-auto py-2.5 px-5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-black text-xs flex items-center justify-center gap-2 transition-all shadow-sm cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 fill-white" />
+              <span>Launch Drill Now</span>
+            </button>
           </div>
 
-          {/* Launch Button */}
+          {/* Collapsible List of Detected Weak Sub-Topics */}
+          <div className="mb-6">
+            <div className="flex items-center justify-between mb-3 pb-2 border-b border-canvas-border">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
+                <span>Identified Sub-Topics Requiring Remediation</span>
+                <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
+                  {weakTopics.length} Units
+                </span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsListExpanded(!isListExpanded)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer shadow-xs"
+                title={isListExpanded ? "Collapse unit list" : "Expand all unit details"}
+              >
+                <span>{isListExpanded ? "Collapse List" : `Expand All (${weakTopics.length})`}</span>
+                {isListExpanded ? <ChevronUp className="w-3.5 h-3.5 text-slate-500" /> : <ChevronDown className="w-3.5 h-3.5 text-slate-500" />}
+              </button>
+            </div>
+
+            {/* List Body (Collapsible) */}
+            {isListExpanded ? (
+              <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1 animate-fadeIn">
+                {weakTopics.map((topic) => (
+                  <div
+                    key={topic.sub_topic_id}
+                    className="p-3.5 rounded-xl border border-amber-200 bg-amber-50/70 flex items-center justify-between text-xs"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-7 h-7 rounded-lg bg-amber-200 text-amber-900 flex items-center justify-center font-bold flex-shrink-0">
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                      </div>
+                      <div>
+                        <div className="font-bold text-slate-900 text-xs sm:text-sm">{topic.sub_topic_name}</div>
+                        <div className="text-[10px] text-slate-500 font-mono">
+                          {topic.subject_code} • {topic.correct_count} of {topic.total_attempted} attempts correct
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-bold px-2 py-0.5 rounded border border-amber-300 bg-amber-100 text-amber-900">
+                        {topic.percentage}% Moving Avg
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
+                <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></div>
+                  <span className="text-slate-600 font-medium">
+                    List collapsed ({weakTopics.length} low-scoring units selected). Click Expand All to review individual unit percentages.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsListExpanded(true)}
+                  className="text-cyan-700 hover:text-cyan-800 font-bold text-xs underline cursor-pointer"
+                >
+                  View Details
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Launch Button Bottom */}
           <button
             onClick={() => {
               setAnswers({});
@@ -242,7 +298,7 @@ export default function WeakAreaDrillPage() {
               setDrillActive(true);
               setDrillCompleted(false);
             }}
-            className="w-full py-3.5 px-6 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-black text-sm flex items-center justify-center gap-2 transition-all shadow-sm"
+            className="w-full py-3.5 px-6 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-black text-sm flex items-center justify-center gap-2 transition-all shadow-sm cursor-pointer"
           >
             <Play className="w-4 h-4 fill-white" />
             <span>Launch Targeted Weak-Area Drill</span>
@@ -271,7 +327,7 @@ export default function WeakAreaDrillPage() {
         </div>
 
         <button
-          onClick={handleCompleteDrill}
+          onClick={handleRequestComplete}
           className="px-4 py-2 rounded-lg bg-indigo-900 text-cyan-400 font-bold text-xs hover:bg-indigo-800 transition-colors"
         >
           Complete Drill Session
@@ -288,7 +344,6 @@ export default function WeakAreaDrillPage() {
             isSubmitted={submittedAnswers[currentQuestion.question_id] || false}
             onSubmitAnswer={handleSubmitAnswer}
             onResetAnswer={handleResetAnswer}
-            onShuffleOptions={handleShuffleCurrentQuestion}
             onNextQuestion={currentIndex < drillQuestions.length - 1 ? handleNextQuestion : undefined}
             showImmediateFeedback={true}
             onOpenAiTutor={() => setAiTutorOpen(true)}
@@ -318,6 +373,16 @@ export default function WeakAreaDrillPage() {
         </div>
       )}
 
+      {/* Unanswered Questions Submission Warning Modal */}
+      <UnansweredWarningModal
+        isOpen={showUnansweredWarning}
+        unansweredCount={drillQuestions.filter((q) => !submittedAnswers[q.question_id]).length}
+        totalQuestions={drillQuestions.length}
+        onReviewUnanswered={handleReviewUnanswered}
+        onSubmitAnyway={handleConfirmSubmitAnyway}
+        onClose={() => setShowUnansweredWarning(false)}
+      />
+
       {/* RAG AI Ground Tutor Slide-Over Drawer */}
       <AiTutorDrawer
         isOpen={aiTutorOpen}
@@ -341,6 +406,9 @@ export default function WeakAreaDrillPage() {
             setDrillCompleted(false);
           }}
           onReviewAnswers={() => {
+            setDrillCompleted(false);
+          }}
+          onClose={() => {
             setDrillCompleted(false);
           }}
         />

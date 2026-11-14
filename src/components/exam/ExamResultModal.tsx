@@ -8,13 +8,16 @@ import {
   Award, 
   RotateCcw, 
   Target, 
-  ArrowRight,
-  ShieldCheck,
-  AlertTriangle,
-  Clock,
-  HelpCircle
+  ArrowRight, 
+  ShieldCheck, 
+  AlertTriangle, 
+  Clock, 
+  HelpCircle,
+  X,
+  Home
 } from "lucide-react";
 import { formatScoreBg } from "@/lib/utils";
+import { ModalPortal } from "@/components/ui/ModalPortal";
 
 interface ExamResultProps {
   scorePercentage: number;
@@ -25,6 +28,7 @@ interface ExamResultProps {
   subTopicBreakdown?: Record<string, { total: number; correct: number }>;
   onRetake: () => void;
   onReviewAnswers: () => void;
+  onClose?: () => void;
   isTimeExpired?: boolean;
   answeredCount?: number;
 }
@@ -38,16 +42,29 @@ export function ExamResultModal({
   subTopicBreakdown = {},
   onRetake,
   onReviewAnswers,
+  onClose,
   isTimeExpired = false,
   answeredCount,
 }: ExamResultProps) {
   const passed = scorePercentage >= 75;
   const actualAnswered = answeredCount !== undefined ? answeredCount : correctCount;
   const unansweredCount = Math.max(0, totalQuestions - actualAnswered);
+  const handleDismiss = onClose || onReviewAnswers;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-2xl w-full p-6 sm:p-8 overflow-y-auto max-h-[92vh]">
+    <ModalPortal isOpen={true} onClose={handleDismiss} maxWidth="max-w-2xl">
+      <div className="relative p-6 sm:p-8 max-h-[90vh] overflow-y-auto">
+        {/* Top-Right Dismiss Button */}
+        <button
+          type="button"
+          onClick={handleDismiss}
+          className="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-slate-800 dark:hover:text-white bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition-colors z-20 cursor-pointer shadow-xs"
+          title="Close Exam Results (Esc)"
+          aria-label="Close Exam Results"
+        >
+          <X className="w-5 h-5" />
+        </button>
+
         {/* Time Expiration Notice Banner (if auto-submitted due to timer expiry) */}
         {isTimeExpired && (
           <div className="mb-6 p-4 rounded-xl bg-red-500/10 dark:bg-red-950/40 border border-red-500/40 text-red-900 dark:text-red-200 flex items-start gap-3.5 animate-fadeIn">
@@ -133,7 +150,6 @@ export function ExamResultModal({
             <div className="space-y-2">
               {Object.entries(subTopicBreakdown).map(([topic, stats]) => {
                 const pct = Math.round((stats.correct / stats.total) * 100);
-                const isWeak = pct < 75;
                 return (
                   <div
                     key={topic}
@@ -166,6 +182,7 @@ export function ExamResultModal({
         {/* Action Buttons */}
         <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row gap-3">
           <button
+            type="button"
             onClick={onReviewAnswers}
             className="flex-1 py-2.5 px-4 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
@@ -183,14 +200,23 @@ export function ExamResultModal({
           )}
 
           <button
+            type="button"
             onClick={onRetake}
             className="flex-1 py-2.5 px-4 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs flex items-center justify-center gap-2 transition-colors shadow-sm cursor-pointer"
           >
             <RotateCcw className="w-4 h-4" />
             Retake Exam Session
           </button>
+
+          <button
+            type="button"
+            onClick={handleDismiss}
+            className="py-2.5 px-4 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 font-semibold text-xs transition-colors cursor-pointer"
+          >
+            Close
+          </button>
         </div>
       </div>
-    </div>
+    </ModalPortal>
   );
 }

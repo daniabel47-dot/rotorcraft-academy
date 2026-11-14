@@ -5,7 +5,9 @@ import Link from "next/link";
 import { getAtoStudents, saveCustomAtoStudent } from "@/lib/data/mockStore";
 import { ProfileManager } from "@/lib/profileManager";
 import { UserManager } from "@/lib/userManager";
-import { AtoStudentSummary } from "@/types";
+import { AtoStudentSummary, UserProfile, SubjectCode } from "@/types";
+import { ModalPortal } from "@/components/ui/ModalPortal";
+import { StudentPerformanceDossierModal } from "@/components/dossier/StudentPerformanceDossierModal";
 import { 
   Users, 
   UserPlus, 
@@ -24,9 +26,23 @@ import {
   Check,
   X,
   ShieldCheck,
-  ExternalLink
+  ExternalLink,
+  BookOpen,
+  AlertTriangle,
+  Edit3
 } from "lucide-react";
 import { formatScoreBg } from "@/lib/utils";
+
+const ALL_PPLH_SUBJECTS: { code: SubjectCode; name: string; shortName: string }[] = [
+  { code: "POF_H", name: "Principles of Flight — Helicopter", shortName: "Principles of Flight" },
+  { code: "ATG_H", name: "Aircraft Technical & General — Helicopter", shortName: "Aircraft Technical" },
+  { code: "FPP_H", name: "Flight Planning & Performance — Helicopter", shortName: "Flight Planning" },
+  { code: "ALW_H", name: "Air Law & Operational Procedures", shortName: "Air Law" },
+  { code: "MET_H", name: "Meteorology", shortName: "Meteorology" },
+  { code: "HP_H", name: "Human Performance & Limitations", shortName: "Human Performance" },
+  { code: "NAV_H", name: "Navigation & Flight Planning", shortName: "Navigation" },
+  { code: "COM_H", name: "Radiotelephony & Communications", shortName: "Radio Comms" },
+];
 
 export default function AtoStudentsPage() {
   const [students, setStudents] = useState<AtoStudentSummary[]>(getAtoStudents);
@@ -46,6 +62,21 @@ export default function AtoStudentsPage() {
   const [hasCopiedEmail, setHasCopiedEmail] = useState(false);
   const [hasCopiedCreds, setHasCopiedCreds] = useState(false);
   const [viewingPasswordStudentId, setViewingPasswordStudentId] = useState<string | null>(null);
+  const [dossierStudent, setDossierStudent] = useState<UserProfile | null>(null);
+
+  // Subject Management & Validation State
+  const [inviteEmailError, setInviteEmailError] = useState<string | null>(null);
+  const [inviteSubjectError, setInviteSubjectError] = useState<string | null>(null);
+  const [inviteSubjects, setInviteSubjects] = useState<SubjectCode[]>(() => ALL_PPLH_SUBJECTS.map((s) => s.code));
+  const [subjectModalStudent, setSubjectModalStudent] = useState<AtoStudentSummary | null>(null);
+  const [editingStudentSubjects, setEditingStudentSubjects] = useState<SubjectCode[]>([]);
+  const [subjectSuccessMsg, setSubjectSuccessMsg] = useState<string | null>(null);
+
+  // Check current logged in user & permission
+  const currentUser = UserManager.getCurrentUser();
+  const canAddUsers = currentUser ? currentUser.canAddUsers !== false : true;
+  const maxSeats = 10;
+  const isSeatLimitReached = students.length >= maxSeats;
 
   useEffect(() => {
     const sync = () => {
@@ -81,9 +112,26 @@ export default function AtoStudentsPage() {
 
   const handleInvite = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inviteEmail || !inviteName || !invitePassword) return;
+    setInviteEmailError(null);
+    setInviteSubjectError(null);
 
-    if (invitePassword.length < 6) {
+    const cleanName = inviteName.trim();
+    const cleanEmail = inviteEmail.trim().toLowerCase();
+    const cleanPassword = invitePassword.trim();
+
+    if (!cleanEmail || !cleanName || !cleanPassword) return;
+
+    if (UserManager.isEmailTaken(cleanEmail)) {
+      setInviteEmailError("A user with this email address already exists. Emails must be strictly unique.");
+      return;
+    }
+
+    if (inviteSubjects.length === 0) {
+      setInviteSubjectError("Please select at least one syllabus subject for this cadet.");
+      return;
+    }
+
+    if (cleanPassword.length < 6) {
       alert("Password must be at least 6 characters.");
       return;
     }
@@ -92,13 +140,14 @@ export default function AtoStudentsPage() {
 
     // 1. Create user in UserManager so credentials work across system and admin console
     const createdUser = UserManager.createUser({
-      name: inviteName.trim(),
-      email: inviteEmail.trim(),
-      password: invitePassword.trim(),
-      initialPassword: invitePassword.trim(),
+      name: cleanName,
+      email: cleanEmail,
+      password: cleanPassword,
+      initialPassword: cleanPassword,
       role: "STUDENT",
       status: "ACTIVE",
-      phone: "",
+      phone: "+27 82 000 0000",
+      splNumber: "SACAA-SPL-PENDING",
       flightSchool: "Pretoria Helicopter Training Academy [ATO 0184]",
       ato_id: "ATO_0184",
       ato_name: "Pretoria Helicopter Training Academy",
@@ -107,20 +156,22 @@ export default function AtoStudentsPage() {
       active_pass_type: "6_MONTH",
       student_flight_hours: 0,
       readiness_status: "NOT_READY",
+      assignedSubjects: inviteSubjects,
     });
 
     // 2. Create in AtoStudentSummary
     const newStudent: AtoStudentSummary = {
       id: createdUser.id,
-      name: inviteName.trim(),
-      email: inviteEmail.trim(),
-      password: invitePassword.trim(),
+      name: cleanName,
+      email: cleanEmail,
+      password: cleanPassword,
       enrolledDate: enrolledDateStr,
       daysRemaining: 180,
       overallScore: 0,
       completedMocks: 0,
       totalStudyHours: 0,
       readiness_status: "NOT_READY",
+      assignedSubjects: inviteSubjects,
       subject_scores: {
         POF_H: 0,
         ATG_H: 0,
@@ -138,9 +189,9 @@ export default function AtoStudentsPage() {
 
     // 3. Set dispatched email preview with credentials included
     setDispatchedEmail({
-      studentName: inviteName.trim(),
-      studentEmail: inviteEmail.trim(),
-      password: invitePassword.trim(),
+      studentName: cleanName,
+      studentEmail: cleanEmail,
+      password: cleanPassword,
       enrolledDate: enrolledDateStr,
       passType: "180-Day SACAA PPL(H) Ground Theory Pass",
       atoName: "Pretoria Helicopter Training Academy (ATO 0184)",
@@ -150,7 +201,44 @@ export default function AtoStudentsPage() {
     setInviteName("");
     setInvitePassword("");
     setInviteSuccess(true);
+    setInviteSubjects(ALL_PPLH_SUBJECTS.map((s) => s.code));
     setTimeout(() => setInviteSuccess(false), 5000);
+  };
+
+  const handleOpenSubjectModal = (student: AtoStudentSummary) => {
+    setSubjectModalStudent(student);
+    const existingUser = UserManager.getUserById(student.id);
+    const subjects = existingUser?.assignedSubjects || student.assignedSubjects || ALL_PPLH_SUBJECTS.map((s) => s.code);
+    setEditingStudentSubjects(subjects);
+    setSubjectSuccessMsg(null);
+  };
+
+  const handleSaveStudentSubjects = () => {
+    if (!subjectModalStudent) return;
+    if (editingStudentSubjects.length === 0) {
+      alert("Please select at least one syllabus subject for this cadet.");
+      return;
+    }
+
+    // Update UserManager
+    UserManager.updateUser(subjectModalStudent.id, {
+      assignedSubjects: editingStudentSubjects,
+    });
+
+    // Update local state
+    setStudents((prev) =>
+      prev.map((s) =>
+        s.id === subjectModalStudent.id
+          ? { ...s, assignedSubjects: editingStudentSubjects }
+          : s
+      )
+    );
+
+    setSubjectSuccessMsg(`Subjects successfully updated for ${subjectModalStudent.name}`);
+    setTimeout(() => {
+      setSubjectModalStudent(null);
+      setSubjectSuccessMsg(null);
+    }, 1200);
   };
 
   const handleCopyCredentials = () => {
@@ -236,6 +324,13 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
           </div>
         )}
 
+        {inviteEmailError && (
+          <div className="mb-4 p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 text-xs flex items-center gap-2 font-semibold animate-fadeIn">
+            <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 flex-shrink-0" />
+            <span>{inviteEmailError}</span>
+          </div>
+        )}
+
         <form onSubmit={handleInvite} className="space-y-4">
           <div className="grid sm:grid-cols-3 gap-3">
             <div>
@@ -260,9 +355,16 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                 type="email"
                 required
                 value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
+                onChange={(e) => {
+                  setInviteEmailError(null);
+                  setInviteEmail(e.target.value);
+                }}
                 placeholder="cadet@aviation.co.za"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
+                className={`w-full px-3.5 py-2.5 rounded-xl border ${
+                  inviteEmailError
+                    ? "border-red-500 ring-1 ring-red-500 bg-red-50/20"
+                    : "border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                } text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500`}
               />
             </div>
 
@@ -303,6 +405,74 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
             </div>
           </div>
 
+          {/* Subject Assignment Checkbox Grid for Cadet */}
+          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 space-y-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                  <BookOpen className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                  <span>Assigned Syllabus Subjects <span className="text-rose-500">*</span></span>
+                </label>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Select which PPL(H) theoretical subjects apply to this cadet (ATO curriculum governance).
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setInviteSubjects(ALL_PPLH_SUBJECTS.map((s) => s.code))}
+                  className="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 text-slate-700 dark:text-slate-200 text-[10px] font-bold cursor-pointer transition-colors"
+                >
+                  Select All (8)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInviteSubjects([])}
+                  className="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 text-slate-700 dark:text-slate-200 text-[10px] font-bold cursor-pointer transition-colors"
+                >
+                  Clear All
+                </button>
+              </div>
+            </div>
+
+            {inviteSubjectError && (
+              <div className="p-2 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 text-[11px] font-semibold flex items-center gap-1.5 animate-fadeIn">
+                <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+                <span>{inviteSubjectError}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+              {ALL_PPLH_SUBJECTS.map((sub) => {
+                const isChecked = inviteSubjects.includes(sub.code);
+                return (
+                  <label
+                    key={sub.code}
+                    className={`p-2 rounded-xl border text-xs flex items-center gap-2 transition-all cursor-pointer ${
+                      isChecked
+                        ? "border-cyan-500/60 bg-cyan-50/50 dark:bg-cyan-950/30 text-slate-900 dark:text-slate-100 font-semibold"
+                        : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-400 opacity-60"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={(e) => {
+                        setInviteSubjectError(null);
+                        const next = e.target.checked
+                          ? [...inviteSubjects, sub.code]
+                          : inviteSubjects.filter((c) => c !== sub.code);
+                        setInviteSubjects(next);
+                      }}
+                      className="w-3.5 h-3.5 rounded text-cyan-600 focus:ring-cyan-500 border-slate-300"
+                    />
+                    <span className="truncate text-[11px]">{sub.shortName}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
             <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
               <Mail className="w-4 h-4 text-cyan-600 dark:text-cyan-400 flex-shrink-0" />
@@ -313,7 +483,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
 
             <button
               type="submit"
-              className="px-6 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs flex items-center justify-center gap-2 transition-colors shadow-sm self-start sm:self-auto"
+              className="px-6 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs flex items-center justify-center gap-2 transition-colors shadow-sm self-start sm:self-auto cursor-pointer"
             >
               <Send className="w-4 h-4" />
               <span>Enroll Cadet & Send Credentials</span>
@@ -488,12 +658,27 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                       </span>
                       <button
                         onClick={() => setViewingPasswordStudentId(isViewingPassword ? null : st.id)}
-                        className="text-[10px] text-cyan-700 dark:text-cyan-400 hover:underline font-semibold ml-1"
+                        className="text-[10px] text-cyan-700 dark:text-cyan-400 hover:underline font-semibold ml-1 cursor-pointer"
                       >
                         {isViewingPassword ? "Hide" : "Show"}
                       </button>
                     </div>
                   )}
+
+                  {/* Assigned Subjects Count & Quick Edit for ATO */}
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950/80 text-cyan-800 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-800">
+                      {(st.assignedSubjects || ALL_PPLH_SUBJECTS.map((s) => s.code)).length} of 8 Subjects Active
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenSubjectModal(st)}
+                      className="text-[11px] font-bold text-cyan-700 dark:text-cyan-400 hover:underline flex items-center gap-1 cursor-pointer"
+                    >
+                      <Edit3 className="w-3 h-3" />
+                      <span>Edit Subjects</span>
+                    </button>
+                  </div>
 
                   <div className="mt-3 flex items-center gap-4 text-xs text-slate-600 dark:text-slate-400">
                     <span>Mocks: <strong className="text-slate-900 dark:text-white">{st.completedMocks}</strong></span>
@@ -540,6 +725,120 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
           })}
         </div>
       </div>
+
+      {/* Edit Cadet Assigned Subjects Modal */}
+      {subjectModalStudent && (
+        <ModalPortal isOpen={!!subjectModalStudent} onClose={() => setSubjectModalStudent(null)} maxWidth="max-w-xl">
+          <div className="relative p-6 bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setSubjectModalStudent(null)}
+              className="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              title="Close (Esc)"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="flex items-center gap-2.5 mb-1">
+              <div className="w-8 h-8 rounded-xl bg-cyan-100 dark:bg-cyan-950/80 text-cyan-700 dark:text-cyan-300 flex items-center justify-center font-bold">
+                <BookOpen className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="font-bold text-slate-900 dark:text-white text-base">
+                  Manage Syllabus Subjects
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                  {subjectModalStudent.name} • {subjectModalStudent.email}
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-slate-300 my-4 leading-relaxed">
+              Select which ground school subjects apply to this cadet. Unselected subjects will be immediately removed from the student’s portal, diagnostics, practice sessions, and mock exams.
+            </p>
+
+            {subjectSuccessMsg && (
+              <div className="mb-4 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-2 font-semibold animate-fadeIn">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+                <span>{subjectSuccessMsg}</span>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                Active Subjects ({editingStudentSubjects.length} of 8)
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingStudentSubjects(ALL_PPLH_SUBJECTS.map((s) => s.code))}
+                  className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 text-[10px] font-bold transition-colors cursor-pointer"
+                >
+                  Select All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingStudentSubjects([])}
+                  className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 text-[10px] font-bold transition-colors cursor-pointer"
+                >
+                  Clear All
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-6">
+              {ALL_PPLH_SUBJECTS.map((sub) => {
+                const isChecked = editingStudentSubjects.includes(sub.code);
+                return (
+                  <label
+                    key={sub.code}
+                    className={`p-3 rounded-xl border text-xs flex items-center gap-3 transition-all cursor-pointer ${
+                      isChecked
+                        ? "border-cyan-500/70 bg-cyan-50/60 dark:bg-cyan-950/40 text-slate-900 dark:text-white font-semibold"
+                        : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-400 opacity-60"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={(e) => {
+                        const next = e.target.checked
+                          ? [...editingStudentSubjects, sub.code]
+                          : editingStudentSubjects.filter((c) => c !== sub.code);
+                        setEditingStudentSubjects(next);
+                      }}
+                      className="w-4 h-4 rounded text-cyan-600 focus:ring-cyan-500 border-slate-300"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <span className="font-mono text-[10px] font-bold px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 mr-1.5">
+                        {sub.code}
+                      </span>
+                      <span className="text-xs truncate">{sub.shortName}</span>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+
+            <div className="pt-4 border-t border-canvas-border dark:border-slate-800 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setSubjectModalStudent(null)}
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveStudentSubjects}
+                className="px-5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-black text-xs shadow-glow transition-all cursor-pointer"
+              >
+                Save Subject Assignments
+              </button>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { UserProfile, UserAccessStatus, UserRole } from "@/types";
+import { UserProfile, UserAccessStatus, UserRole, SubjectCode } from "@/types";
 import { ProfileManager } from "./profileManager";
 
 const USERS_STORAGE_KEY = "rotorcraft_all_users";
@@ -178,6 +178,7 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     bio: "Chief Flight Instructor overseeing 14 PPL(H) rotary flight cadets.",
     access_expires_at: "2028-12-31T00:00:00Z",
     active_pass_type: "ATO_BUNDLE",
+    canAddUsers: true,
     createdAt: "2026-01-10T08:00:00Z",
     lastLoginAt: "2026-11-12T08:45:00Z",
   },
@@ -195,6 +196,7 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     bio: "Director of Ground Training, Cape Town coastal rotary academy.",
     access_expires_at: "2028-12-31T00:00:00Z",
     active_pass_type: "ATO_BUNDLE",
+    canAddUsers: true,
     createdAt: "2026-02-01T09:00:00Z",
     lastLoginAt: "2026-11-11T14:15:00Z",
   },
@@ -214,6 +216,7 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     bio: "ATO Ground School Administrator.",
     access_expires_at: "2027-01-31T00:00:00Z",
     active_pass_type: "ATO_BUNDLE",
+    canAddUsers: false,
     createdAt: "2026-03-15T08:00:00Z",
     lastLoginAt: "2026-10-28T16:00:00Z",
   },
@@ -229,6 +232,7 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     bio: "Platform Super Admin managing rotary ground school syllabus and question banks.",
     access_expires_at: "2030-01-01T00:00:00Z",
     active_pass_type: "ADMIN",
+    canAddUsers: true,
     createdAt: "2026-01-01T00:00:00Z",
     lastLoginAt: "2026-11-12T11:00:00Z",
   },
@@ -244,10 +248,13 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     bio: "Syllabus Compliance & Technical Content Auditor.",
     access_expires_at: "2030-01-01T00:00:00Z",
     active_pass_type: "ADMIN",
+    canAddUsers: false,
     createdAt: "2026-01-01T00:00:00Z",
     lastLoginAt: "2026-11-10T12:00:00Z",
   },
 ];
+
+export const INITIAL_USERS = INITIAL_SYSTEM_USERS;
 
 export class UserManager {
   private static isBrowser(): boolean {
@@ -295,11 +302,30 @@ export class UserManager {
     return this.getAllUsers().find((u) => u.id === id);
   }
 
+  public static getCurrentUser(): UserProfile | null {
+    if (!this.isBrowser()) return null;
+    const active = ProfileManager.getProfile();
+    if (!active || !active.id) return null;
+    return this.getUserById(active.id) || active;
+  }
+
+  public static isEmailTaken(email: string, excludeUserId?: string): boolean {
+    if (!email) return false;
+    const clean = email.trim().toLowerCase();
+    const users = this.getAllUsers();
+    return users.some((u) => u.email.trim().toLowerCase() === clean && u.id !== excludeUserId);
+  }
+
   public static createUser(userData: Omit<UserProfile, "id">): UserProfile {
+    if (this.isEmailTaken(userData.email)) {
+      throw new Error("A user with this email address already exists. Emails must be strictly unique.");
+    }
     const users = this.getAllUsers();
     const initials = userData.name
       ? userData.name.trim().split(/\s+/).map((n) => n[0]).slice(0, 2).join("").toUpperCase()
       : "XX";
+
+    const defaultSubjects: SubjectCode[] = ['POF_H', 'ATG_H', 'FPP_H', 'ALW_H', 'MET_H', 'HP_H', 'NAV_H', 'COM_H'];
 
     const newUser: UserProfile = {
       ...userData,
@@ -308,6 +334,11 @@ export class UserManager {
       avatarInitials: userData.avatarInitials || initials,
       createdAt: new Date().toISOString(),
       lastLoginAt: "Never",
+      assignedSubjects: userData.assignedSubjects && userData.assignedSubjects.length > 0
+        ? userData.assignedSubjects
+        : defaultSubjects,
+      password: userData.password || userData.initialPassword || "Rotorcraft2026!",
+      initialPassword: userData.initialPassword || userData.password || "Rotorcraft2026!",
     };
 
     const updated = [newUser, ...users];
@@ -316,6 +347,9 @@ export class UserManager {
   }
 
   public static updateUser(id: string, updates: Partial<UserProfile>): UserProfile | null {
+    if (updates.email && this.isEmailTaken(updates.email, id)) {
+      throw new Error("A user with this email address already exists. Emails must be strictly unique.");
+    }
     const users = this.getAllUsers();
     const idx = users.findIndex((u) => u.id === id);
     if (idx === -1) return null;
@@ -338,7 +372,8 @@ export class UserManager {
     this.saveUsers(users);
 
     // Sync active student profile if updated
-    if (id === "usr_student_01") {
+    const active = ProfileManager.getProfile();
+    if (id === "usr_student_01" || active?.id === id) {
       ProfileManager.saveProfile(updates);
     }
 
@@ -405,6 +440,14 @@ export class UserManager {
     return true;
   }
 
+  public static canUserAddUsers(userOrId: UserProfile | string): boolean {
+    const user = typeof userOrId === "string" ? this.getUserById(userOrId) : userOrId;
+    if (!user) return false;
+    // Admins and ATO Managers default to true unless explicitly restricted
+    if (user.role === "STUDENT") return false;
+    return user.canAddUsers !== false;
+  }
+
   public static resetToDefaults(): void {
     if (!this.isBrowser()) return;
     localStorage.removeItem(USERS_STORAGE_KEY);
@@ -416,6 +459,13 @@ export class UserManager {
     try {
       localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
       window.dispatchEvent(new Event("rotorcraft_users_updated"));
+
+      // Async sync with server API for cross-device persistence
+      fetch("/api/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(users),
+      }).catch(() => {});
     } catch (err) {
       console.error("Failed to save users:", err);
     }

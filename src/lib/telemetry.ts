@@ -25,7 +25,19 @@ export interface SubjectScoreTelemetry {
   totalAnswered: number;
 }
 
-// Default baseline subject scores
+// Zero-baseline default subject scores for fresh user profiles
+export const EMPTY_SUBJECT_SCORES: Record<SubjectCode, SubjectScoreTelemetry> = {
+  POF_H: { code: "POF_H", score: 0, hours: 0, totalAnswered: 0 },
+  ATG_H: { code: "ATG_H", score: 0, hours: 0, totalAnswered: 0 },
+  FPP_H: { code: "FPP_H", score: 0, hours: 0, totalAnswered: 0 },
+  ALW_H: { code: "ALW_H", score: 0, hours: 0, totalAnswered: 0 },
+  MET_H: { code: "MET_H", score: 0, hours: 0, totalAnswered: 0 },
+  HP_H: { code: "HP_H", score: 0, hours: 0, totalAnswered: 0 },
+  NAV_H: { code: "NAV_H", score: 0, hours: 0, totalAnswered: 0 },
+  COM_H: { code: "COM_H", score: 0, hours: 0, totalAnswered: 0 },
+};
+
+// Default baseline subject scores for demo persona (usr_student_01)
 const DEFAULT_SUBJECT_SCORES: Record<SubjectCode, SubjectScoreTelemetry> = {
   POF_H: { code: "POF_H", score: 79, hours: 14.5, totalAnswered: 45 },
   ATG_H: { code: "ATG_H", score: 82, hours: 8.2, totalAnswered: 32 },
@@ -369,26 +381,51 @@ export class TelemetryManager {
     return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
   }
 
+  private static getActiveUserId(): string {
+    if (!this.isBrowser()) return "usr_student_01";
+    try {
+      const raw = localStorage.getItem("rotorcraft_user_profile");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed.id) return parsed.id;
+      }
+    } catch {}
+    return "usr_student_01";
+  }
+
+  private static getUserKey(baseKey: string, userId?: string): string {
+    const uid = userId || this.getActiveUserId();
+    return `${baseKey}_${uid}`;
+  }
+
   // --- Sub-Topic Performance ---
-  public static getSubTopicPerformance(): Record<string, SubTopicPerformance> {
-    if (!this.isBrowser()) return { ...MOCK_PERFORMANCE_HISTORY };
+  public static getSubTopicPerformance(userId?: string): Record<string, SubTopicPerformance> {
+    const uid = userId || this.getActiveUserId();
+    if (!this.isBrowser()) {
+      return uid === "usr_student_01" ? { ...MOCK_PERFORMANCE_HISTORY } : {};
+    }
 
     try {
-      const raw = localStorage.getItem(STORAGE_KEYS.SUBTOPIC_PERF);
-      if (!raw) {
-        // Seed baseline
-        localStorage.setItem(STORAGE_KEYS.SUBTOPIC_PERF, JSON.stringify(MOCK_PERFORMANCE_HISTORY));
+      const key = this.getUserKey(STORAGE_KEYS.SUBTOPIC_PERF, uid);
+      const raw = localStorage.getItem(key);
+      if (raw) return JSON.parse(raw);
+
+      if (uid === "usr_student_01") {
+        const legacy = localStorage.getItem(STORAGE_KEYS.SUBTOPIC_PERF);
+        if (legacy) return JSON.parse(legacy);
         return { ...MOCK_PERFORMANCE_HISTORY };
       }
-      return JSON.parse(raw);
+
+      // New users start completely clean with 0 subtopic records
+      return {};
     } catch (e) {
-      return { ...MOCK_PERFORMANCE_HISTORY };
+      return uid === "usr_student_01" ? { ...MOCK_PERFORMANCE_HISTORY } : {};
     }
   }
 
-  public static getWeakSubTopics(): SubTopicPerformance[] {
-    const all = this.getSubTopicPerformance();
-    return Object.values(all).filter((t) => t.percentage < 75);
+  public static getWeakSubTopics(userId?: string): SubTopicPerformance[] {
+    const all = this.getSubTopicPerformance(userId);
+    return Object.values(all).filter((t) => (t.total_attempted || 0) > 0 && t.percentage < 75);
   }
 
   // Record an answered question (called in Practice, Mock, and Weak-area drill)
@@ -399,11 +436,13 @@ export class TelemetryManager {
     subTopicName: string;
     isCorrect: boolean;
     timeSpentSeconds?: number;
+    userId?: string;
   }) {
     if (!this.isBrowser()) return;
+    const uid = params.userId || this.getActiveUserId();
 
     try {
-      const history = this.getSubTopicPerformance();
+      const history = this.getSubTopicPerformance(uid);
       const existing = history[params.subTopicId] || {
         sub_topic_id: params.subTopicId,
         sub_topic_name: params.subTopicName,
@@ -422,13 +461,13 @@ export class TelemetryManager {
       existing.status = existing.percentage >= 75 ? "PROFICIENT" : "WEAK";
 
       history[params.subTopicId] = existing;
-      localStorage.setItem(STORAGE_KEYS.SUBTOPIC_PERF, JSON.stringify(history));
+      localStorage.setItem(this.getUserKey(STORAGE_KEYS.SUBTOPIC_PERF, uid), JSON.stringify(history));
 
       // Update question-level tracking
-      this.recordQuestionHistory(params.questionId, params.isCorrect);
+      this.recordQuestionHistory(params.questionId, params.isCorrect, uid);
 
       // Update subject aggregate score
-      this.recalculateSubjectScore(params.subjectCode, params.isCorrect, params.timeSpentSeconds || 30);
+      this.recalculateSubjectScore(params.subjectCode, params.isCorrect, params.timeSpentSeconds || 30, uid);
 
       // Trigger custom storage event so active dashboard updates in real time
       window.dispatchEvent(new Event("rotorcraft_telemetry_updated"));
@@ -438,20 +477,22 @@ export class TelemetryManager {
   }
 
   // --- Question History (For targeted drills) ---
-  public static getQuestionHistory(): Record<string, QuestionAttemptRecord> {
+  public static getQuestionHistory(userId?: string): Record<string, QuestionAttemptRecord> {
     if (!this.isBrowser()) return {};
+    const uid = userId || this.getActiveUserId();
     try {
-      const raw = localStorage.getItem(STORAGE_KEYS.QUESTION_HISTORY);
+      const raw = localStorage.getItem(this.getUserKey(STORAGE_KEYS.QUESTION_HISTORY, uid));
       return raw ? JSON.parse(raw) : {};
     } catch {
       return {};
     }
   }
 
-  private static recordQuestionHistory(questionId: string, isCorrect: boolean) {
+  private static recordQuestionHistory(questionId: string, isCorrect: boolean, userId?: string) {
     if (!this.isBrowser()) return;
+    const uid = userId || this.getActiveUserId();
     try {
-      const qHist = this.getQuestionHistory();
+      const qHist = this.getQuestionHistory(uid);
       const item = qHist[questionId] || {
         questionId,
         attempts: 0,
@@ -462,79 +503,101 @@ export class TelemetryManager {
       if (isCorrect) item.correctCount += 1;
       item.lastAttemptedAt = new Date().toISOString();
       qHist[questionId] = item;
-      localStorage.setItem(STORAGE_KEYS.QUESTION_HISTORY, JSON.stringify(qHist));
+      localStorage.setItem(this.getUserKey(STORAGE_KEYS.QUESTION_HISTORY, uid), JSON.stringify(qHist));
     } catch (err) {
       console.error(err);
     }
   }
 
   // --- Subject Aggregate Scores ---
-  public static getSubjectScores(): Record<SubjectCode, SubjectScoreTelemetry> {
-    if (!this.isBrowser()) return { ...DEFAULT_SUBJECT_SCORES };
+  public static getSubjectScores(userId?: string): Record<SubjectCode, SubjectScoreTelemetry> {
+    const uid = userId || this.getActiveUserId();
+    if (!this.isBrowser()) {
+      return uid === "usr_student_01" ? { ...DEFAULT_SUBJECT_SCORES } : { ...EMPTY_SUBJECT_SCORES };
+    }
     try {
-      const raw = localStorage.getItem(STORAGE_KEYS.SUBJECT_SCORES);
-      if (!raw) {
-        localStorage.setItem(STORAGE_KEYS.SUBJECT_SCORES, JSON.stringify(DEFAULT_SUBJECT_SCORES));
+      const key = this.getUserKey(STORAGE_KEYS.SUBJECT_SCORES, uid);
+      const raw = localStorage.getItem(key);
+      if (raw) return JSON.parse(raw);
+
+      if (uid === "usr_student_01") {
+        const legacy = localStorage.getItem(STORAGE_KEYS.SUBJECT_SCORES);
+        if (legacy) return JSON.parse(legacy);
         return { ...DEFAULT_SUBJECT_SCORES };
       }
-      return JSON.parse(raw);
+
+      // New users have strictly 0 baseline for all subjects until tests are taken
+      return { ...EMPTY_SUBJECT_SCORES };
     } catch {
-      return { ...DEFAULT_SUBJECT_SCORES };
+      return uid === "usr_student_01" ? { ...DEFAULT_SUBJECT_SCORES } : { ...EMPTY_SUBJECT_SCORES };
     }
   }
 
-  private static recalculateSubjectScore(subjectCode: SubjectCode, isCorrect: boolean, timeSpentSeconds: number) {
+  private static recalculateSubjectScore(subjectCode: SubjectCode, isCorrect: boolean, timeSpentSeconds: number, userId?: string) {
     if (!this.isBrowser()) return;
+    const uid = userId || this.getActiveUserId();
     try {
-      const scores = this.getSubjectScores();
+      const scores = this.getSubjectScores(uid);
       const current = scores[subjectCode] || {
         code: subjectCode,
-        score: 75,
-        hours: 2.0,
+        score: 0,
+        hours: 0,
         totalAnswered: 0,
       };
 
-      current.totalAnswered += 1;
-      // Weighted moving average update: smooth trend based on recent result
+      current.totalAnswered = (current.totalAnswered || 0) + 1;
       const weight = Math.min(0.2, 1 / current.totalAnswered);
       const targetScore = isCorrect ? 100 : 0;
       current.score = Math.round(current.score * (1 - weight) + targetScore * weight);
       current.hours = parseFloat((current.hours + timeSpentSeconds / 3600).toFixed(2));
 
       scores[subjectCode] = current;
-      localStorage.setItem(STORAGE_KEYS.SUBJECT_SCORES, JSON.stringify(scores));
+      localStorage.setItem(this.getUserKey(STORAGE_KEYS.SUBJECT_SCORES, uid), JSON.stringify(scores));
     } catch (err) {
       console.error(err);
     }
   }
 
   // --- Test Sessions (Mock exams, practice tests & drills) ---
-  public static getTestSessions(): TestSession[] {
-    if (!this.isBrowser()) return DEFAULT_TEST_SESSIONS;
+  public static getTestSessions(userId?: string): TestSession[] {
+    const uid = userId || this.getActiveUserId();
+    if (!this.isBrowser()) {
+      return uid === "usr_student_01" ? DEFAULT_TEST_SESSIONS : [];
+    }
     try {
-      const raw = localStorage.getItem(STORAGE_KEYS.TEST_SESSIONS);
-      if (!raw) {
-        localStorage.setItem(STORAGE_KEYS.TEST_SESSIONS, JSON.stringify(DEFAULT_TEST_SESSIONS));
+      const key = this.getUserKey(STORAGE_KEYS.TEST_SESSIONS, uid);
+      const raw = localStorage.getItem(key);
+      if (raw) return JSON.parse(raw);
+
+      if (uid === "usr_student_01") {
+        const legacy = localStorage.getItem(STORAGE_KEYS.TEST_SESSIONS);
+        if (legacy) return JSON.parse(legacy);
         return DEFAULT_TEST_SESSIONS;
       }
-      return JSON.parse(raw);
+
+      return [];
     } catch {
-      return DEFAULT_TEST_SESSIONS;
+      return uid === "usr_student_01" ? DEFAULT_TEST_SESSIONS : [];
     }
   }
 
   // Retrieve test sessions for a subject with chronological order progression delta
-  public static getSessionsForSubject(subjectCode: SubjectCode): {
+  public static getSessionsForSubject(subjectCode: SubjectCode, userId?: string): {
     session: TestSession;
     attemptNumber: number;
     scoreDelta: number | null; // difference from previous most recent attempt
   }[] {
-    const all = this.getTestSessions();
+    const uid = userId || this.getActiveUserId();
+    const all = this.getTestSessions(uid);
     let matching = all.filter((s) => s.subject_code === subjectCode);
 
-    // If none found in storage for this subject, fall back to baseline seeded sessions
+    // If none found in storage for this subject and usr_student_01, fall back to baseline seeded sessions
     if (matching.length === 0) {
-      matching = DEFAULT_TEST_SESSIONS.filter((s) => s.subject_code === subjectCode);
+      if (uid === "usr_student_01") {
+        matching = DEFAULT_TEST_SESSIONS.filter((s) => s.subject_code === subjectCode);
+      } else {
+        return [];
+      }
     }
 
     // Sort chronologically (oldest to newest) to accurately compute the progression delta
@@ -561,20 +624,22 @@ export class TelemetryManager {
 
   public static saveTestSession(session: TestSession) {
     if (!this.isBrowser()) return;
+    const uid = session.user_id || this.getActiveUserId();
     try {
-      const sessions = this.getTestSessions();
+      const sessions = this.getTestSessions(uid);
       sessions.unshift(session); // prepend newest
-      localStorage.setItem(STORAGE_KEYS.TEST_SESSIONS, JSON.stringify(sessions));
+      localStorage.setItem(this.getUserKey(STORAGE_KEYS.TEST_SESSIONS, uid), JSON.stringify(sessions));
 
       // Also update overall stats if mock exam
       if (session.subject_code) {
-        const scores = this.getSubjectScores();
+        const scores = this.getSubjectScores(uid);
         const cur = scores[session.subject_code];
         if (cur) {
-          // blend mock exam result strongly
-          cur.score = Math.round(cur.score * 0.7 + session.score_percentage * 0.3);
+          cur.score = (cur.totalAnswered || 0) > 0
+            ? Math.round(cur.score * 0.7 + session.score_percentage * 0.3)
+            : Math.round(session.score_percentage);
           scores[session.subject_code] = cur;
-          localStorage.setItem(STORAGE_KEYS.SUBJECT_SCORES, JSON.stringify(scores));
+          localStorage.setItem(this.getUserKey(STORAGE_KEYS.SUBJECT_SCORES, uid), JSON.stringify(scores));
         }
       }
 
@@ -584,18 +649,69 @@ export class TelemetryManager {
     }
   }
 
+  // Strictly calculate study duration based upon actual time spent on the platform completing Practice, Drill or Mock
+  public static getActualStudyDurationForSubject(subjectCode: SubjectCode, userId?: string): number {
+    const uid = userId || this.getActiveUserId();
+    const sessions = this.getTestSessions(uid).filter((s) => s.subject_code === subjectCode);
+    if (sessions.length === 0) return 0;
+    let totalSeconds = 0;
+    for (const s of sessions) {
+      if (s.completed_at && s.started_at) {
+        const diff = (new Date(s.completed_at).getTime() - new Date(s.started_at).getTime()) / 1000;
+        if (diff > 0 && diff < 86400) {
+          totalSeconds += diff;
+          continue;
+        }
+      }
+      if (s.answers && s.answers.length > 0) {
+        totalSeconds += s.answers.reduce((acc, a) => acc + (a.time_spent_seconds || 0), 0);
+      } else {
+        totalSeconds += 1200;
+      }
+    }
+    return parseFloat((totalSeconds / 3600).toFixed(1));
+  }
+
+  // Total actual study hours strictly verified from telemetry
+  public static getTotalActualStudyHours(userId?: string): number {
+    const uid = userId || this.getActiveUserId();
+    const sessions = this.getTestSessions(uid);
+    if (sessions.length === 0) return 0;
+    let totalSeconds = 0;
+    for (const s of sessions) {
+      if (s.completed_at && s.started_at) {
+        const diff = (new Date(s.completed_at).getTime() - new Date(s.started_at).getTime()) / 1000;
+        if (diff > 0 && diff < 86400) {
+          totalSeconds += diff;
+          continue;
+        }
+      }
+      if (s.answers && s.answers.length > 0) {
+        totalSeconds += s.answers.reduce((acc, a) => acc + (a.time_spent_seconds || 0), 0);
+      } else {
+        totalSeconds += 1200;
+      }
+    }
+    return parseFloat((totalSeconds / 3600).toFixed(1));
+  }
+
   // Overall student average across all 8 subjects
-  public static getOverallAverage(): number {
-    const scores = this.getSubjectScores();
+  public static getOverallAverage(userId?: string): number {
+    const scores = this.getSubjectScores(userId);
     const vals = Object.values(scores);
-    if (vals.length === 0) return 0;
-    const sum = vals.reduce((acc, s) => acc + s.score, 0);
+    const totalAnswered = vals.reduce((acc, s) => acc + (s.totalAnswered || 0), 0);
+    if (totalAnswered === 0) return 0;
+    const scoredVals = vals.filter((s) => (s.totalAnswered || 0) > 0);
+    if (scoredVals.length === 0) return 0;
+    const sum = scoredVals.reduce((acc, s) => acc + s.score, 0);
     return parseFloat((sum / vals.length).toFixed(1));
   }
 
   // Total study hours
-  public static getTotalStudyHours(): number {
-    const scores = this.getSubjectScores();
+  public static getTotalStudyHours(userId?: string): number {
+    const scores = this.getSubjectScores(userId);
     return Object.values(scores).reduce((acc, s) => acc + s.hours, 0);
   }
 }
+
+export const TelemetryStore = TelemetryManager;

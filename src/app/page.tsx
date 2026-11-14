@@ -1,8 +1,9 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { Navbar } from "@/components/navigation/Navbar";
+import { ModalPortal } from "@/components/ui/ModalPortal";
 import { SUBJECTS } from "@/lib/data/subjects";
 import { 
   RotateCw, 
@@ -19,10 +20,169 @@ import {
   Gauge,
   Sparkles,
   PlaneTakeoff,
-  Users
+  Users,
+  X,
+  Clock,
+  Check,
+  RotateCcw
 } from "lucide-react";
 
+interface MockSimulatorQuestion {
+  id: string;
+  subject: string;
+  topic: string;
+  question: string;
+  options: { id: string; text: string; isCorrect: boolean }[];
+  rationale: string;
+}
+
+const DEMO_QUESTIONS: MockSimulatorQuestion[] = [
+  {
+    id: "DEMO-001",
+    subject: "Principles of Flight - Helicopter",
+    topic: "Dissymmetry of Lift & Blade Flapping",
+    question: "In forward flight, the advancing blade experiences a higher relative wind velocity than the retreating blade. How does the rotor system automatically eliminate this dissymmetry of lift?",
+    options: [
+      { id: "A", text: "The advancing blade flaps upward (decreasing angle of attack) while the retreating blade flaps downward (increasing angle of attack).", isCorrect: true },
+      { id: "B", text: "The pilot must continuously push forward cyclic to mechanically cancel out advancing blade lift.", isCorrect: false },
+      { id: "C", text: "The tail rotor automatically increases collective pitch to compensate for advancing blade velocity.", isCorrect: false },
+      { id: "D", text: "Centrifugal force pulls both blades downward into a rigid horizontal plane.", isCorrect: false },
+    ],
+    rationale: "Blade flapping balances lift across the rotor disc: advancing blade flaps up, reducing induced angle of attack and lift; retreating blade flaps down, increasing induced angle of attack and lift.",
+  },
+  {
+    id: "DEMO-002",
+    subject: "Principles of Flight - Helicopter",
+    topic: "Vortex Ring State (Settling with Power)",
+    question: "Which combination of aerodynamic conditions is required to inadvertently enter a Vortex Ring State (VRS)?",
+    options: [
+      { id: "A", text: "Descent rate > 300 fpm, airspeed below ETL (< 30 kts), and engine power applied (20-100%).", isCorrect: true },
+      { id: "B", text: "High forward airspeed (> 90 kts) with zero collective pitch applied.", isCorrect: false },
+      { id: "C", text: "Rapid pedal turn into a quartering tailwind during high-speed cruise.", isCorrect: false },
+      { id: "D", text: "Autorotation descent with the engine completely disengaged.", isCorrect: false },
+    ],
+    rationale: "VRS occurs when settling in one's own rotor downwash: requires descent rate > 300 fpm, slow airspeed (< ETL), and power applied.",
+  },
+  {
+    id: "DEMO-003",
+    subject: "Principles of Flight - Helicopter",
+    topic: "Gyroscopic Precession & Phase Lag",
+    question: "Because of gyroscopic precession, if an aerodynamic force or cyclic input increases blade pitch at the 12 o'clock position (nose of helicopter) on a counter-clockwise rotating rotor system, where does the maximum upward blade deflection occur?",
+    options: [
+      { id: "A", text: "At the 9 o'clock position (left side of rotor disc).", isCorrect: true },
+      { id: "B", text: "At the 3 o'clock position (right side of rotor disc).", isCorrect: false },
+      { id: "C", text: "At the 6 o'clock position (aft rotor disc).", isCorrect: false },
+      { id: "D", text: "Directly over the 12 o'clock nose position.", isCorrect: false },
+    ],
+    rationale: "Gyroscopic precession causes rotating bodies to exhibit maximum deflection 90 degrees later in the direction of rotation (12 o'clock input manifests at 9 o'clock in a counter-clockwise system).",
+  },
+  {
+    id: "DEMO-004",
+    subject: "Principles of Flight - Helicopter",
+    topic: "Rotor Coning Angle & Centrifugal Force",
+    question: "What primary opposing forces determine the resultant coning angle of a helicopter's main rotor blades?",
+    options: [
+      { id: "A", text: "Aerodynamic lift force acting upward vs. centrifugal force acting outward along the blade span.", isCorrect: true },
+      { id: "B", text: "Engine torque acting clockwise vs. airframe parasite drag acting aft.", isCorrect: false },
+      { id: "C", text: "Tail rotor thrust acting sideways vs. main rotor collective pitch.", isCorrect: false },
+      { id: "D", text: "Atmospheric density altitude vs. cyclic stick friction.", isCorrect: false },
+    ],
+    rationale: "Lift tends to bend the blades upward, while high RPM centrifugal force tends to keep the blades in a horizontal plane; the equilibrium balance creates the coning angle.",
+  },
+  {
+    id: "DEMO-005",
+    subject: "Aircraft Technical General (Helicopter)",
+    topic: "Free-Wheeling Unit & Transmission",
+    question: "What is the critical mechanical function of the free-wheeling unit (sprag clutch) located between the engine and the rotor drive system?",
+    options: [
+      { id: "A", text: "It allows the main and tail rotors to continue spinning freely at full RPM during engine failure or autorotation.", isCorrect: true },
+      { id: "B", text: "It prevents rotor RPM from ever exceeding 100% during high-power climbs.", isCorrect: false },
+      { id: "C", text: "It electronically links cyclic pitch to the engine throttle governor.", isCorrect: false },
+      { id: "D", text: "It provides hydraulic power assistance to the swashplate actuators.", isCorrect: false },
+    ],
+    rationale: "The free-wheeling unit automatically disengages the engine from the transmission when engine RPM drops below rotor RPM, enabling autorotation without engine drag.",
+  },
+];
+
 export default function HomePage() {
+  const [simulatorMode, setSimulatorMode] = useState<"PRACTICE" | "MOCK" | null>(null);
+  const [currentQIndex, setCurrentQIndex] = useState(0);
+  const [selectedOptions, setSelectedOptions] = useState<Record<number, string>>({});
+  const [isAnswerSubmitted, setIsAnswerSubmitted] = useState<Record<number, boolean>>({});
+  const [mockTimeRemaining, setMockTimeRemaining] = useState(900); // 15 mins
+  const [isCompleted, setIsCompleted] = useState(false);
+
+  // Countdown timer for Mock Mode
+  useEffect(() => {
+    if (simulatorMode !== "MOCK" || isCompleted) return;
+    const timer = setInterval(() => {
+      setMockTimeRemaining((prev) => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          handleFinishSimulator();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [simulatorMode, isCompleted]);
+
+  const handleStartSimulator = (mode: "PRACTICE" | "MOCK") => {
+    setSimulatorMode(mode);
+    setCurrentQIndex(0);
+    setSelectedOptions({});
+    setIsAnswerSubmitted({});
+    setMockTimeRemaining(900);
+    setIsCompleted(false);
+  };
+
+  const handleCloseSimulator = () => {
+    setSimulatorMode(null);
+    setSelectedOptions({});
+    setIsAnswerSubmitted({});
+    setIsCompleted(false);
+  };
+
+  const handleSelectOption = (optionId: string) => {
+    if (isCompleted) return;
+    setSelectedOptions((prev) => ({
+      ...prev,
+      [currentQIndex]: optionId,
+    }));
+  };
+
+  const handleSubmitPracticeAnswer = () => {
+    setIsAnswerSubmitted((prev) => ({
+      ...prev,
+      [currentQIndex]: true,
+    }));
+  };
+
+  const handleFinishSimulator = () => {
+    setIsCompleted(true);
+  };
+
+  const currentQ = DEMO_QUESTIONS[currentQIndex];
+
+  // Results calculation
+  const totalQuestions = DEMO_QUESTIONS.length;
+  let correctCount = 0;
+  DEMO_QUESTIONS.forEach((q, idx) => {
+    const chosen = selectedOptions[idx];
+    const correctOpt = q.options.find((o) => o.isCorrect);
+    if (chosen && correctOpt && chosen === correctOpt.id) {
+      correctCount++;
+    }
+  });
+  const scorePercentage = Math.round((correctCount / totalQuestions) * 100);
+
+  const formatTimer = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-canvas">
       <Navbar />
@@ -55,24 +215,26 @@ export default function HomePage() {
               Generic aviation prep platforms default to fixed-wing examples, leaving helicopter students guessing. Rotorcraft Academy isolates rotary-wing dynamics across all 8 SACAA subjects—backed by an isolated, syllabus-grounded RAG AI Tutor.
             </p>
 
-            {/* CTA Buttons */}
+            {/* CTA Buttons - Open Screen-Centered Demo Simulators */}
             <div className="mt-8 flex flex-wrap items-center gap-4">
-              <Link
-                href="/student/practice"
-                className="inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-6 py-3.5 text-sm font-bold text-indigo-950 hover:bg-cyan-400 transition-all shadow-glow"
+              <button
+                type="button"
+                onClick={() => handleStartSimulator("PRACTICE")}
+                className="inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-6 py-3.5 text-sm font-bold text-indigo-950 hover:bg-cyan-400 transition-all shadow-glow cursor-pointer"
               >
                 <Sparkles className="w-4 h-4 text-indigo-950" />
                 <span>Launch Practice Engine</span>
                 <ChevronRight className="w-4 h-4" />
-              </Link>
+              </button>
 
-              <Link
-                href="/student/mock-exam"
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-indigo-950/70 px-6 py-3.5 text-sm font-semibold text-white hover:bg-indigo-800 transition-all"
+              <button
+                type="button"
+                onClick={() => handleStartSimulator("MOCK")}
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-indigo-950/70 px-6 py-3.5 text-sm font-semibold text-white hover:bg-indigo-800 transition-all cursor-pointer"
               >
                 <Gauge className="w-4 h-4 text-cyan-400" />
                 <span>SACAA Timed Mock Simulator</span>
-              </Link>
+              </button>
             </div>
 
             {/* Key Regulatory Trust Metrics */}
@@ -269,31 +431,232 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="mt-auto bg-indigo-900 text-slate-400 py-12 border-t border-indigo-950 text-xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <div className="h-7 w-7 rounded-lg bg-indigo-800 text-cyan-400 flex items-center justify-center font-bold">
-              <RotateCw className="w-4 h-4" />
+      {/* POPUP SIMULATOR MODAL (Screen-Centered via ModalPortal, Resets Completely, Non-Persistent) */}
+      {simulatorMode && (
+        <ModalPortal>
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-2xl w-full p-6 sm:p-7 max-h-[92vh] overflow-y-auto animate-fadeIn">
+            {/* Header */}
+            <div className="flex items-center justify-between pb-4 mb-4 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-cyan-100 dark:bg-cyan-950/80 text-cyan-700 dark:text-cyan-300 flex items-center justify-center font-bold">
+                  {simulatorMode === "PRACTICE" ? <Sparkles className="w-5 h-5" /> : <Gauge className="w-5 h-5" />}
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950/80 text-cyan-800 dark:text-cyan-300">
+                      {simulatorMode === "PRACTICE" ? "GUEST PRACTICE ENGINE" : "TIMED MOCK SIMULATOR"}
+                    </span>
+                    <span className="text-[10px] text-slate-400 font-mono">Demo Mode • Temporary Data Only</span>
+                  </div>
+                  <h3 className="font-bold text-base text-slate-900 dark:text-white">
+                    {simulatorMode === "PRACTICE" ? "Rotary Helicopter Theory Practice" : "SACAA Timed Mock Exam Simulation"}
+                  </h3>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                {simulatorMode === "MOCK" && !isCompleted && (
+                  <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-indigo-950 text-cyan-400 font-mono text-xs font-bold border border-indigo-900">
+                    <Clock className="w-3.5 h-3.5 animate-pulse" />
+                    <span>{formatTimer(mockTimeRemaining)}</span>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={handleCloseSimulator}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
-            <span className="font-bold text-slate-200 text-sm">
-              ROTORCRAFT<span className="text-cyan-400">ACADEMY</span>
-            </span>
-            <span className="text-slate-500">• SACAA PPL(H) Specialist</span>
-          </div>
 
-          <div className="flex items-center gap-6">
-            <Link href="/syllabus" className="hover:text-white transition-colors">Syllabus</Link>
-            <Link href="/ato-program" className="hover:text-white transition-colors">Flight Schools</Link>
-            <Link href="/pricing" className="hover:text-white transition-colors">Pricing</Link>
-            <Link href="/login" className="hover:text-cyan-400 font-semibold transition-colors">Portal Login</Link>
-          </div>
+            {/* Modal Body */}
+            {isCompleted ? (
+              <div className="py-6 text-center space-y-4 animate-fadeIn">
+                <div className={`w-16 h-16 rounded-2xl flex items-center justify-center mx-auto ${
+                  scorePercentage >= 75 ? "bg-emerald-100 text-emerald-600" : "bg-amber-100 text-amber-600"
+                }`}>
+                  <Award className="w-9 h-9" />
+                </div>
+                <div>
+                  <span className="font-mono text-3xl font-black text-slate-900 dark:text-white">
+                    {scorePercentage}%
+                  </span>
+                  <div className={`text-xs font-bold font-mono uppercase mt-1 ${scorePercentage >= 75 ? "text-emerald-600" : "text-amber-600"}`}>
+                    {scorePercentage >= 75 ? "PASSED (≥ 75% Benchmark Met)" : "BELOW 75% PASS BENCHMARK"}
+                  </div>
+                  <div className="text-xs text-slate-500 font-mono mt-0.5">
+                    {correctCount} of {totalQuestions} Questions Correct
+                  </div>
+                </div>
 
-          <p className="text-slate-500">
-            © 2026 Rotorcraft Academy. All rights reserved.
-          </p>
-        </div>
-      </footer>
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 max-w-md mx-auto leading-relaxed">
+                  <strong>Temporary Simulator Notice:</strong> This guest simulator runs purely with mock data in memory. No questions, scores, or telemetry are stored to any permanent database, and everything resets when exited.
+                </div>
+
+                <div className="pt-3 flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => handleStartSimulator(simulatorMode)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Try Again (Reset)</span>
+                  </button>
+
+                  <Link
+                    href="/pricing"
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold text-xs shadow-glow transition-all"
+                  >
+                    <span>Sign Up for Full 8-Subject Access</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4 text-xs">
+                {/* Question Info Bar */}
+                <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-bold px-2 py-0.5 rounded bg-indigo-900 text-cyan-400">
+                      Q {currentQIndex + 1} / {totalQuestions}
+                    </span>
+                    <span className="font-bold text-slate-800 dark:text-slate-200">{currentQ.topic}</span>
+                  </div>
+                  <span className="text-[11px] text-slate-400 font-mono hidden sm:inline">{currentQ.subject}</span>
+                </div>
+
+                {/* Prompt */}
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-900 dark:text-white leading-relaxed">
+                  {currentQ.question}
+                </div>
+
+                {/* Options List */}
+                <div className="space-y-2">
+                  {currentQ.options.map((opt) => {
+                    const isSelected = selectedOptions[currentQIndex] === opt.id;
+                    const showFeedback = simulatorMode === "PRACTICE" && isAnswerSubmitted[currentQIndex];
+
+                    let optionStyle = "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 hover:border-slate-300";
+
+                    if (showFeedback) {
+                      if (opt.isCorrect) {
+                        optionStyle = "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-950 dark:text-emerald-100 font-bold";
+                      } else if (isSelected) {
+                        optionStyle = "border-red-500 bg-red-50 dark:bg-red-950/60 text-red-950 dark:text-red-100";
+                      } else {
+                        optionStyle = "opacity-50 border-slate-200 dark:border-slate-800";
+                      }
+                    } else if (isSelected) {
+                      optionStyle = "border-cyan-500 bg-cyan-50 dark:bg-cyan-950/60 text-indigo-950 dark:text-cyan-200 font-bold ring-1 ring-cyan-500";
+                    }
+
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleSelectOption(opt.id)}
+                        className={`w-full text-left p-3 rounded-xl border text-xs flex items-start gap-3 transition-all cursor-pointer ${optionStyle}`}
+                      >
+                        <span className={`w-6 h-6 rounded-lg flex items-center justify-center font-mono font-bold text-xs flex-shrink-0 border ${
+                          isSelected
+                            ? "bg-cyan-500 text-indigo-950 border-cyan-500"
+                            : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                        }`}>
+                          {opt.id}
+                        </span>
+                        <span className="flex-1 mt-0.5">{opt.text}</span>
+                        {showFeedback && opt.isCorrect && (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Practice Mode Rationale Display */}
+                {simulatorMode === "PRACTICE" && isAnswerSubmitted[currentQIndex] && (
+                  <div className="p-3.5 rounded-xl bg-cyan-50/80 dark:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-800 text-xs text-cyan-950 dark:text-cyan-200 animate-fadeIn">
+                    <strong className="block mb-1 text-[11px] uppercase tracking-wider text-cyan-800 dark:text-cyan-300">
+                      Aerodynamic Theory Rationale:
+                    </strong>
+                    <p className="leading-relaxed">{currentQ.rationale}</p>
+                  </div>
+                )}
+
+                {/* Mock Mode Question Grid Navigation */}
+                {simulatorMode === "MOCK" && (
+                  <div className="flex items-center gap-2 pt-2">
+                    <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Jump To:</span>
+                    <div className="flex items-center gap-1.5">
+                      {DEMO_QUESTIONS.map((_, qIdx) => (
+                        <button
+                          key={qIdx}
+                          type="button"
+                          onClick={() => setCurrentQIndex(qIdx)}
+                          className={`w-7 h-7 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer ${
+                            currentQIndex === qIdx
+                              ? "bg-cyan-500 text-indigo-950 ring-2 ring-cyan-400"
+                              : selectedOptions[qIdx]
+                              ? "bg-indigo-900 text-cyan-400"
+                              : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
+                          }`}
+                        >
+                          {qIdx + 1}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Bottom Navigation & Submission */}
+                <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setCurrentQIndex((prev) => Math.max(0, prev - 1))}
+                    disabled={currentQIndex === 0}
+                    className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 disabled:opacity-40 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer"
+                  >
+                    Previous
+                  </button>
+
+                  <div className="flex items-center gap-2">
+                    {simulatorMode === "PRACTICE" && !isAnswerSubmitted[currentQIndex] && (
+                      <button
+                        type="button"
+                        onClick={handleSubmitPracticeAnswer}
+                        disabled={!selectedOptions[currentQIndex]}
+                        className="px-4 py-2 rounded-xl bg-cyan-500 text-indigo-950 font-bold text-xs disabled:opacity-40 cursor-pointer shadow-sm"
+                      >
+                        Submit Choice
+                      </button>
+                    )}
+
+                    {currentQIndex < totalQuestions - 1 ? (
+                      <button
+                        type="button"
+                        onClick={() => setCurrentQIndex((prev) => prev + 1)}
+                        className="px-4 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs cursor-pointer"
+                      >
+                        Next Question
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleFinishSimulator}
+                        className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer shadow-glow"
+                      >
+                        Finish & Grade Demo
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </ModalPortal>
+      )}
     </div>
   );
 }

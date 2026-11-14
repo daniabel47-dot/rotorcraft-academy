@@ -25,11 +25,66 @@ export const DEFAULT_STUDENT_PROFILE: UserProfile = {
   active_pass_type: "6_MONTH",
   student_flight_hours: 24.5,
   readiness_status: "APPROACHING",
+  canAddUsers: false,
 };
 
 export class ProfileManager {
   private static isBrowser(): boolean {
     return typeof window !== "undefined";
+  }
+
+  /**
+   * Calculates continuous real-time calendar days remaining until access expires.
+   * Does NOT reset daily but continues counting down.
+   */
+  public static getDaysRemaining(user?: UserProfile): number {
+    const target = user || this.getProfile();
+    if (!target.access_expires_at) return 0;
+    const expiry = new Date(target.access_expires_at).getTime();
+    const now = Date.now();
+    const days = Math.ceil((expiry - now) / (1000 * 60 * 60 * 24));
+    return Math.max(0, days);
+  }
+
+  /**
+   * Checks whether the user's access has reached 0 days, automatically pausing access
+   * and dispatching notifications if expired.
+   */
+  public static checkAndEnforcePassExpiry(user?: UserProfile): UserProfile {
+    const current = user || this.getProfile();
+    const daysRemaining = this.getDaysRemaining(current);
+
+    if (daysRemaining <= 0 && current.status === "ACTIVE") {
+      const updated: UserProfile = {
+        ...current,
+        status: "PAUSED",
+        statusReason: "Automatic pass expiration: 0 days remaining on ground school pass. ATO renewal required.",
+        statusUpdatedAt: new Date().toISOString(),
+      };
+      this.saveProfile(updated);
+
+      // Dispatch admin notification
+      if (this.isBrowser()) {
+        try {
+          const rawFlags = localStorage.getItem("rotorcraft_admin_notifications") || "[]";
+          const notifications = JSON.parse(rawFlags);
+          notifications.unshift({
+            id: `notif_exp_${Date.now()}`,
+            type: "PASS_EXPIRED",
+            title: `Access Expired: ${current.name}`,
+            message: `Cadet ${current.name} (${current.email}) reached 0 days remaining on their pass. Access has been automatically paused. ATO renewal required.`,
+            timestamp: new Date().toISOString(),
+            read: false,
+          });
+          localStorage.setItem("rotorcraft_admin_notifications", JSON.stringify(notifications));
+          window.dispatchEvent(new Event("rotorcraft_flagged_questions_updated"));
+        } catch (e) {
+          console.error("Failed to post pass expiry admin notification:", e);
+        }
+      }
+      return updated;
+    }
+    return current;
   }
 
   public static getProfile(): UserProfile {
@@ -38,6 +93,8 @@ export class ProfileManager {
       const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
       if (!raw) {
         localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(DEFAULT_STUDENT_PROFILE));
+        // Async background sync with server
+        this.fetchProfileFromServer();
         return DEFAULT_STUDENT_PROFILE;
       }
       return { ...DEFAULT_STUDENT_PROFILE, ...JSON.parse(raw) };
@@ -88,6 +145,9 @@ export class ProfileManager {
               targetPassMark: merged.targetPassMark || users[idx].targetPassMark,
               avatarInitials: merged.avatarInitials,
               bio: merged.bio || users[idx].bio,
+              access_expires_at: merged.access_expires_at || users[idx].access_expires_at,
+              status: merged.status || users[idx].status,
+              canAddUsers: merged.canAddUsers !== undefined ? merged.canAddUsers : users[idx].canAddUsers,
             };
             localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
           }
@@ -95,6 +155,9 @@ export class ProfileManager {
       } catch (err) {
         console.error("Failed to sync profile to all_users:", err);
       }
+
+      // Sync to server API asynchronously
+      this.syncProfileToServer(merged);
 
       // Broadcast events so every component in the system updates immediately
       window.dispatchEvent(new Event("rotorcraft_profile_updated"));
@@ -104,6 +167,36 @@ export class ProfileManager {
       console.error("Failed to save profile:", err);
       return DEFAULT_STUDENT_PROFILE;
     }
+  }
+
+  private static async syncProfileToServer(profile: UserProfile): Promise<void> {
+    try {
+      await fetch("/api/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(profile),
+      });
+    } catch (e) {
+      // offline or mock
+    }
+  }
+
+  public static async fetchProfileFromServer(): Promise<UserProfile | null> {
+    if (!this.isBrowser()) return null;
+    try {
+      const res = await fetch("/api/profile");
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.name) {
+          localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(data));
+          window.dispatchEvent(new Event("rotorcraft_profile_updated"));
+          return data;
+        }
+      }
+    } catch (e) {
+      // ignore network errors
+    }
+    return null;
   }
 
   public static getTheme(): "light" | "dark" {

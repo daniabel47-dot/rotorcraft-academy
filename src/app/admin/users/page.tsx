@@ -3,7 +3,9 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { UserManager } from "@/lib/userManager";
-import { UserProfile, UserAccessStatus, UserRole } from "@/types";
+import { UserProfile, UserAccessStatus, UserRole, SubjectCode } from "@/types";
+import { ModalPortal } from "@/components/ui/ModalPortal";
+import { StudentPerformanceDossierModal } from "@/components/dossier/StudentPerformanceDossierModal";
 import { 
   Users, 
   UserPlus, 
@@ -30,7 +32,13 @@ import {
   ChevronDown,
   Download,
   Flame,
-  Check
+  Check,
+  X,
+  Key,
+  Sparkles,
+  Eye,
+  EyeOff,
+  BookOpen
 } from "lucide-react";
 
 const ATO_OPTIONS = [
@@ -52,6 +60,17 @@ const HELICOPTER_OPTIONS = [
   "Schweizer S300C",
 ];
 
+const ALL_PPLH_SUBJECTS: { code: SubjectCode; name: string; shortName: string }[] = [
+  { code: "POF_H", name: "Principles of Flight — Helicopter", shortName: "Principles of Flight" },
+  { code: "ATG_H", name: "Aircraft Technical & General — Helicopter", shortName: "Aircraft Technical" },
+  { code: "FPP_H", name: "Flight Planning & Performance — Helicopter", shortName: "Flight Planning" },
+  { code: "ALW_H", name: "Air Law & Operational Procedures", shortName: "Air Law" },
+  { code: "MET_H", name: "Meteorology", shortName: "Meteorology" },
+  { code: "HP_H", name: "Human Performance & Limitations", shortName: "Human Performance" },
+  { code: "NAV_H", name: "Navigation & Flight Planning", shortName: "Navigation" },
+  { code: "COM_H", name: "Radiotelephony & Communications", shortName: "Radio Comms" },
+];
+
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -67,9 +86,15 @@ export default function AdminUsersPage() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<Partial<UserProfile> | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
+  const [formEmailError, setFormEmailError] = useState<string | null>(null);
+  const [formSubjectError, setFormSubjectError] = useState<string | null>(null);
+  const [showModalPassword, setShowModalPassword] = useState(false);
 
   // Extend Pass Modal State
   const [extendModalUser, setExtendModalUser] = useState<UserProfile | null>(null);
+
+  // Student Performance Dossier Modal State
+  const [dossierStudent, setDossierStudent] = useState<UserProfile | null>(null);
 
   // Notification Toast State
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -152,33 +177,103 @@ export default function AdminUsersPage() {
     loadUsers();
   };
 
+  const generateAdminSuggestedPassword = () => {
+    const prefixes = ["Rotor", "Heli", "Flight", "Alpha", "Sierra", "Tango", "Zulu"];
+    const prefix = prefixes[Math.floor(Math.random() * prefixes.length)];
+    const num = Math.floor(100 + Math.random() * 900);
+    const specialChars = ["!", "#", "@", "$", "*"];
+    const special = specialChars[Math.floor(Math.random() * specialChars.length)];
+    const pass = `${prefix}${special}${num}`;
+    setEditingUser((prev) => (prev ? { ...prev, password: pass } : null));
+    setShowModalPassword(true);
+  };
+
   // Save Edit / Create User
   const handleSaveUser = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingUser || !editingUser.name || !editingUser.email) return;
+    if (!editingUser) return;
+    setFormEmailError(null);
+    setFormSubjectError(null);
+
+    const cleanName = (editingUser.name || "").trim();
+    const cleanEmail = (editingUser.email || "").trim().toLowerCase();
+    const cleanPhone = (editingUser.phone || "").trim();
+    const cleanSpl = (editingUser.splNumber || "").trim();
+
+    if (!cleanName) return;
+    if (!cleanEmail) {
+      setFormEmailError("Email address is required.");
+      return;
+    }
+    if (!cleanPhone) {
+      alert("Contact Phone is required.");
+      return;
+    }
+    if (!cleanSpl) {
+      alert("Student Pilot License (SPL) # is required.");
+      return;
+    }
+
+    if (UserManager.isEmailTaken(cleanEmail, editingUser.id)) {
+      setFormEmailError("A user with this email address already exists. Emails must be strictly unique.");
+      return;
+    }
+
+    const assigned = editingUser.assignedSubjects || [];
+    if (assigned.length === 0) {
+      setFormSubjectError("Please select at least one syllabus subject for this student.");
+      return;
+    }
 
     if (isCreatingNew) {
-      UserManager.createUser({
-        name: editingUser.name,
-        email: editingUser.email,
-        role: editingUser.role || "STUDENT",
-        status: editingUser.status || "ACTIVE",
-        phone: editingUser.phone || "",
-        splNumber: editingUser.splNumber || "",
-        flightSchool: editingUser.flightSchool || ATO_OPTIONS[0],
-        ato_name: editingUser.flightSchool || ATO_OPTIONS[0],
-        primaryHelicopter: editingUser.primaryHelicopter || HELICOPTER_OPTIONS[0],
-        targetExamDate: editingUser.targetExamDate || "2027-01-15",
-        access_expires_at: editingUser.access_expires_at || new Date(Date.now() + 180 * 86400000).toISOString(),
-        active_pass_type: editingUser.active_pass_type || "6_MONTH",
-        student_flight_hours: editingUser.student_flight_hours || 0,
-        readiness_status: "NOT_READY",
-        bio: editingUser.bio || "",
-      });
-      showToast(`User ${editingUser.name} created successfully`);
+      const password = (editingUser.password || "").trim();
+      if (!password || password.length < 6) {
+        alert("User Password is required and must be at least 6 characters.");
+        return;
+      }
+
+      try {
+        UserManager.createUser({
+          name: cleanName,
+          email: cleanEmail,
+          password: password,
+          initialPassword: password,
+          role: editingUser.role || "STUDENT",
+          canAddUsers: editingUser.canAddUsers !== undefined ? editingUser.canAddUsers : (editingUser.role === "ADMIN" || editingUser.role === "ATO_MANAGER"),
+          status: editingUser.status || "ACTIVE",
+          phone: cleanPhone,
+          splNumber: cleanSpl,
+          flightSchool: editingUser.flightSchool || ATO_OPTIONS[0],
+          ato_name: editingUser.flightSchool || ATO_OPTIONS[0],
+          primaryHelicopter: editingUser.primaryHelicopter || HELICOPTER_OPTIONS[0],
+          targetExamDate: editingUser.targetExamDate || "2027-01-15",
+          access_expires_at: editingUser.access_expires_at || new Date(Date.now() + 180 * 86400000).toISOString(),
+          active_pass_type: editingUser.active_pass_type || "6_MONTH",
+          student_flight_hours: editingUser.student_flight_hours || 0,
+          readiness_status: "NOT_READY",
+          bio: editingUser.bio || "",
+          assignedSubjects: assigned,
+        });
+        showToast(`User ${cleanName} provisioned successfully with ${assigned.length} assigned subjects`);
+      } catch (err: any) {
+        setFormEmailError(err.message || "Failed to create user.");
+        return;
+      }
     } else if (editingUser.id) {
-      UserManager.updateUser(editingUser.id, editingUser);
-      showToast(`User ${editingUser.name} profile updated`);
+      try {
+        UserManager.updateUser(editingUser.id, {
+          ...editingUser,
+          name: cleanName,
+          email: cleanEmail,
+          phone: cleanPhone,
+          splNumber: cleanSpl,
+          assignedSubjects: assigned,
+        });
+        showToast(`User ${cleanName} profile updated`);
+      } catch (err: any) {
+        setFormEmailError(err.message || "Failed to update user.");
+        return;
+      }
     }
 
     setIsEditModalOpen(false);
@@ -186,14 +281,15 @@ export default function AdminUsersPage() {
     loadUsers();
   };
 
-  // Export CSV
+  // Export CSV (Filtered Users only)
   const handleExportCSV = () => {
-    const headers = ["ID", "Name", "Email", "Role", "Status", "Flight School", "SPL Number", "Pass Type", "Expires At"];
-    const rows = users.map((u) => [
+    const headers = ["ID", "Name", "Email", "Role", "Can Add Users", "Status", "Flight School", "SPL Number", "Pass Type", "Expires At"];
+    const rows = filteredUsers.map((u) => [
       u.id,
       `"${u.name}"`,
       u.email,
       u.role,
+      u.canAddUsers !== false ? "YES" : "NO",
       u.status || "ACTIVE",
       `"${u.flightSchool || u.ato_name || ""}"`,
       u.splNumber || "",
@@ -240,12 +336,22 @@ export default function AdminUsersPage() {
             onClick={() => {
               setIsCreatingNew(true);
               setEditingUser({
+                name: "",
+                email: "",
+                password: "",
+                phone: "",
+                splNumber: "",
                 role: "STUDENT",
                 status: "ACTIVE",
                 active_pass_type: "6_MONTH",
                 flightSchool: ATO_OPTIONS[0],
                 primaryHelicopter: HELICOPTER_OPTIONS[0],
+                canAddUsers: false,
+                assignedSubjects: ALL_PPLH_SUBJECTS.map((s) => s.code),
               });
+              setFormEmailError(null);
+              setFormSubjectError(null);
+              setShowModalPassword(false);
               setIsEditModalOpen(true);
             }}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-black text-xs transition-all shadow-glow cursor-pointer"
@@ -397,8 +503,16 @@ export default function AdminUsersPage() {
                             {user.avatarInitials || "XX"}
                           </div>
                           <div>
-                            <div className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                              <span>{user.name}</span>
+                            <div className="font-bold text-slate-900 dark:text-white flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setDossierStudent(user)}
+                                className="font-bold text-slate-900 dark:text-white hover:text-cyan-600 dark:hover:text-cyan-400 flex items-center gap-1.5 cursor-pointer text-left group"
+                                title="Click to view full 8-subject readiness & test attempt records"
+                              >
+                                <span className="group-hover:underline">{user.name}</span>
+                                <ExternalLink className="w-3 h-3 text-slate-400 group-hover:text-cyan-500 opacity-60" />
+                              </button>
                               {user.role === "ADMIN" && (
                                 <span className="font-mono text-[9px] font-bold px-1.5 py-0.2 rounded bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
                                   ADMIN
@@ -412,6 +526,15 @@ export default function AdminUsersPage() {
                               {user.role === "STUDENT" && (
                                 <span className="font-mono text-[9px] font-bold px-1.5 py-0.2 rounded bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
                                   PPL(H) CADET
+                                </span>
+                              )}
+                              {user.role !== "STUDENT" && (
+                                <span className={`font-mono text-[9px] font-bold px-1.5 py-0.2 rounded border ${
+                                  user.canAddUsers !== false
+                                    ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800"
+                                    : "bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800"
+                                }`}>
+                                  {user.canAddUsers !== false ? "Can add users" : "Cannot add users"}
                                 </span>
                               )}
                             </div>
@@ -574,7 +697,15 @@ export default function AdminUsersPage() {
                           <button
                             onClick={() => {
                               setIsCreatingNew(false);
-                              setEditingUser({ ...user });
+                              setEditingUser({
+                                ...user,
+                                assignedSubjects: user.assignedSubjects && user.assignedSubjects.length > 0
+                                  ? user.assignedSubjects
+                                  : ALL_PPLH_SUBJECTS.map((s) => s.code),
+                              });
+                              setFormEmailError(null);
+                              setFormSubjectError(null);
+                              setShowModalPassword(false);
                               setIsEditModalOpen(true);
                             }}
                             title="Edit user details"
@@ -604,7 +735,7 @@ export default function AdminUsersPage() {
 
       {/* MODAL 1: Status Change Modal (Pause / Suspend / Reactivate with Reason) */}
       {statusModalUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
+        <ModalPortal>
           <div className="bg-canvas-pure dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-2xl max-w-lg w-full p-6 sm:p-7">
             <div className="flex items-center gap-3 mb-4 pb-4 border-b border-canvas-border">
               <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${
@@ -749,12 +880,12 @@ export default function AdminUsersPage() {
               </button>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       {/* MODAL 2: Extend Pass Duration Modal */}
       {extendModalUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
+        <ModalPortal>
           <div className="bg-canvas-pure dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-2xl max-w-md w-full p-6">
             <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1">
               Extend Ground School License
@@ -809,24 +940,44 @@ export default function AdminUsersPage() {
               </button>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       {/* MODAL 3: Create / Edit User Modal */}
       {isEditModalOpen && editingUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-canvas-pure dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-2xl max-w-2xl w-full p-6 sm:p-7 max-h-[90vh] overflow-y-auto">
+        <ModalPortal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} maxWidth="max-w-2xl">
+          <div className="relative bg-canvas-pure dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-2xl p-6 sm:p-7 max-h-[90vh] overflow-y-auto">
+            {/* Top-Right Dismiss Button */}
+            <button
+              type="button"
+              onClick={() => setIsEditModalOpen(false)}
+              className="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition-colors z-20 cursor-pointer"
+              title="Close modal (Esc)"
+              aria-label="Close modal"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
             <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-1">
               {isCreatingNew ? "Enroll & Provision New User" : `Edit User: ${editingUser.name}`}
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-6">
-              Configure profile attributes, flight school seat affiliation, and access permissions.
+            <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">
+              Configure profile attributes, flight school seat affiliation, syllabus subjects, and access permissions.
             </p>
+
+            {formEmailError && (
+              <div className="mb-4 p-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 text-xs flex items-center gap-2 animate-fadeIn">
+                <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                <span>{formEmailError}</span>
+              </div>
+            )}
 
             <form onSubmit={handleSaveUser} className="space-y-4 text-xs">
               <div className="grid sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Full Name *</label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Full Name <span className="text-rose-500">*</span>
+                  </label>
                   <input
                     type="text"
                     required
@@ -838,22 +989,74 @@ export default function AdminUsersPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Email Address *</label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Email Address <span className="text-rose-500">*</span>
+                  </label>
                   <input
                     type="email"
                     required
                     value={editingUser.email || ""}
-                    onChange={(e) => setEditingUser({ ...editingUser, email: e.target.value })}
-                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs focus:ring-2 focus:ring-cyan-500"
+                    onChange={(e) => {
+                      setFormEmailError(null);
+                      setEditingUser({ ...editingUser, email: e.target.value });
+                    }}
+                    className={`w-full p-2.5 rounded-xl border ${
+                      formEmailError
+                        ? "border-red-500 ring-1 ring-red-500 bg-red-50/20"
+                        : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    } text-slate-900 dark:text-slate-100 text-xs focus:ring-2 focus:ring-cyan-500`}
                     placeholder="cadet@rotorcraft.co.za"
                   />
                 </div>
               </div>
 
+              {/* Password for New User */}
+              {isCreatingNew && (
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                      <Key className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                      <span>User Password <span className="text-rose-500">*</span></span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={generateAdminSuggestedPassword}
+                      className="text-[11px] font-bold text-cyan-600 dark:text-cyan-400 hover:underline flex items-center gap-1 cursor-pointer"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      <span>Auto-Generate</span>
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <input
+                      type={showModalPassword ? "text" : "password"}
+                      required
+                      value={editingUser.password || ""}
+                      onChange={(e) => setEditingUser({ ...editingUser, password: e.target.value })}
+                      className="w-full p-2.5 pr-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono text-xs focus:ring-2 focus:ring-cyan-500"
+                      placeholder="Enter minimum 6-character password..."
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowModalPassword(!showModalPassword)}
+                      className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    >
+                      {showModalPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1.5">
+                    Credentials will be assigned to this user profile for authentication across student, ATO, or admin portals.
+                  </p>
+                </div>
+              )}
+
               <div className="grid sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Platform Role</label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Platform Role <span className="text-rose-500">*</span>
+                  </label>
                   <select
+                    required
                     value={editingUser.role || "STUDENT"}
                     onChange={(e) => setEditingUser({ ...editingUser, role: e.target.value as UserRole })}
                     className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs font-semibold cursor-pointer"
@@ -865,8 +1068,11 @@ export default function AdminUsersPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Access Status</label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Access Status <span className="text-rose-500">*</span>
+                  </label>
                   <select
+                    required
                     value={editingUser.status || "ACTIVE"}
                     onChange={(e) => setEditingUser({ ...editingUser, status: e.target.value as UserAccessStatus })}
                     className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs font-semibold cursor-pointer"
@@ -878,8 +1084,11 @@ export default function AdminUsersPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Pass Type</label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Pass Type <span className="text-rose-500">*</span>
+                  </label>
                   <select
+                    required
                     value={editingUser.active_pass_type || "6_MONTH"}
                     onChange={(e) => setEditingUser({ ...editingUser, active_pass_type: e.target.value as any })}
                     className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs font-semibold cursor-pointer"
@@ -892,10 +1101,48 @@ export default function AdminUsersPage() {
                 </div>
               </div>
 
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider mb-1">
+                  User Provisioning Permission (Can Add Users) <span className="text-rose-500">*</span>
+                </label>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-4 mt-2">
+                  <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-800 dark:text-slate-200">
+                    <input
+                      type="radio"
+                      name="canAddUsers"
+                      checked={editingUser.canAddUsers !== false}
+                      onChange={() => setEditingUser({ ...editingUser, canAddUsers: true })}
+                      className="text-cyan-600 focus:ring-cyan-500"
+                    />
+                    <span>Can add users (Authorized)</span>
+                  </label>
+                  <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-800 dark:text-slate-200">
+                    <input
+                      type="radio"
+                      name="canAddUsers"
+                      checked={editingUser.canAddUsers === false}
+                      onChange={() => setEditingUser({ ...editingUser, canAddUsers: false })}
+                      className="text-rose-600 focus:ring-rose-500"
+                    />
+                    <span className="text-rose-600 dark:text-rose-400 font-bold">Cannot add users (Restricted)</span>
+                  </label>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2">
+                  {editingUser.role === "ATO_MANAGER"
+                    ? "If set to 'Cannot add users', this ATO cannot enroll or add new students/cadets."
+                    : editingUser.role === "ADMIN"
+                    ? "If set to 'Cannot add users', this Admin cannot create other admins, students, or ATOs."
+                    : "Controls whether this user account can provision additional users."}
+                </p>
+              </div>
+
               <div className="grid sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Flight School (ATO)</label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Flight School (ATO) <span className="text-rose-500">*</span>
+                  </label>
                   <select
+                    required
                     value={editingUser.flightSchool || ATO_OPTIONS[0]}
                     onChange={(e) => setEditingUser({ ...editingUser, flightSchool: e.target.value, ato_name: e.target.value })}
                     className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs font-medium cursor-pointer"
@@ -907,8 +1154,11 @@ export default function AdminUsersPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Helicopter Endorsement</label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Helicopter Endorsement <span className="text-rose-500">*</span>
+                  </label>
                   <select
+                    required
                     value={editingUser.primaryHelicopter || HELICOPTER_OPTIONS[0]}
                     onChange={(e) => setEditingUser({ ...editingUser, primaryHelicopter: e.target.value })}
                     className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs font-medium cursor-pointer"
@@ -922,9 +1172,12 @@ export default function AdminUsersPage() {
 
               <div className="grid sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Student Pilot License (SPL) #</label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Student Pilot License (SPL) # <span className="text-rose-500">*</span>
+                  </label>
                   <input
                     type="text"
+                    required
                     value={editingUser.splNumber || ""}
                     onChange={(e) => setEditingUser({ ...editingUser, splNumber: e.target.value })}
                     className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs"
@@ -933,14 +1186,97 @@ export default function AdminUsersPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Contact Phone</label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Contact Phone <span className="text-rose-500">*</span>
+                  </label>
                   <input
                     type="text"
+                    required
                     value={editingUser.phone || ""}
                     onChange={(e) => setEditingUser({ ...editingUser, phone: e.target.value })}
                     className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs"
                     placeholder="+27 82 555 9182"
                   />
+                </div>
+              </div>
+
+              {/* SUBJECT ASSIGNMENT CHECKBOX GRID (Admin / ATO can remove/assign subjects) */}
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                      <BookOpen className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+                      <span>Assigned PPL(H) Syllabus Subjects <span className="text-rose-500">*</span></span>
+                    </label>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Select which ground school subjects apply to this student portal (Admin & ATO subject governance).
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditingUser({
+                        ...editingUser,
+                        assignedSubjects: ALL_PPLH_SUBJECTS.map((s) => s.code),
+                      })}
+                      className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 text-slate-700 dark:text-slate-200 text-[10px] font-bold cursor-pointer transition-colors"
+                    >
+                      Select All (8)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingUser({
+                        ...editingUser,
+                        assignedSubjects: [],
+                      })}
+                      className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 text-slate-700 dark:text-slate-200 text-[10px] font-bold cursor-pointer transition-colors"
+                    >
+                      Clear All
+                    </button>
+                  </div>
+                </div>
+
+                {formSubjectError && (
+                  <div className="p-2.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 text-[11px] font-semibold flex items-center gap-1.5 animate-fadeIn">
+                    <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+                    <span>{formSubjectError}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  {ALL_PPLH_SUBJECTS.map((sub) => {
+                    const isChecked = (editingUser.assignedSubjects || []).includes(sub.code);
+                    return (
+                      <label
+                        key={sub.code}
+                        className={`p-2.5 rounded-xl border text-xs flex items-center gap-2.5 transition-all cursor-pointer ${
+                          isChecked
+                            ? "border-cyan-500/60 bg-cyan-50/50 dark:bg-cyan-950/30 text-slate-900 dark:text-slate-100 font-semibold"
+                            : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 opacity-60"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={(e) => {
+                            setFormSubjectError(null);
+                            const current = editingUser.assignedSubjects || [];
+                            const updated = e.target.checked
+                              ? [...current, sub.code]
+                              : current.filter((c) => c !== sub.code);
+                            setEditingUser({ ...editingUser, assignedSubjects: updated });
+                          }}
+                          className="w-4 h-4 rounded text-cyan-600 focus:ring-cyan-500 border-slate-300"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <span className="font-mono text-[10px] font-bold px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 mr-1.5">
+                            {sub.code}
+                          </span>
+                          <span className="text-xs truncate">{sub.shortName}</span>
+                        </div>
+                      </label>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -976,8 +1312,15 @@ export default function AdminUsersPage() {
               </div>
             </form>
           </div>
-        </div>
+        </ModalPortal>
       )}
+
+      {/* STUDENT PERFORMANCE DOSSIER MODAL (Click on Student Name) */}
+      <StudentPerformanceDossierModal
+        student={dossierStudent}
+        isOpen={!!dossierStudent}
+        onClose={() => setDossierStudent(null)}
+      />
     </div>
   );
 }

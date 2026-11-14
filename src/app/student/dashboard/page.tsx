@@ -35,23 +35,27 @@ export default function StudentDashboardPage() {
   const router = useRouter();
   const [profile, setProfile] = useState<UserProfile>(() => ProfileManager.getProfile());
 
-  const [subjectScores, setSubjectScores] = useState<Record<string, { score: number; hours: number }>>({
-    POF_H: { score: 79, hours: 14.5 },
-    ATG_H: { score: 82, hours: 8.2 },
-    FPP_H: { score: 76, hours: 6.0 },
-    ALW_H: { score: 85, hours: 4.8 },
-    MET_H: { score: 77, hours: 5.1 },
-    HP_H: { score: 84, hours: 3.2 },
-    NAV_H: { score: 75, hours: 7.4 },
-    COM_H: { score: 88, hours: 2.8 },
+  const [subjectScores, setSubjectScores] = useState<Record<string, { score: number; hours: number; totalAnswered?: number }>>(() => {
+    return TelemetryManager.getSubjectScores();
   });
-  const [weakTopics, setWeakTopics] = useState<SubTopicPerformance[]>([]);
-  const [overallAvg, setOverallAvg] = useState<number>(79.2);
+  const [weakTopics, setWeakTopics] = useState<SubTopicPerformance[]>(() => TelemetryManager.getWeakSubTopics());
+  const [overallAvg, setOverallAvg] = useState<number>(() => TelemetryManager.getOverallAverage());
+
+  const assignedSubjectCodes = React.useMemo(() => {
+    return profile.assignedSubjects && profile.assignedSubjects.length > 0
+      ? new Set(profile.assignedSubjects)
+      : null;
+  }, [profile.assignedSubjects]);
+
+  const visibleSubjects = React.useMemo(() => {
+    if (!assignedSubjectCodes) return SUBJECTS;
+    return SUBJECTS.filter((s) => assignedSubjectCodes.has(s.code));
+  }, [assignedSubjectCodes]);
 
   // Subject Test Attempts Progression Modal State
   const [selectedSubjectCode, setSelectedSubjectCode] = useState<SubjectCode | null>(null);
 
-  const selectedSubjectObj = SUBJECTS.find((s) => s.code === selectedSubjectCode);
+  const selectedSubjectObj = visibleSubjects.find((s) => s.code === selectedSubjectCode) || SUBJECTS.find((s) => s.code === selectedSubjectCode);
 
   const subjectAttempts = React.useMemo(() => {
     if (!selectedSubjectCode) return [];
@@ -81,7 +85,7 @@ export default function StudentDashboardPage() {
       const avg = TelemetryManager.getOverallAverage();
       setSubjectScores(scores);
       setWeakTopics(weaks);
-      if (avg > 0) setOverallAvg(avg);
+      setOverallAvg(avg);
     };
 
     syncProfile();
@@ -178,12 +182,12 @@ export default function StudentDashboardPage() {
         </div>
       )}
 
-      {/* Subject Progress Grid: 8 clean white cards representing the PPL(H) subjects (PRD 9.5) */}
+      {/* Subject Progress Grid: clean white cards representing the PPL(H) subjects (PRD 9.5) */}
       <div>
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h2 className="text-lg font-black text-indigo-950 tracking-tight">
-              8 Core PPL(H) Subject Readiness Meters
+            <h2 className="text-lg font-black text-indigo-950 dark:text-white tracking-tight">
+              {visibleSubjects.length} Core PPL(H) Subject Readiness Meters
             </h2>
             <p className="text-xs text-slate-500">
               Pass benchmark: 75% • Official SACAA Question Counts & Time Limits
@@ -198,8 +202,9 @@ export default function StudentDashboardPage() {
         </div>
 
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {SUBJECTS.map((s) => {
-            const data = subjectScores[s.code] || { score: 70, hours: 2.0 };
+          {visibleSubjects.map((s) => {
+            const data = subjectScores[s.code] || { score: 0, hours: 0, totalAnswered: 0 };
+            const hasStarted = (data.totalAnswered && data.totalAnswered > 0) || data.hours > 0;
             const isPassing = data.score >= 75;
 
             return (
@@ -221,7 +226,11 @@ export default function StudentDashboardPage() {
                     </Link>
                     {/* Circular Score Gauge */}
                     <div className="flex items-center gap-1 font-mono text-xs font-bold">
-                      <span className={`px-2 py-0.5 rounded border text-[11px] ${formatScoreBg(data.score)}`}>
+                      <span className={`px-2 py-0.5 rounded border text-[11px] ${
+                        !hasStarted
+                          ? "bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700"
+                          : formatScoreBg(data.score)
+                      }`}>
                         {data.score}%
                       </span>
                     </div>
@@ -257,8 +266,14 @@ export default function StudentDashboardPage() {
                   <div className="mb-2">
                     <div className="flex justify-between text-[11px] font-mono text-slate-500 dark:text-slate-400 mb-1">
                       <span>Moving Avg</span>
-                      <span className={isPassing ? "text-emerald-600 font-bold" : "text-amber-600 font-bold"}>
-                        {isPassing ? "Passing" : "Below 75%"}
+                      <span className={
+                        !hasStarted
+                          ? "text-slate-400 font-bold"
+                          : isPassing
+                          ? "text-emerald-600 font-bold"
+                          : "text-amber-600 font-bold"
+                      }>
+                        {!hasStarted ? "Not Started" : isPassing ? "Passing" : "Below 75%"}
                       </span>
                     </div>
                     <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-2 overflow-hidden">

@@ -38,8 +38,10 @@ import {
 export default function AdminQuestionsPage() {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [selectedSubject, setSelectedSubject] = useState<SubjectCode | "ALL">("ALL");
-  const [statusFilter, setStatusFilter] = useState<"ALL" | "APPROVED" | "DRAFT" | "DEACTIVATED" | "FLAGGED">("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "APPROVED" | "DRAFT" | "DEACTIVATED" | "FLAGGED" | "FLAGGED_RESOLVED" | "FLAGGED_ALL">("ALL");
   const [pendingFlags, setPendingFlags] = useState<any[]>([]);
+  const [resolvedFlags, setResolvedFlags] = useState<any[]>([]);
+  const [allFlags, setAllFlags] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeQuestion, setActiveQuestion] = useState<Question | null>(null);
 
@@ -119,6 +121,8 @@ export default function AdminQuestionsPage() {
     syncQuestions();
     const syncFlags = () => {
       setPendingFlags(FlaggedQuestionManager.getPendingFlags());
+      setResolvedFlags(FlaggedQuestionManager.getResolvedFlags());
+      setAllFlags(FlaggedQuestionManager.getAllFlags());
     };
     syncFlags();
 
@@ -161,6 +165,11 @@ export default function AdminQuestionsPage() {
     if (selectedSubject !== "ALL" && q.subject_code !== selectedSubject) return false;
     if (statusFilter === "FLAGGED") {
       if (!FlaggedQuestionManager.isQuestionFlagged(q.question_id)) return false;
+    } else if (statusFilter === "FLAGGED_RESOLVED") {
+      const qFlags = FlaggedQuestionManager.getFlagsForQuestion(q.question_id);
+      if (!qFlags.some((f) => f.status === "RESOLVED")) return false;
+    } else if (statusFilter === "FLAGGED_ALL") {
+      if (!FlaggedQuestionManager.hasAnyFlags(q.question_id)) return false;
     } else if (statusFilter !== "ALL" && q.status !== statusFilter) {
       return false;
     }
@@ -801,10 +810,12 @@ export default function AdminQuestionsPage() {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as any)}
-            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-950 focus:outline-none"
+            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-950 focus:outline-none font-semibold cursor-pointer"
           >
             <option value="ALL">All Statuses ({questions.length})</option>
-            <option value="FLAGGED">🚩 Flagged for Review ({pendingFlags.length})</option>
+            <option value="FLAGGED">🚩 Pending Flagged Review ({pendingFlags.length})</option>
+            <option value="FLAGGED_RESOLVED">✅ Past Flagged (Resolved) ({resolvedFlags.length})</option>
+            <option value="FLAGGED_ALL">📋 All Flag History ({allFlags.length})</option>
             <option value="APPROVED">Approved ({questions.filter((q) => q.status === "APPROVED").length})</option>
             <option value="DRAFT">Draft ({questions.filter((q) => q.status === "DRAFT").length})</option>
             <option value="DEACTIVATED">Deactivated / Removed ({questions.filter((q) => q.status === "DEACTIVATED").length})</option>
@@ -868,12 +879,17 @@ export default function AdminQuestionsPage() {
                     </div>
 
                     <div className="flex items-center gap-2">
-                      {FlaggedQuestionManager.isQuestionFlagged(q.question_id) && (
+                      {FlaggedQuestionManager.isQuestionFlagged(q.question_id) ? (
                         <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500 text-indigo-950 flex items-center gap-1 shadow-xs animate-pulse">
                           <Bookmark className="w-3 h-3 fill-indigo-950" />
                           <span>FLAGGED FOR REVIEW</span>
                         </span>
-                      )}
+                      ) : FlaggedQuestionManager.getFlagsForQuestion(q.question_id).some(f => f.status === "RESOLVED") ? (
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 flex items-center gap-1 shadow-xs">
+                          <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                          <span>FLAG RESOLVED</span>
+                        </span>
+                      ) : null}
                       <span
                         className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${
                           q.status === "APPROVED"
@@ -974,71 +990,119 @@ export default function AdminQuestionsPage() {
                 </div>
               </div>
 
-              {/* Cadet Question Review Alert Box */}
-              {FlaggedQuestionManager.isQuestionFlagged(activeQuestion.question_id) && (() => {
-                const flagRecord = FlaggedQuestionManager.getFlagForQuestion(activeQuestion.question_id);
+              {/* Cadet Question Review Flags & Historical Audit Trail (Pending + Past Resolved) */}
+              {FlaggedQuestionManager.hasAnyFlags(activeQuestion.question_id) && (() => {
+                const questionFlags = FlaggedQuestionManager.getFlagsForQuestion(activeQuestion.question_id);
                 return (
-                  <div className="p-4 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/90 dark:bg-amber-950/40 text-xs space-y-2.5 animate-fadeIn">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 font-bold text-amber-900 dark:text-amber-200">
-                        <Bookmark className="w-4 h-4 text-amber-600 dark:text-amber-400 fill-amber-600 flex-shrink-0" />
-                        <span>Question Flagged for Review by Cadet</span>
-                      </div>
-                      <span className="text-[10px] font-mono text-amber-700 dark:text-amber-400 font-semibold">
-                        {formatDateTime(flagRecord?.flagged_at)}
-                      </span>
-                    </div>
+                  <div className="space-y-3">
+                    {questionFlags.map((flag) => {
+                      const isPending = flag.status === "PENDING";
+                      return (
+                        <div
+                          key={flag.id}
+                          className={`p-4 rounded-xl border text-xs space-y-2.5 animate-fadeIn ${
+                            isPending
+                              ? "border-amber-300 dark:border-amber-800 bg-amber-50/90 dark:bg-amber-950/40"
+                              : "border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <div className={`flex items-center gap-2 font-bold ${isPending ? "text-amber-900 dark:text-amber-200" : "text-emerald-900 dark:text-emerald-200"}`}>
+                              {isPending ? (
+                                <>
+                                  <Bookmark className="w-4 h-4 text-amber-600 dark:text-amber-400 fill-amber-600 flex-shrink-0" />
+                                  <span>Pending Flagged Review</span>
+                                </>
+                              ) : (
+                                <>
+                                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+                                  <span>Past Flagged Question (Resolved Audit Record)</span>
+                                </>
+                              )}
+                            </div>
+                            <span className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded border ${
+                              isPending
+                                ? "bg-amber-200 dark:bg-amber-900/80 text-amber-900 dark:text-amber-200 border-amber-300"
+                                : "bg-emerald-200 dark:bg-emerald-900/80 text-emerald-900 dark:text-emerald-200 border-emerald-300"
+                            }`}>
+                              {isPending ? "PENDING REVIEW" : "RESOLVED"}
+                            </span>
+                          </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-amber-200 dark:border-amber-900/60">
-                      <div>
-                        <span className="text-[10px] uppercase font-bold text-amber-700 dark:text-amber-400 block mb-0.5">
-                          Flagged By Cadet
-                        </span>
-                        <div className="font-semibold text-amber-950 dark:text-amber-100 flex items-center gap-1.5">
-                          <span>{flagRecord?.flagged_by_name || "Enrolled Cadet"}</span>
-                          {flagRecord?.flagged_by_email && (
-                            <span className="text-[10px] text-amber-700 dark:text-amber-400 font-mono">({flagRecord.flagged_by_email})</span>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+                            <div>
+                              <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-0.5">
+                                Flagged By Cadet
+                              </span>
+                              <div className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                                <span>{flag.flagged_by_name || "Enrolled Cadet"}</span>
+                                {flag.flagged_by_email && (
+                                  <span className="text-[10px] text-slate-500 font-mono">({flag.flagged_by_email})</span>
+                                )}
+                              </div>
+                              <div className="text-[10px] font-mono text-slate-500 mt-0.5">
+                                Flagged: {formatDateTime(flag.flagged_at)}
+                              </div>
+                            </div>
+
+                            <div>
+                              <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-0.5">
+                                {isPending ? "Exam Mode Trigger" : "Resolved By Admin / CFI"}
+                              </span>
+                              {isPending ? (
+                                <span className="font-mono text-xs font-bold text-amber-900 dark:text-amber-200">
+                                  {flag.exam_mode === "MOCK" ? "SACAA Timed Mock" : flag.exam_mode === "PRACTICE" ? "Practice Mode Engine" : "Weak Area Drill"}
+                                </span>
+                              ) : (
+                                <div>
+                                  <div className="font-semibold text-emerald-950 dark:text-emerald-100">
+                                    {flag.resolved_by || "Platform Administrator"}
+                                  </div>
+                                  <div className="text-[10px] font-mono text-slate-500 mt-0.5">
+                                    Resolved: {formatDateTime(flag.resolved_at)}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          {!isPending && flag.resolution_note && (
+                            <div className="pt-2 border-t border-emerald-200 dark:border-emerald-900/40 text-[11px] text-slate-700 dark:text-slate-300">
+                              <span className="font-bold text-emerald-800 dark:text-emerald-300">Resolution Audit Note: </span>
+                              <span>{flag.resolution_note}</span>
+                            </div>
+                          )}
+
+                          {isPending && (
+                            <div className="pt-2 border-t border-amber-200 dark:border-amber-900/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                              <span className="text-[11px] text-amber-800 dark:text-amber-300">
+                                Syllabus Ref: <strong>{activeQuestion.syllabus_reference}</strong>
+                              </span>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  onClick={() => {
+                                    FlaggedQuestionManager.resolveFlag(flag.id, deactivatedBy || "Operations Admin", "Reviewed and verified against official SACAA syllabi standards.");
+                                    setBannerMessage(`Flag for question ${activeQuestion.question_id} has been marked as resolved.`);
+                                    setTimeout(() => setBannerMessage(null), 4000);
+                                  }}
+                                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1 shadow-xs cursor-pointer"
+                                >
+                                  <Check className="w-3.5 h-3.5" />
+                                  <span>Resolve Flag</span>
+                                </button>
+                                <button
+                                  onClick={() => handleOpenDeactivateModal(activeQuestion)}
+                                  className="px-3 py-1.5 rounded-lg border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 font-bold text-xs flex items-center gap-1 transition-colors cursor-pointer"
+                                >
+                                  <Ban className="w-3.5 h-3.5" />
+                                  <span>Deactivate Question</span>
+                                </button>
+                              </div>
+                            </div>
                           )}
                         </div>
-                      </div>
-
-                      <div>
-                        <span className="text-[10px] uppercase font-bold text-amber-700 dark:text-amber-400 block mb-0.5">
-                          Exam Mode Trigger
-                        </span>
-                        <span className="font-mono text-xs font-bold text-amber-900 dark:text-amber-200">
-                          {flagRecord?.exam_mode === "MOCK" ? "SACAA Timed Mock" : flagRecord?.exam_mode === "PRACTICE" ? "Practice Mode Engine" : "Weak Area Drill"}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="pt-2 border-t border-amber-200 dark:border-amber-900/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <span className="text-[11px] text-amber-800 dark:text-amber-300">
-                        Syllabus Ref: <strong>{activeQuestion.syllabus_reference}</strong>
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => {
-                            if (flagRecord) {
-                              FlaggedQuestionManager.resolveFlag(flagRecord.id, "Operations Admin", "Reviewed and verified");
-                              setBannerMessage(`Flag for question ${activeQuestion.question_id} has been marked as resolved.`);
-                              setTimeout(() => setBannerMessage(null), 4000);
-                            }
-                          }}
-                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1 shadow-xs cursor-pointer"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          <span>Resolve Flag</span>
-                        </button>
-                        <button
-                          onClick={() => handleOpenDeactivateModal(activeQuestion)}
-                          className="px-3 py-1.5 rounded-lg border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 font-bold text-xs flex items-center gap-1 transition-colors cursor-pointer"
-                        >
-                          <Ban className="w-3.5 h-3.5" />
-                          <span>Deactivate Question</span>
-                        </button>
-                      </div>
-                    </div>
+                      );
+                    })}
                   </div>
                 );
               })()}

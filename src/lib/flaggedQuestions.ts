@@ -34,6 +34,42 @@ export const INITIAL_FLAGGED_QUESTIONS: FlaggedQuestionRecord[] = [
     status: "PENDING",
     is_read_by_admin: false,
   },
+  {
+    id: "flag_POFH-00101_resolved_demo",
+    question_id: "POFH-00101",
+    question_text: "In forward flight, how does a semi-rigid main rotor system automatically compensate for dissymmetry of lift?",
+    subject_code: "POF_H",
+    sub_topic_name: "Dissymmetry of Lift & Blade Flapping",
+    syllabus_reference: "FAA-H-8083-21B Chapter 3 / SACAA PPL(H) Syllabus 2.1.2",
+    flagged_at: "2026-11-08T09:15:00Z",
+    flagged_by_name: "Nandi Khumalo",
+    flagged_by_id: "usr_student_02",
+    flagged_by_email: "nandi.k@aviation.co.za",
+    exam_mode: "PRACTICE",
+    status: "RESOLVED",
+    resolved_at: "2026-11-09T14:30:00Z",
+    resolved_by: "Capt. Mark Thorne (CFI)",
+    resolution_note: "Verified blade flapping aerodynamic rationale against FAA Helicopter Flying Handbook Chapter 3. Options formulation verified compliant with SACAA Part 61 exam specifications.",
+    is_read_by_admin: true,
+  },
+  {
+    id: "flag_FPPH-00301_resolved_demo",
+    question_id: "FPPH-00301",
+    question_text: "What primary aerodynamic phenomenon occurs when a helicopter transitions out of Ground Effect (HOGE vs HIGE)?",
+    subject_code: "FPP_H",
+    sub_topic_name: "Height-Velocity Diagram (Dead Man's Curve)",
+    syllabus_reference: "FAA-H-8083-21B Chapter 11 / SACAA PPL(H) Syllabus 4.2",
+    flagged_at: "2026-11-07T11:20:00Z",
+    flagged_by_name: "Pieter Du Plessis",
+    flagged_by_id: "usr_student_04",
+    flagged_by_email: "p.duplessis@flyheli.co.za",
+    exam_mode: "MOCK",
+    status: "RESOLVED",
+    resolved_at: "2026-11-08T16:00:00Z",
+    resolved_by: "Rotorcraft Operations Admin",
+    resolution_note: "Distractor option B wording tightened to specify induced drag increase and larger rotor tip vortices when operating out of ground effect.",
+    is_read_by_admin: true,
+  },
 ];
 
 export class FlaggedQuestionManager {
@@ -55,12 +91,24 @@ export class FlaggedQuestionManager {
     return this.getAllFlags().filter((f) => f.status === "PENDING");
   }
 
+  public static getResolvedFlags(): FlaggedQuestionRecord[] {
+    return this.getAllFlags().filter((f) => f.status === "RESOLVED");
+  }
+
   public static getUnreadCount(): number {
     return this.getAllFlags().filter((f) => f.status === "PENDING" && !f.is_read_by_admin).length;
   }
 
   public static getFlagForQuestion(questionId: string): FlaggedQuestionRecord | undefined {
     return this.getAllFlags().find((f) => f.question_id === questionId && f.status === "PENDING");
+  }
+
+  public static getFlagsForQuestion(questionId: string): FlaggedQuestionRecord[] {
+    return this.getAllFlags().filter((f) => f.question_id === questionId);
+  }
+
+  public static hasAnyFlags(questionId: string): boolean {
+    return this.getAllFlags().some((f) => f.question_id === questionId);
   }
 
   public static isQuestionFlagged(questionId: string): boolean {

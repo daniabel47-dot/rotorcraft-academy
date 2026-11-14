@@ -135,6 +135,8 @@ export interface UserProfile {
   bio?: string;
   access_expires_at: string;
   active_pass_type: '6_MONTH' | '12_MONTH' | 'ATO_BUNDLE' | 'ADMIN';
+  canAddUsers?: boolean; // Controls whether ATO or Admin can add/provision users
+  assignedSubjects?: SubjectCode[]; // PPL(H) subjects assigned to this cadet (defaults to all 8 if undefined)
   student_flight_hours?: number;
   readiness_status?: 'NOT_READY' | 'APPROACHING' | 'EXAM_READY';
 }
@@ -151,6 +153,7 @@ export interface AtoStudentSummary {
   totalStudyHours: number;
   readiness_status: 'NOT_READY' | 'APPROACHING' | 'EXAM_READY';
   subject_scores: Record<SubjectCode, number>;
+  assignedSubjects?: SubjectCode[];
 }
 
 export interface FlaggedQuestionRecord {

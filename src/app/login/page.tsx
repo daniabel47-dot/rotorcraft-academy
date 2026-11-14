@@ -4,24 +4,80 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Navbar } from "@/components/navigation/Navbar";
+import { UserManager } from "@/lib/userManager";
+import { ProfileManager } from "@/lib/profileManager";
 import { 
   RotateCw, 
-  UserCheck, 
   Building2, 
   ShieldCheck, 
   ArrowRight, 
   Lock, 
   Mail,
-  Sparkles
+  Sparkles,
+  AlertCircle
 } from "lucide-react";
 
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const handleRoleLaunch = (destination: string) => {
+  const handleRoleLaunch = (destination: string, userId?: string) => {
+    if (userId) {
+      const user = UserManager.getUserById(userId);
+      if (user) {
+        ProfileManager.saveProfile(user);
+      }
+    }
     router.push(destination);
+  };
+
+  const handleFormLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) {
+      setErrorMessage("Please enter your registered aviation email address.");
+      return;
+    }
+
+    const allUsers = UserManager.getAllUsers();
+    const matchedUser = allUsers.find(
+      (u) => u.email.trim().toLowerCase() === cleanEmail
+    );
+
+    if (!matchedUser) {
+      setErrorMessage(
+        "Invalid aviation email address or password. No account was found matching these credentials. Please check your spelling or register for a ground school pass."
+      );
+      return;
+    }
+
+    // Password validation (if password or initialPassword exists on record)
+    const expectedPassword = matchedUser.password || matchedUser.initialPassword;
+    if (expectedPassword && password && expectedPassword !== password) {
+      setErrorMessage("Incorrect password. Please verify the credentials provided in your onboarding email.");
+      return;
+    }
+
+    // Set active profile to the specific logged-in user!
+    ProfileManager.saveProfile(matchedUser);
+
+    // Update last login timestamp in directory
+    UserManager.updateUser(matchedUser.id, {
+      lastLoginAt: new Date().toISOString(),
+    });
+
+    // Navigate to appropriate platform destination based on user's role
+    if (matchedUser.role === "ATO_MANAGER") {
+      router.push("/ato/dashboard");
+    } else if (matchedUser.role === "ADMIN") {
+      router.push("/admin/dashboard");
+    } else {
+      router.push("/student/dashboard");
+    }
   };
 
   return (
@@ -42,13 +98,14 @@ export default function LoginPage() {
             </p>
           </div>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              router.push("/student/dashboard");
-            }}
-            className="space-y-4"
-          >
+          {errorMessage && (
+            <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-900 text-xs flex items-start gap-2.5 animate-fadeIn">
+              <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
+              <div className="leading-relaxed">{errorMessage}</div>
+            </div>
+          )}
+
+          <form onSubmit={handleFormLogin} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Aviation Email Address
@@ -57,10 +114,14 @@ export default function LoginPage() {
                 <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                 <input
                   type="email"
+                  required
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (errorMessage) setErrorMessage(null);
+                  }}
                   placeholder="student@rotorcraft.co.za"
-                  className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-slate-300 text-xs text-slate-800 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
                 />
               </div>
             </div>
@@ -73,19 +134,23 @@ export default function LoginPage() {
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                 <input
                   type="password"
+                  required
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (errorMessage) setErrorMessage(null);
+                  }}
                   placeholder="••••••••••••"
-                  className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-slate-300 text-xs text-slate-800 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
                 />
               </div>
             </div>
 
             <button
               type="submit"
-              className="w-full py-2.5 px-4 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs shadow-sm transition-colors flex items-center justify-center gap-2"
+              className="w-full py-2.5 px-4 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
-              <span>Sign In to Student Portal</span>
+              <span>Sign In with Account Credentials</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
@@ -103,8 +168,8 @@ export default function LoginPage() {
 
           <div className="space-y-2">
             <button
-              onClick={() => handleRoleLaunch("/student/dashboard")}
-              className="w-full p-3 rounded-xl bg-indigo-800/80 hover:bg-indigo-700 text-left border border-indigo-700 flex items-center justify-between transition-colors group"
+              onClick={() => handleRoleLaunch("/student/dashboard", "usr_student_01")}
+              className="w-full p-3 rounded-xl bg-indigo-800/80 hover:bg-indigo-700 text-left border border-indigo-700 flex items-center justify-between transition-colors group cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-lg bg-cyan-500/20 text-cyan-300 flex items-center justify-center font-bold text-xs">
@@ -123,8 +188,8 @@ export default function LoginPage() {
             </button>
 
             <button
-              onClick={() => handleRoleLaunch("/ato/dashboard")}
-              className="w-full p-3 rounded-xl bg-indigo-800/80 hover:bg-indigo-700 text-left border border-indigo-700 flex items-center justify-between transition-colors group"
+              onClick={() => handleRoleLaunch("/ato/dashboard", "usr_ato_01")}
+              className="w-full p-3 rounded-xl bg-indigo-800/80 hover:bg-indigo-700 text-left border border-indigo-700 flex items-center justify-between transition-colors group cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-lg bg-indigo-700 text-cyan-400 flex items-center justify-center font-bold text-xs">
@@ -143,8 +208,8 @@ export default function LoginPage() {
             </button>
 
             <button
-              onClick={() => handleRoleLaunch("/admin/dashboard")}
-              className="w-full p-3 rounded-xl bg-indigo-800/80 hover:bg-indigo-700 text-left border border-indigo-700 flex items-center justify-between transition-colors group"
+              onClick={() => handleRoleLaunch("/admin/dashboard", "usr_admin_01")}
+              className="w-full p-3 rounded-xl bg-indigo-800/80 hover:bg-indigo-700 text-left border border-indigo-700 flex items-center justify-between transition-colors group cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-lg bg-emerald-950 text-emerald-400 flex items-center justify-center font-bold text-xs">

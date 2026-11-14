@@ -7,10 +7,12 @@ import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
 import { QuestionBankManager } from "@/lib/questionBank";
 import { QuestionCard } from "@/components/exam/QuestionCard";
 import { ExamResultModal } from "@/components/exam/ExamResultModal";
+import { UnansweredWarningModal } from "@/components/exam/UnansweredWarningModal";
 import { AiTutorDrawer } from "@/components/tutor/AiTutorDrawer";
-import { SubjectCode, Question, TestSession } from "@/types";
+import { SubjectCode, Question, TestSession, UserProfile } from "@/types";
 import { TelemetryManager } from "@/lib/telemetry";
 import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
+import { ProfileManager } from "@/lib/profileManager";
 import { shuffleQuestionsWithOptions, shuffleQuestionOptions } from "@/lib/utils";
 import { 
   Filter, 
@@ -53,12 +55,26 @@ function PracticeModeContent() {
   // Practice Test Submission & Grading State
   const [isPracticeSubmitted, setIsPracticeSubmitted] = useState(false);
   const [isReviewMode, setIsReviewMode] = useState(false);
+  const [showUnansweredWarning, setShowUnansweredWarning] = useState(false);
   const [practiceResults, setPracticeResults] = useState<{
     percentage: number;
     total: number;
     correct: number;
     breakdown: Record<string, { total: number; correct: number }>;
   } | null>(null);
+
+  const [profile, setProfile] = useState<UserProfile>(() => ProfileManager.getProfile());
+
+  const assignedSubjectCodes = useMemo(() => {
+    return profile.assignedSubjects && profile.assignedSubjects.length > 0
+      ? new Set(profile.assignedSubjects)
+      : null;
+  }, [profile.assignedSubjects]);
+
+  const visibleSubjects = useMemo(() => {
+    if (!assignedSubjectCodes) return SUBJECTS;
+    return SUBJECTS.filter((s) => assignedSubjectCodes.has(s.code));
+  }, [assignedSubjectCodes]);
 
   const sessionStartTimeRef = React.useRef<number>(Date.now());
 
@@ -71,26 +87,33 @@ function PracticeModeContent() {
       const pending = FlaggedQuestionManager.getPendingFlags().map((f) => f.question_id);
       setFlaggedQuestions(new Set(pending));
     };
+    const syncProfile = () => {
+      setProfile(ProfileManager.getProfile());
+    };
 
     sync();
     syncFlags();
+    syncProfile();
 
     window.addEventListener("rotorcraft_questions_updated", sync);
     window.addEventListener("rotorcraft_flagged_questions_updated", syncFlags);
+    window.addEventListener("rotorcraft_profile_updated", syncProfile);
     return () => {
       window.removeEventListener("rotorcraft_questions_updated", sync);
       window.removeEventListener("rotorcraft_flagged_questions_updated", syncFlags);
+      window.removeEventListener("rotorcraft_profile_updated", syncProfile);
     };
   }, []);
 
   // Filter base questions based on selected subject and subtopic
   const baseQuestions = useMemo(() => {
     return allQuestions.filter((q) => {
+      if (assignedSubjectCodes && !assignedSubjectCodes.has(q.subject_code)) return false;
       if (selectedSubject !== "ALL" && q.subject_code !== selectedSubject) return false;
       if (selectedSubTopic !== "ALL" && q.sub_topic_id !== selectedSubTopic) return false;
       return true;
     });
-  }, [allQuestions, selectedSubject, selectedSubTopic]);
+  }, [allQuestions, selectedSubject, selectedSubTopic, assignedSubjectCodes]);
 
   // Questions with randomized options for the session
   const [shuffledQuestions, setShuffledQuestions] = useState<Question[]>([]);
@@ -221,7 +244,7 @@ function PracticeModeContent() {
 
     const sessionRecord: TestSession = {
       session_id: `PRAC-${Date.now().toString().slice(-6)}`,
-      user_id: "usr_student_01",
+      user_id: profile.id || "usr_student_01",
       mode: "PRACTICE",
       subject_code: sessionSubject,
       started_at: new Date(sessionStartTimeRef.current).toISOString(),
@@ -253,6 +276,29 @@ function PracticeModeContent() {
       breakdown,
     });
     setIsPracticeSubmitted(true);
+  };
+
+  // Check for unanswered questions before submitting
+  const handleRequestFinishPracticeTest = () => {
+    const unanswered = filteredQuestions.filter((q) => !answers[q.question_id]).length;
+    if (unanswered > 0) {
+      setShowUnansweredWarning(true);
+    } else {
+      handleFinishPracticeTest();
+    }
+  };
+
+  const handleReviewUnanswered = () => {
+    setShowUnansweredWarning(false);
+    const firstUnansweredIndex = filteredQuestions.findIndex((q) => !answers[q.question_id]);
+    if (firstUnansweredIndex !== -1) {
+      setCurrentIndex(firstUnansweredIndex);
+    }
+  };
+
+  const handleSubmitAnyway = () => {
+    setShowUnansweredWarning(false);
+    handleFinishPracticeTest();
   };
 
   const handleNextQuestion = () => {
@@ -314,14 +360,22 @@ function PracticeModeContent() {
             <select
               value={selectedSubject}
               onChange={(e) => {
-                setSelectedSubject(e.target.value as SubjectCode | "ALL");
+                const nextSub = e.target.value as SubjectCode | "ALL";
+                setSelectedSubject(nextSub);
                 setSelectedSubTopic("ALL");
                 setCurrentIndex(0);
+                setAnswers({});
+                setSubmittedAnswers({});
+                const pool = allQuestions.filter((q) => {
+                  if (nextSub !== "ALL" && q.subject_code !== nextSub) return false;
+                  return true;
+                });
+                setShuffledQuestions(shuffleQuestionsWithOptions(pool));
               }}
               className="bg-transparent font-medium text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
             >
-              <option value="ALL">All 8 PPL(H) Subjects</option>
-              {SUBJECTS.map((s) => (
+              <option value="ALL">All {visibleSubjects.length} PPL(H) Subjects</option>
+              {visibleSubjects.map((s) => (
                 <option key={s.code} value={s.code}>
                   {s.shortName}
                 </option>
@@ -350,18 +404,9 @@ function PracticeModeContent() {
             </div>
           )}
 
-          <button
-            onClick={handleShuffleAllQuestions}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 hover:border-cyan-300 transition-colors shadow-xs cursor-pointer"
-            title="Randomize choice order (A-D) for all questions in this session"
-          >
-            <Shuffle className="w-3.5 h-3.5 text-cyan-600" />
-            <span className="hidden sm:inline">Shuffle Choices</span>
-          </button>
-
           {/* Finish & Submit Practice Test Button */}
           <button
-            onClick={handleFinishPracticeTest}
+            onClick={handleRequestFinishPracticeTest}
             className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
             title="Submit all practice answers and record test session results for analytics tracking"
           >
@@ -443,7 +488,6 @@ function PracticeModeContent() {
             isSubmitted={submittedAnswers[currentQuestion.question_id] || false}
             onSubmitAnswer={handleSubmitAnswer}
             onResetAnswer={handleResetAnswer}
-            onShuffleOptions={handleShuffleCurrentQuestion}
             onNextQuestion={currentIndex < filteredQuestions.length - 1 ? handleNextQuestion : undefined}
             showImmediateFeedback={true}
             isFlaggedForReview={flaggedQuestions.has(currentQuestion.question_id)}
@@ -469,10 +513,20 @@ function PracticeModeContent() {
                 Question {currentIndex + 1} of {filteredQuestions.length} • {answeredCount} Answered
               </div>
 
-              {/* In-Line Submit Practice Test Button */}
+              {/* In-Line Submit Practice Test Button (Clickable only on last question) */}
               <button
-                onClick={handleFinishPracticeTest}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
+                onClick={handleRequestFinishPracticeTest}
+                disabled={currentIndex !== filteredQuestions.length - 1}
+                title={
+                  currentIndex === filteredQuestions.length - 1
+                    ? "Submit and grade this practice session"
+                    : `Submit & Grade Test is available on the final question (Question ${filteredQuestions.length})`
+                }
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-sm ${
+                  currentIndex === filteredQuestions.length - 1
+                    ? "bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-glow ring-2 ring-emerald-400"
+                    : "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed opacity-50"
+                }`}
               >
                 <Check className="w-4 h-4" />
                 <span>Submit & Grade Test</span>
@@ -515,6 +569,16 @@ function PracticeModeContent() {
         activeQuestion={currentQuestion}
       />
 
+      {/* Unanswered Questions Submission Warning Modal */}
+      <UnansweredWarningModal
+        isOpen={showUnansweredWarning}
+        unansweredCount={filteredQuestions.filter((q) => !answers[q.question_id]).length}
+        totalQuestions={filteredQuestions.length}
+        onReviewUnanswered={handleReviewUnanswered}
+        onSubmitAnyway={handleSubmitAnyway}
+        onClose={() => setShowUnansweredWarning(false)}
+      />
+
       {/* Results Modal for Submitted Practice Test */}
       {isPracticeSubmitted && practiceResults && (
         <ExamResultModal
@@ -529,6 +593,9 @@ function PracticeModeContent() {
           onReviewAnswers={() => {
             setIsPracticeSubmitted(false);
             setIsReviewMode(true);
+          }}
+          onClose={() => {
+            setIsPracticeSubmitted(false);
           }}
         />
       )}
