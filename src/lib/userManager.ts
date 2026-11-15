@@ -21,8 +21,8 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     targetPassMark: 85,
     avatarInitials: "CM",
     bio: "PPL(H) rotary flight candidate preparing for SACAA ground theory examinations.",
-    access_expires_at: "2099-12-31T23:59:59Z",
-    access_until_revoked: true,
+    access_expires_at: new Date(Date.now() + 7 * 86400000).toISOString(),
+    access_until_revoked: false,
     active_pass_type: "FULL_ACCESS",
     student_flight_hours: 24.5,
     readiness_status: "APPROACHING",
@@ -44,8 +44,8 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     targetExamDate: "2026-12-28",
     avatarInitials: "NK",
     bio: "Commercial-track rotary pilot student completing PPL(H) ground school prerequisites.",
-    access_expires_at: "2099-12-31T23:59:59Z",
-    access_until_revoked: true,
+    access_expires_at: new Date(Date.now() + 112 * 86400000).toISOString(),
+    access_until_revoked: false,
     active_pass_type: "FULL_ACCESS",
     student_flight_hours: 31.0,
     readiness_status: "EXAM_READY",
@@ -69,8 +69,8 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     targetExamDate: "2027-02-10",
     avatarInitials: "LO",
     bio: "PPL(H) student. Access paused during aeromedical review.",
-    access_expires_at: "2099-12-31T23:59:59Z",
-    access_until_revoked: true,
+    access_expires_at: new Date(Date.now() + 45 * 86400000).toISOString(),
+    access_until_revoked: false,
     active_pass_type: "FULL_ACCESS",
     student_flight_hours: 18.5,
     readiness_status: "NOT_READY",
@@ -92,8 +92,8 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     targetExamDate: "2026-11-30",
     avatarInitials: "PD",
     bio: "High-cadence cadet targeting all 8 SACAA theoretical exams in one sitting.",
-    access_expires_at: "2099-12-31T23:59:59Z",
-    access_until_revoked: true,
+    access_expires_at: new Date(Date.now() + 85 * 86400000).toISOString(),
+    access_until_revoked: false,
     active_pass_type: "FULL_ACCESS",
     student_flight_hours: 36.0,
     readiness_status: "APPROACHING",
@@ -105,9 +105,9 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     name: "Kagiso Molefe",
     email: "k.molefe@starlite.co.za",
     role: "STUDENT",
-    status: "REVOKED",
-    statusReason: "Account access revoked: Pending ATO Part 141 enrollment audit.",
-    statusUpdatedAt: "2026-11-08T11:00:00Z",
+    status: "PAUSED",
+    statusReason: "Pass expired (0 days remaining). Automatically paused. ATO renewal required.",
+    statusUpdatedAt: "2026-11-13T10:00:00Z",
     phone: "+27 76 312 9081",
     splNumber: "SACAA-SPL-094002",
     ato_id: "ATO_0014",
@@ -116,9 +116,9 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     primaryHelicopter: "Schweizer S300C",
     targetExamDate: "2027-01-15",
     avatarInitials: "KM",
-    bio: "Cadet account access revoked pending flight school finance verification.",
-    access_expires_at: "2099-12-31T23:59:59Z",
-    access_until_revoked: true,
+    bio: "Cadet account pass expired. Awaiting ATO pass renewal.",
+    access_expires_at: new Date(Date.now() - 2 * 86400000).toISOString(),
+    access_until_revoked: false,
     active_pass_type: "FULL_ACCESS",
     student_flight_hours: 12.0,
     readiness_status: "NOT_READY",
@@ -349,8 +349,8 @@ export class UserManager {
       avatarInitials: userData.avatarInitials || initials,
       createdAt: userData.createdAt || new Date().toISOString(),
       lastLoginAt: userData.lastLoginAt || "Never",
-      access_expires_at: "2099-12-31T23:59:59Z",
-      access_until_revoked: true,
+      access_expires_at: userData.access_expires_at || new Date(Date.now() + 180 * 86400000).toISOString(),
+      access_until_revoked: false,
       active_pass_type: userData.active_pass_type || "FULL_ACCESS",
       assignedSubjects: userData.assignedSubjects && userData.assignedSubjects.length > 0
         ? userData.assignedSubjects
@@ -431,19 +431,34 @@ export class UserManager {
     if (idx === -1) return null;
 
     const currentExpiry = new Date(users[idx].access_expires_at).getTime();
-    const baseTime = currentExpiry > Date.now() ? currentExpiry : Date.now();
+    const baseTime = !isNaN(currentExpiry) && currentExpiry > Date.now() ? currentExpiry : Date.now();
     const newExpiry = new Date(baseTime + additionalDays * 86400000).toISOString();
+
+    const wasPausedForExpiry = users[idx].status === "PAUSED" && (
+      (users[idx].statusReason && users[idx].statusReason.toLowerCase().includes("expired")) ||
+      (users[idx].statusReason && users[idx].statusReason.toLowerCase().includes("pass")) ||
+      !users[idx].statusReason
+    );
 
     const updatedUser: UserProfile = {
       ...users[idx],
       access_expires_at: newExpiry,
+      status: wasPausedForExpiry ? "ACTIVE" : users[idx].status,
+      statusReason: wasPausedForExpiry ? undefined : users[idx].statusReason,
+      statusUpdatedAt: new Date().toISOString(),
     };
 
     users[idx] = updatedUser;
     this.saveUsers(users);
 
-    if (id === "usr_student_01") {
-      ProfileManager.saveProfile({ access_expires_at: newExpiry });
+    const active = ProfileManager.getProfile();
+    if (id === "usr_student_01" || active?.id === id) {
+      ProfileManager.saveProfile({
+        access_expires_at: newExpiry,
+        status: updatedUser.status,
+        statusReason: updatedUser.statusReason,
+        statusUpdatedAt: updatedUser.statusUpdatedAt,
+      });
     }
 
     return updatedUser;

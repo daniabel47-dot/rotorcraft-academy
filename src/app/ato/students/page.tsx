@@ -89,13 +89,17 @@ export default function AtoStudentsPage() {
         (s) => s.id === u.id || s.email.toLowerCase() === u.email.toLowerCase()
       );
 
+      const expiry = u.access_expires_at ? new Date(u.access_expires_at).getTime() : 0;
+      const diff = expiry - Date.now();
+      const daysRemaining = diff <= 0 ? 0 : Math.ceil(diff / (1000 * 60 * 60 * 24));
+
       return {
         id: u.id,
         name: u.name,
         email: u.email,
         password: u.password || u.initialPassword,
         enrolledDate: u.createdAt ? u.createdAt.split("T")[0] : "2026-11-13",
-        daysRemaining: 999,
+        daysRemaining,
         overallScore: existingSummary ? existingSummary.overallScore : 0,
         completedMocks: existingSummary ? existingSummary.completedMocks : 0,
         totalStudyHours: existingSummary ? existingSummary.totalStudyHours : (u.student_flight_hours || 0),
@@ -656,6 +660,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
             const isViewingPassword = viewingPasswordStudentId === st.id;
             const isRevoked = st.status === "REVOKED" || st.status === "SUSPENDED";
             const isPaused = st.status === "PAUSED";
+            const daysRemaining = st.daysRemaining ?? 0;
 
             return (
               <div key={st.id} className="p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
@@ -668,11 +673,15 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                       </span>
                     ) : isPaused ? (
                       <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300">
-                        PAUSED
+                        {daysRemaining <= 0 ? "EXPIRED (0 DAYS) • PAUSED" : "PAUSED"}
+                      </span>
+                    ) : daysRemaining <= 10 && daysRemaining > 0 ? (
+                      <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 animate-pulse border border-amber-300 dark:border-amber-800">
+                        EXPIRING SOON: {daysRemaining}d LEFT
                       </span>
                     ) : (
                       <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300">
-                        ACTIVE • ACCESS UNTIL REVOKED
+                        ACTIVE • {daysRemaining} DAYS REMAINING
                       </span>
                     )}
                     {isCleared && (
@@ -682,7 +691,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                     )}
                   </div>
                   <div className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">
-                    {st.email} • Enrolled on {st.enrolledDate} • Access: {isRevoked ? "Revoked" : isPaused ? "Paused" : "Continuous Until Revoked"}
+                    {st.email} • Enrolled on {st.enrolledDate} • {isRevoked ? "Access Revoked" : isPaused ? (daysRemaining <= 0 ? "Pass Expired (0 Days Remaining)" : "Pass Paused") : `${daysRemaining} Days Remaining`}
                   </div>
 
                   {/* Password Display / Resend for ATO Instructor */}
@@ -749,6 +758,20 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                       <span>Revoke</span>
                     </button>
                   )}
+
+                  {/* Quick Pass Extension: Add +30 Days */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      UserManager.extendAccess(st.id, 30);
+                      loadStudents();
+                    }}
+                    className="px-3 py-1.5 rounded-xl border border-cyan-500/50 bg-cyan-50 dark:bg-cyan-950/40 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 text-cyan-800 dark:text-cyan-300 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                    title="Add 30 study days to cadet pass"
+                  >
+                    <Clock className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                    <span>+30 Days</span>
+                  </button>
 
                   {st.password && (
                     <button

@@ -1,9 +1,12 @@
 import { UserProfile } from "@/types";
+import { AdminNotificationManager } from "@/lib/adminNotifications";
+import { UserManager } from "@/lib/userManager";
 
 const PROFILE_STORAGE_KEY = "rotorcraft_user_profile";
 const USERS_STORAGE_KEY = "rotorcraft_all_users";
 const THEME_STORAGE_KEY = "rotorcraft_theme_mode";
 
+// Default active student (Christiaan van der Merwe) set to 7 days remaining for demo of 10-day ATO warning
 export const DEFAULT_STUDENT_PROFILE: UserProfile = {
   id: "usr_student_01",
   name: "Christiaan van der Merwe",
@@ -21,8 +24,8 @@ export const DEFAULT_STUDENT_PROFILE: UserProfile = {
   targetPassMark: 85,
   avatarInitials: "CM",
   bio: "PPL(H) rotary flight candidate preparing for SACAA ground theory examinations. Focus on Principles of Flight (PoF) and Flight Planning.",
-  access_expires_at: "2099-12-31T23:59:59Z",
-  access_until_revoked: true,
+  access_expires_at: new Date(Date.now() + 7 * 86400000).toISOString(),
+  access_until_revoked: false,
   active_pass_type: "FULL_ACCESS",
   student_flight_hours: 24.5,
   readiness_status: "APPROACHING",
@@ -35,22 +38,67 @@ export class ProfileManager {
   }
 
   /**
-   * Access is continuous until explicitly revoked by an administrator or ATO instructor.
+   * Continuous calendar countdown based on access_expires_at and Date.now().
+   * Does NOT reset daily: strictly decreases with real-time progression.
    */
   public static getDaysRemaining(user?: UserProfile): number {
-    return 999;
+    const target = user || this.getProfile();
+    if (!target.access_expires_at) return 0;
+    const expiry = new Date(target.access_expires_at).getTime();
+    if (isNaN(expiry)) return 0;
+    const diff = expiry - Date.now();
+    return diff <= 0 ? 0 : Math.ceil(diff / (1000 * 60 * 60 * 24));
   }
 
   public static isAccessUntilRevoked(user?: UserProfile): boolean {
-    return true;
+    const target = user || this.getProfile();
+    return !!target.access_until_revoked;
   }
 
   /**
-   * Guarantees users retain active access until explicitly revoked.
-   * Does NOT auto-pause on arbitrary calendar countdowns.
+   * Continuously checks pass validity. When days remaining reaches 0:
+   * 1. Automatically pauses the student's access (status = 'PAUSED').
+   * 2. Sets statusReason requiring ATO renewal.
+   * 3. Dispatches high-priority notification to the admin console.
    */
   public static checkAndEnforcePassExpiry(user?: UserProfile): UserProfile {
-    return user || this.getProfile();
+    const current = user || this.getProfile();
+    const daysRemaining = this.getDaysRemaining(current);
+
+    if (daysRemaining <= 0 && current.status === "ACTIVE") {
+      const reason = "Pass expired (0 days remaining). Automatically paused. ATO renewal required.";
+      const updated: UserProfile = {
+        ...current,
+        status: "PAUSED",
+        statusReason: reason,
+        statusUpdatedAt: new Date().toISOString(),
+      };
+
+      if (this.isBrowser()) {
+        try {
+          localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(updated));
+          window.dispatchEvent(new Event("rotorcraft_profile_updated"));
+        } catch (e) {
+          console.error("Failed to update profile on pass expiry:", e);
+        }
+      }
+
+      UserManager.setUserStatus(current.id, "PAUSED", reason);
+
+      AdminNotificationManager.addNotification({
+        type: "PASS_EXPIRED",
+        title: `Pass Expired: ${current.name}`,
+        message: `Cadet ${current.name} (${current.email}) reached 0 days remaining on ground school pass. Access automatically paused. ATO renewal required.`,
+        timestamp: new Date().toISOString(),
+        userId: current.id,
+        userName: current.name,
+        userEmail: current.email,
+      });
+
+      return updated;
+    }
+
+    return current;
   }
 
   public static getProfile(): UserProfile {

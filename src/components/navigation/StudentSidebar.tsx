@@ -75,6 +75,9 @@ export function StudentSidebar() {
     { name: "Access & Account", href: "/student/account", icon: User },
   ];
 
+  const daysRemaining = ProfileManager.getDaysRemaining(profile);
+  const isExpiringSoon = daysRemaining <= 10 && daysRemaining > 0 && profile.status === "ACTIVE";
+
   return (
     <>
       {/* Mobile Drawer Backdrop */}
@@ -150,16 +153,16 @@ export function StudentSidebar() {
         <div className="flex-shrink-0 py-2.5 flex justify-center">
           <Link
             href="/student/account"
-            title={`Active Pass: 154 Days Remaining (SACAA PPL(H) Ground - ${
+            title={`Active Pass: ${daysRemaining} Days Remaining (SACAA PPL(H) Ground - ${
               profile.status === "SUSPENDED" ? "Suspended" : profile.status === "PAUSED" ? "Paused" : "Active"
             })`}
             className="w-11 h-11 rounded-xl flex items-center justify-center bg-indigo-950/80 border border-cyan-500/30 hover:border-cyan-400 hover:bg-indigo-950 text-cyan-400 hover:scale-105 transition-all relative group cursor-pointer shadow-inner"
           >
             <Flame className={`w-5 h-5 animate-pulse ${
-              profile.status === "SUSPENDED" ? "text-red-400" : profile.status === "PAUSED" ? "text-amber-400" : "text-cyan-400"
+              profile.status === "SUSPENDED" ? "text-red-400" : profile.status === "PAUSED" ? "text-amber-400" : isExpiringSoon ? "text-amber-400" : "text-cyan-400"
             }`} />
             <span className={`absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full ring-2 ring-indigo-900 ${
-              profile.status === "SUSPENDED" ? "bg-red-500" : profile.status === "PAUSED" ? "bg-amber-500" : "bg-emerald-400"
+              profile.status === "SUSPENDED" ? "bg-red-500" : profile.status === "PAUSED" ? "bg-amber-500" : isExpiringSoon ? "bg-amber-400" : "bg-emerald-400"
             }`} />
           </Link>
         </div>
@@ -169,6 +172,8 @@ export function StudentSidebar() {
             ? "bg-red-950/40 border-red-500/40"
             : profile.status === "PAUSED"
             ? "bg-amber-950/40 border-amber-500/40"
+            : isExpiringSoon
+            ? "bg-amber-950/40 border-amber-500/50"
             : "bg-indigo-950/60 border-cyan-500/30"
         }`}>
           <div className="flex items-center justify-between text-xs">
@@ -176,18 +181,18 @@ export function StudentSidebar() {
               {profile.status === "REVOKED" || profile.status === "SUSPENDED" ? "Account Status" : profile.status === "PAUSED" ? "License Status" : "Active Pass"}
             </span>
             <span className={`flex items-center gap-1 font-mono text-[11px] font-bold ${
-              profile.status === "REVOKED" || profile.status === "SUSPENDED" ? "text-red-400" : profile.status === "PAUSED" ? "text-amber-400" : "text-cyan-400"
+              profile.status === "REVOKED" || profile.status === "SUSPENDED" ? "text-red-400" : profile.status === "PAUSED" ? "text-amber-400" : isExpiringSoon ? "text-amber-400" : "text-cyan-400"
             }`}>
               <Flame className="w-3 h-3 animate-pulse" />
-              {profile.status === "REVOKED" || profile.status === "SUSPENDED" ? "Revoked" : profile.status === "PAUSED" ? "Paused" : "Until Revoked"}
+              {profile.status === "REVOKED" || profile.status === "SUSPENDED" ? "Revoked" : profile.status === "PAUSED" ? (daysRemaining <= 0 ? "Expired" : "Paused") : `${daysRemaining} Days`}
             </span>
           </div>
           <div className="mt-2 w-full bg-indigo-900 rounded-full h-1.5 overflow-hidden">
             <div 
               className={`h-1.5 rounded-full ${
-                profile.status === "REVOKED" || profile.status === "SUSPENDED" ? "bg-red-500" : profile.status === "PAUSED" ? "bg-amber-500" : "bg-cyan-400"
+                profile.status === "REVOKED" || profile.status === "SUSPENDED" ? "bg-red-500" : profile.status === "PAUSED" ? "bg-amber-500" : isExpiringSoon ? "bg-amber-400" : "bg-cyan-400"
               }`} 
-              style={{ width: "100%" }}
+              style={{ width: `${Math.min(100, Math.max(5, (daysRemaining / 180) * 100))}%` }}
             ></div>
           </div>
           <div className="mt-1.5 text-[10px] text-slate-400 flex justify-between">
@@ -195,11 +200,18 @@ export function StudentSidebar() {
             {profile.status === "REVOKED" || profile.status === "SUSPENDED" ? (
               <span className="text-red-400 font-bold">Revoked</span>
             ) : profile.status === "PAUSED" ? (
-              <span className="text-amber-400 font-bold">Paused</span>
+              <span className="text-amber-400 font-bold">{daysRemaining <= 0 ? "Expired (0d)" : "Paused"}</span>
+            ) : isExpiringSoon ? (
+              <span className="text-amber-400 font-bold">{daysRemaining}d Left</span>
             ) : (
-              <span className="text-emerald-400 font-semibold">Active</span>
+              <span className="text-emerald-400 font-semibold">{daysRemaining}d Left</span>
             )}
           </div>
+          {isExpiringSoon && (
+            <div className="mt-2 pt-2 border-t border-indigo-800/60 text-[10px] text-amber-300 font-medium leading-tight">
+              ⚠️ Contact your ATO for additional days
+            </div>
+          )}
         </div>
       )}
 

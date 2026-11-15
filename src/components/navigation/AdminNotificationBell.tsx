@@ -4,6 +4,8 @@ import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
+import { AdminNotificationManager, AdminNotification } from "@/lib/adminNotifications";
+import { UserManager } from "@/lib/userManager";
 import { FlaggedQuestionRecord } from "@/types";
 import { 
   Bell, 
@@ -14,25 +16,35 @@ import {
   User, 
   AlertTriangle,
   X,
-  Check
+  Check,
+  PauseCircle,
+  PlusCircle,
+  Calendar
 } from "lucide-react";
 
 export function AdminNotificationBell() {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<"PASS_ALERTS" | "FLAGGED_QUESTIONS">("PASS_ALERTS");
   const [pendingFlags, setPendingFlags] = useState<FlaggedQuestionRecord[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [adminNotifs, setAdminNotifs] = useState<AdminNotification[]>([]);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const sync = () => {
       setPendingFlags(FlaggedQuestionManager.getPendingFlags());
-      setUnreadCount(FlaggedQuestionManager.getUnreadCount());
+      setAdminNotifs(AdminNotificationManager.getAll());
     };
 
     sync();
     window.addEventListener("rotorcraft_flagged_questions_updated", sync);
-    return () => window.removeEventListener("rotorcraft_flagged_questions_updated", sync);
+    window.addEventListener("rotorcraft_admin_notifications_updated", sync);
+    window.addEventListener("rotorcraft_users_updated", sync);
+    return () => {
+      window.removeEventListener("rotorcraft_flagged_questions_updated", sync);
+      window.removeEventListener("rotorcraft_admin_notifications_updated", sync);
+      window.removeEventListener("rotorcraft_users_updated", sync);
+    };
   }, []);
 
   // Close dropdown on click outside
@@ -48,19 +60,35 @@ export function AdminNotificationBell() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [isOpen]);
 
+  const unreadNotifsCount = adminNotifs.filter((n) => !n.read).length;
+  const unreadFlagsCount = FlaggedQuestionManager.getUnreadCount();
+  const totalUnread = unreadNotifsCount + unreadFlagsCount;
+
   const handleToggle = () => {
     setIsOpen((prev) => {
       const next = !prev;
       if (next) {
-        FlaggedQuestionManager.markAllAsRead();
+        if (unreadNotifsCount > 0) {
+          AdminNotificationManager.markAllAsRead();
+        }
+        if (unreadFlagsCount > 0) {
+          FlaggedQuestionManager.markAllAsRead();
+        }
       }
       return next;
     });
   };
 
-  const handleResolve = (flagId: string, e: React.MouseEvent) => {
+  const handleResolveFlag = (flagId: string, e: React.MouseEvent) => {
     e.stopPropagation();
     FlaggedQuestionManager.resolveFlag(flagId, "Operations Admin", "Verified and approved by admin");
+  };
+
+  const handleExtendPassQuick = (notif: AdminNotification, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!notif.userId) return;
+    UserManager.extendAccess(notif.userId, 30);
+    AdminNotificationManager.markAsRead(notif.id);
   };
 
   const formatDateTime = (iso?: string) => {
@@ -84,16 +112,16 @@ export function AdminNotificationBell() {
       <button
         onClick={handleToggle}
         className={`relative p-2 rounded-xl border transition-all cursor-pointer flex items-center justify-center ${
-          pendingFlags.length > 0
+          totalUnread > 0
             ? "border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 hover:bg-amber-100"
             : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50"
         }`}
-        title={`${pendingFlags.length} Question(s) Flagged for Review by Cadets`}
+        title={`${totalUnread} New Notifications (Pass Expirations & Question Flags)`}
       >
         <Bell className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-        {pendingFlags.length > 0 && (
+        {totalUnread > 0 && (
           <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] px-1 items-center justify-center rounded-full bg-rose-600 text-[10px] font-mono font-bold text-white shadow-xs animate-pulse">
-            {pendingFlags.length}
+            {totalUnread}
           </span>
         )}
       </button>
@@ -101,101 +129,195 @@ export function AdminNotificationBell() {
       {/* Dropdown Menu */}
       {isOpen && (
         <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border border-canvas-border dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl z-50 overflow-hidden animate-fadeIn">
-          {/* Header */}
-          <div className="p-4 border-b border-canvas-border dark:border-slate-800 flex items-center justify-between bg-slate-50/80 dark:bg-slate-850">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 flex items-center justify-center">
-                <Bookmark className="w-4 h-4" />
-              </div>
-              <div>
-                <h4 className="font-bold text-xs text-indigo-950 dark:text-white">
-                  Cadet Flagged Questions
-                </h4>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                  {pendingFlags.length} {pendingFlags.length === 1 ? "question requires" : "questions require"} content verification
-                </p>
-              </div>
-            </div>
-
-            <Link
-              href="/admin/questions?status=FLAGGED"
-              onClick={() => setIsOpen(false)}
-              className="text-[11px] font-bold text-cyan-600 dark:text-cyan-400 hover:underline"
+          {/* Header Tabs */}
+          <div className="p-3 border-b border-canvas-border dark:border-slate-800 bg-slate-50/90 dark:bg-slate-850 flex items-center gap-1.5">
+            <button
+              onClick={() => setActiveTab("PASS_ALERTS")}
+              className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                activeTab === "PASS_ALERTS"
+                  ? "bg-indigo-900 text-cyan-300 shadow-sm"
+                  : "text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800"
+              }`}
             >
-              View All
-            </Link>
+              <PauseCircle className="w-3.5 h-3.5" />
+              <span>Pass Expirations</span>
+              {adminNotifs.length > 0 && (
+                <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+                  activeTab === "PASS_ALERTS" ? "bg-cyan-500 text-indigo-950 font-bold" : "bg-red-500 text-white font-bold"
+                }`}>
+                  {adminNotifs.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              onClick={() => setActiveTab("FLAGGED_QUESTIONS")}
+              className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                activeTab === "FLAGGED_QUESTIONS"
+                  ? "bg-indigo-900 text-cyan-300 shadow-sm"
+                  : "text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800"
+              }`}
+            >
+              <Bookmark className="w-3.5 h-3.5" />
+              <span>Question Flags</span>
+              {pendingFlags.length > 0 && (
+                <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+                  activeTab === "FLAGGED_QUESTIONS" ? "bg-cyan-500 text-indigo-950 font-bold" : "bg-amber-500 text-white font-bold"
+                }`}>
+                  {pendingFlags.length}
+                </span>
+              )}
+            </button>
           </div>
 
-          {/* List of Flags */}
-          <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-            {pendingFlags.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
-                <p className="font-bold text-slate-700 dark:text-slate-200">All questions verified</p>
-                <p className="text-[11px] mt-0.5">No questions currently flagged by students.</p>
-              </div>
-            ) : (
-              pendingFlags.map((flag) => (
-                <div
-                  key={flag.id}
-                  className="p-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors text-xs space-y-2 group"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-mono text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-900 text-cyan-400">
-                        {flag.subject_code}
-                      </span>
-                      <span className="font-mono font-bold text-slate-900 dark:text-white">
-                        {flag.question_id}
-                      </span>
-                      <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 font-bold">
-                        {flag.exam_mode}
-                      </span>
-                    </div>
-
-                    <span className="text-[10px] text-slate-400 font-mono">
-                      {formatDateTime(flag.flagged_at)}
-                    </span>
-                  </div>
-
-                  <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
-                    {flag.question_text}
-                  </p>
-
-                  <div className="flex items-center justify-between pt-1">
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                      <User className="w-3 h-3 text-slate-400" />
-                      <span>{flag.flagged_by_name}</span>
-                    </span>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={(e) => handleResolve(flag.id, e)}
-                        className="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 hover:text-emerald-700 text-[10px] font-bold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer flex items-center gap-1"
-                        title="Mark flag as reviewed & resolved"
-                      >
-                        <Check className="w-3 h-3 text-emerald-600" />
-                        <span>Resolve</span>
-                      </button>
-
-                      <Link
-                        href={`/admin/questions?search=${flag.question_id}`}
-                        onClick={() => setIsOpen(false)}
-                        className="px-2.5 py-1 rounded bg-indigo-900 hover:bg-indigo-800 text-cyan-400 text-[10px] font-bold transition-colors flex items-center gap-1"
-                      >
-                        <span>Review</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </Link>
-                    </div>
-                  </div>
+          {/* TAB 1: PASS ALERTS (Pass Reached 0 Days / Expired) */}
+          {activeTab === "PASS_ALERTS" && (
+            <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+              {adminNotifs.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                  <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
+                  <p className="font-bold text-slate-700 dark:text-slate-200">All passes valid</p>
+                  <p className="text-[11px] mt-0.5">No expired or paused passes requiring admin action.</p>
                 </div>
-              ))
-            )}
-          </div>
+              ) : (
+                adminNotifs.map((notif) => (
+                  <div
+                    key={notif.id}
+                    className="p-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors text-xs space-y-2 group"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono text-[10px] font-bold px-1.5 py-0.2 rounded bg-red-100 dark:bg-red-950 text-red-800 dark:text-red-300">
+                          {notif.type === "PASS_EXPIRED" ? "PASS EXPIRED (0d)" : "EXPIRING"}
+                        </span>
+                        <span className="font-bold text-slate-900 dark:text-white">
+                          {notif.userName || notif.title}
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-slate-400 font-mono">
+                        {formatDateTime(notif.timestamp)}
+                      </span>
+                    </div>
+
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {notif.message}
+                    </p>
+
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1 font-mono">
+                        <User className="w-3 h-3 text-slate-400" />
+                        <span>{notif.userEmail || notif.userId}</span>
+                      </span>
+
+                      <div className="flex items-center gap-2">
+                        {notif.userId && (
+                          <button
+                            onClick={(e) => handleExtendPassQuick(notif, e)}
+                            className="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold transition-colors cursor-pointer flex items-center gap-1 shadow-xs"
+                            title="Quickly add 30 days and reactivate student access"
+                          >
+                            <PlusCircle className="w-3 h-3" />
+                            <span>Extend (+30d)</span>
+                          </button>
+                        )}
+
+                        <Link
+                          href={`/admin/users?search=${encodeURIComponent(notif.userName || "")}`}
+                          onClick={() => setIsOpen(false)}
+                          className="px-2.5 py-1 rounded bg-indigo-900 hover:bg-indigo-800 text-cyan-400 text-[10px] font-bold transition-colors flex items-center gap-1"
+                        >
+                          <span>Manage</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </Link>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {/* TAB 2: FLAGGED QUESTIONS */}
+          {activeTab === "FLAGGED_QUESTIONS" && (
+            <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+              {pendingFlags.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                  <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
+                  <p className="font-bold text-slate-700 dark:text-slate-200">All questions verified</p>
+                  <p className="text-[11px] mt-0.5">No questions currently flagged by students.</p>
+                </div>
+              ) : (
+                pendingFlags.map((flag) => (
+                  <div
+                    key={flag.id}
+                    className="p-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors text-xs space-y-2 group"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-900 text-cyan-400">
+                          {flag.subject_code}
+                        </span>
+                        <span className="font-mono font-bold text-slate-900 dark:text-white">
+                          {flag.question_id}
+                        </span>
+                        <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 font-bold">
+                          {flag.exam_mode}
+                        </span>
+                      </div>
+
+                      <span className="text-[10px] text-slate-400 font-mono">
+                        {formatDateTime(flag.flagged_at)}
+                      </span>
+                    </div>
+
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
+                      {flag.question_text}
+                    </p>
+
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                        <User className="w-3 h-3 text-slate-400" />
+                        <span>{flag.flagged_by_name}</span>
+                      </span>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={(e) => handleResolveFlag(flag.id, e)}
+                          className="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 hover:text-emerald-700 text-[10px] font-bold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer flex items-center gap-1"
+                          title="Mark flag as reviewed & resolved"
+                        >
+                          <Check className="w-3 h-3 text-emerald-600" />
+                          <span>Resolve</span>
+                        </button>
+
+                        <Link
+                          href={`/admin/questions?search=${flag.question_id}`}
+                          onClick={() => setIsOpen(false)}
+                          className="px-2.5 py-1 rounded bg-indigo-900 hover:bg-indigo-800 text-cyan-400 text-[10px] font-bold transition-colors flex items-center gap-1"
+                        >
+                          <span>Review</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </Link>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
 
           {/* Footer */}
-          {pendingFlags.length > 0 && (
-            <div className="p-2.5 bg-slate-50 dark:bg-slate-850 border-t border-canvas-border dark:border-slate-800 text-center">
+          <div className="p-2.5 bg-slate-50 dark:bg-slate-850 border-t border-canvas-border dark:border-slate-800 text-center">
+            {activeTab === "PASS_ALERTS" ? (
+              <Link
+                href="/admin/users"
+                onClick={() => setIsOpen(false)}
+                className="text-xs font-bold text-cyan-600 dark:text-cyan-400 hover:underline flex items-center justify-center gap-1"
+              >
+                <span>Open User Management Console</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </Link>
+            ) : (
               <Link
                 href="/admin/questions?status=FLAGGED"
                 onClick={() => setIsOpen(false)}
@@ -204,8 +326,8 @@ export function AdminNotificationBell() {
                 <span>Open Question Bank Review Queue</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </Link>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
     </div>

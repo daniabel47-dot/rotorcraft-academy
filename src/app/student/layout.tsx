@@ -1,11 +1,13 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { StudentSidebar } from "@/components/navigation/StudentSidebar";
 import { ProfileManager } from "@/lib/profileManager";
 import { SidebarManager } from "@/lib/sidebarManager";
 import { UserProfile } from "@/types";
-import { PauseCircle, Ban, AlertTriangle, ShieldAlert, Menu } from "lucide-react";
+import { PauseCircle, Ban, AlertTriangle, ShieldAlert, Menu, Clock } from "lucide-react";
 
 export default function StudentLayout({
   children,
@@ -15,7 +17,10 @@ export default function StudentLayout({
   const [profile, setProfile] = useState<UserProfile>(ProfileManager.getProfile());
 
   useEffect(() => {
-    const sync = () => setProfile(ProfileManager.getProfile());
+    const sync = () => {
+      const checked = ProfileManager.checkAndEnforcePassExpiry();
+      setProfile(checked);
+    };
     sync();
     window.addEventListener("rotorcraft_profile_updated", sync);
     window.addEventListener("rotorcraft_users_updated", sync);
@@ -25,9 +30,15 @@ export default function StudentLayout({
     };
   }, []);
 
+  const pathname = usePathname();
   const status = profile.status || "ACTIVE";
   const isPaused = status === "PAUSED";
   const isRevoked = status === "REVOKED" || status === "SUSPENDED";
+  const daysRemaining = ProfileManager.getDaysRemaining(profile);
+  const isExpiringSoon = daysRemaining <= 10 && daysRemaining > 0 && !isPaused && !isRevoked;
+  const isExamFeature = ["/student/practice", "/student/mock-exam", "/student/weak-area-drill", "/student/ai-tutor"].some(
+    (p) => pathname.startsWith(p)
+  );
 
   return (
     <div className="h-screen w-screen overflow-hidden flex bg-canvas">
@@ -61,31 +72,70 @@ export default function StudentLayout({
             ) : isPaused ? (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-300 dark:border-amber-700 text-[11px] font-bold">
                 <PauseCircle className="w-3.5 h-3.5 text-amber-600" />
-                Pass Paused (On Hold)
+                {daysRemaining <= 0 ? "Pass Expired (0 Days Remaining)" : "Pass Paused (On Hold)"}
+              </span>
+            ) : isExpiringSoon ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 text-[11px] font-bold animate-pulse">
+                <Clock className="w-3.5 h-3.5 text-amber-600" />
+                Pass Expiring: {daysRemaining} {daysRemaining === 1 ? "Day" : "Days"} Left • Contact your ATO for additional days
               </span>
             ) : (
               <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                Pass Active (Access Until Revoked)
+                Pass Active ({daysRemaining} Days Remaining)
               </span>
             )}
           </div>
         </header>
 
+        {/* 10-Days to Expiry Alert Banner: Prompts Cadet to Contact ATO */}
+        {isExpiringSoon && (
+          <div className="flex-shrink-0 bg-amber-500/15 dark:bg-amber-950/50 border-b border-amber-500/30 px-6 py-2.5 flex items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200 animate-fadeIn">
+            <div className="flex items-center gap-3 min-w-0">
+              <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0 animate-pulse" />
+              <div className="truncate">
+                <span className="font-bold">Pass Expiring Soon: </span>
+                <span>You have {daysRemaining} {daysRemaining === 1 ? "day" : "days"} remaining on your ground school pass. </span>
+                <span className="font-semibold underline">Contact your ATO for additional days</span> before expiry to ensure uninterrupted access.
+              </div>
+            </div>
+            <a
+              href={`mailto:cfi@pretoriahelicopters.co.za?subject=${encodeURIComponent("Request for Ground School Pass Extension - " + profile.name)}&body=${encodeURIComponent("Dear Flight Instructor,\n\nI have " + daysRemaining + " days remaining on my SACAA PPL(H) ground school pass. Please allocate additional study days to my cadet account.\n\nStudent: " + profile.name + "\nSPL: " + (profile.splNumber || "Pending") + "\nEmail: " + profile.email)}`}
+              className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] transition-colors flex-shrink-0 cursor-pointer"
+            >
+              Contact ATO
+            </a>
+          </div>
+        )}
+
         {/* Global Access Notification Banners (When account is paused or revoked by administrator) */}
         {isPaused && (
-          <div className="flex-shrink-0 bg-amber-500/15 dark:bg-amber-950/50 border-b border-amber-500/30 px-6 py-2.5 flex items-center gap-3 text-xs text-amber-900 dark:text-amber-200 animate-fadeIn">
-            <PauseCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
-            <div className="flex-1">
-              <span className="font-bold">Account Access Paused: </span>
-              <span>Your ground school exam and tutoring access is temporarily on hold. </span>
-              {profile.statusReason && (
-                <span className="italic font-medium">Reason: &quot;{profile.statusReason}&quot;</span>
-              )}
+          <div className="flex-shrink-0 bg-amber-500/15 dark:bg-amber-950/50 border-b border-amber-500/30 px-6 py-2.5 flex items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200 animate-fadeIn">
+            <div className="flex items-center gap-3 min-w-0">
+              <PauseCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+              <div className="truncate">
+                <span className="font-bold">Account Access Paused: </span>
+                {daysRemaining <= 0 ? (
+                  <span>Your pass has expired (0 days remaining). Automatically paused. Contact your ATO for additional days to restore access.</span>
+                ) : (
+                  <span>
+                    Your ground school exam and tutoring access is temporarily on hold.{" "}
+                    {profile.statusReason && <span className="italic font-medium">Reason: &quot;{profile.statusReason}&quot;</span>}
+                  </span>
+                )}
+              </div>
             </div>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-200 dark:bg-amber-900 text-amber-800 dark:text-amber-300 font-bold">
-              PAUSED BY ADMIN
-            </span>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <a
+                href={`mailto:cfi@pretoriahelicopters.co.za?subject=${encodeURIComponent("Urgent: Pass Expired - Reactivation Request - " + profile.name)}&body=${encodeURIComponent("Dear Flight School / ATO Instructor,\n\nMy ground school access pass has reached 0 days remaining and has been automatically paused.\nPlease allocate additional study days to reactivate my student portal.\n\nStudent: " + profile.name + "\nEmail: " + profile.email)}`}
+                className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] transition-colors cursor-pointer"
+              >
+                Contact ATO
+              </a>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-200 dark:bg-amber-900 text-amber-800 dark:text-amber-300 font-bold">
+                {daysRemaining <= 0 ? "EXPIRED (0 DAYS)" : "PAUSED"}
+              </span>
+            </div>
           </div>
         )}
 
@@ -108,7 +158,60 @@ export default function StudentLayout({
         {/* Independent Scrollable Main Viewport */}
         <main className="flex-1 overflow-y-auto min-h-0 p-4 sm:p-6 lg:p-8">
           <div className="max-w-7xl w-full mx-auto">
-            {children}
+            {isPaused && isExamFeature ? (
+              <div className="p-8 sm:p-12 text-center bg-white dark:bg-slate-900 rounded-3xl border border-amber-300 dark:border-amber-700 shadow-xl max-w-xl mx-auto my-12 animate-fadeIn space-y-5">
+                <div className="w-16 h-16 rounded-2xl bg-amber-100 dark:bg-amber-950/80 text-amber-600 dark:text-amber-400 mx-auto flex items-center justify-center">
+                  <PauseCircle className="w-9 h-9" />
+                </div>
+                <div>
+                  <h2 className="text-xl font-black text-slate-900 dark:text-white">
+                    {daysRemaining <= 0 ? "Ground School Pass Expired" : "Study Access Paused"}
+                  </h2>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 mt-2 leading-relaxed">
+                    {daysRemaining <= 0
+                      ? "Your pass countdown has reached 0 days. In accordance with flight academy governance, your examination engine and AI tutor access has been automatically paused."
+                      : (profile.statusReason || "Your study access is temporarily on hold.")}
+                  </p>
+                </div>
+                <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 font-semibold">
+                  Contact your ATO for additional days to reactivate your ground school access.
+                </div>
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+                  <a
+                    href={`mailto:cfi@pretoriahelicopters.co.za?subject=${encodeURIComponent("Request for Ground School Pass Extension - " + profile.name)}`}
+                    className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-sm transition-colors cursor-pointer"
+                  >
+                    Contact ATO for Additional Days
+                  </a>
+                  <Link
+                    href="/student/account"
+                    className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-xs transition-colors"
+                  >
+                    View Account & Status
+                  </Link>
+                </div>
+              </div>
+            ) : isRevoked && isExamFeature ? (
+              <div className="p-8 sm:p-12 text-center bg-white dark:bg-slate-900 rounded-3xl border border-red-300 dark:border-red-800 shadow-xl max-w-xl mx-auto my-12 animate-fadeIn space-y-5">
+                <div className="w-16 h-16 rounded-2xl bg-red-100 dark:bg-red-950/80 text-red-600 dark:text-red-400 mx-auto flex items-center justify-center">
+                  <Ban className="w-9 h-9" />
+                </div>
+                <div>
+                  <h2 className="text-xl font-black text-slate-900 dark:text-white">Access Revoked</h2>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 mt-2 leading-relaxed">
+                    Your flight school credentials have been revoked by flight administration. Please contact your ATO Chief Flying Instructor.
+                  </p>
+                </div>
+                <Link
+                  href="/student/account"
+                  className="inline-block px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs"
+                >
+                  View Account
+                </Link>
+              </div>
+            ) : (
+              children
+            )}
           </div>
         </main>
       </div>
