@@ -105,15 +105,68 @@ export class ProfileManager {
     if (!this.isBrowser()) return DEFAULT_STUDENT_PROFILE;
     try {
       const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
-      if (!raw) {
-        localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(DEFAULT_STUDENT_PROFILE));
-        // Async background sync with server
-        this.fetchProfileFromServer();
-        return DEFAULT_STUDENT_PROFILE;
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.id && parsed.name) {
+          return parsed as UserProfile;
+        }
       }
-      return { ...DEFAULT_STUDENT_PROFILE, ...JSON.parse(raw) };
+      return DEFAULT_STUDENT_PROFILE;
     } catch {
       return DEFAULT_STUDENT_PROFILE;
+    }
+  }
+
+  /**
+   * Strictly sets the active logged-in user profile without leaking previous user's mock data.
+   */
+  public static setActiveProfile(user: UserProfile): UserProfile {
+    if (!this.isBrowser()) return user;
+    try {
+      let initials = user.avatarInitials;
+      if (!initials && user.name) {
+        const parts = user.name.trim().split(/\s+/);
+        initials = parts.length >= 2 
+          ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+          : user.name.slice(0, 2).toUpperCase();
+      }
+
+      const cleanProfile: UserProfile = {
+        ...user,
+        avatarInitials: initials || "ST",
+      };
+
+      // Set directly as active session profile
+      localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(cleanProfile));
+
+      // Synchronize directly into UserManager's storage key ("rotorcraft_all_users")
+      try {
+        const rawUsers = localStorage.getItem(USERS_STORAGE_KEY);
+        if (rawUsers) {
+          const users: UserProfile[] = JSON.parse(rawUsers);
+          const idx = users.findIndex((u) => u.id === cleanProfile.id || u.email.trim().toLowerCase() === cleanProfile.email.trim().toLowerCase());
+          if (idx !== -1) {
+            users[idx] = { ...users[idx], ...cleanProfile };
+            localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+          } else {
+            users.push(cleanProfile);
+            localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+          }
+        }
+      } catch (err) {
+        console.error("Failed to sync profile to all_users:", err);
+      }
+
+      // Sync to server API asynchronously
+      this.syncProfileToServer(cleanProfile);
+
+      // Broadcast events
+      window.dispatchEvent(new Event("rotorcraft_profile_updated"));
+      window.dispatchEvent(new Event("rotorcraft_users_updated"));
+      return cleanProfile;
+    } catch (err) {
+      console.error("Failed to set active profile:", err);
+      return user;
     }
   }
 
@@ -121,6 +174,12 @@ export class ProfileManager {
     if (!this.isBrowser()) return { ...DEFAULT_STUDENT_PROFILE, ...updated };
     try {
       const current = this.getProfile();
+
+      // If updating a different user ID entirely, replace cleanly
+      if (updated.id && current.id && updated.id !== current.id) {
+        return this.setActiveProfile(updated as UserProfile);
+      }
+
       // compute initials if name changed
       let initials = updated.avatarInitials || current.avatarInitials;
       if (updated.name && !updated.avatarInitials) {
@@ -133,7 +192,7 @@ export class ProfileManager {
       const merged: UserProfile = {
         ...current,
         ...updated,
-        avatarInitials: initials || "CM",
+        avatarInitials: initials || current.avatarInitials || "ST",
       };
 
       localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(merged));
@@ -143,25 +202,12 @@ export class ProfileManager {
         const rawUsers = localStorage.getItem(USERS_STORAGE_KEY);
         if (rawUsers) {
           const users: UserProfile[] = JSON.parse(rawUsers);
-          const studentId = merged.id || "usr_student_01";
-          const idx = users.findIndex((u) => u.id === studentId);
+          const studentId = merged.id;
+          const idx = users.findIndex((u) => u.id === studentId || u.email.trim().toLowerCase() === merged.email.trim().toLowerCase());
           if (idx !== -1) {
             users[idx] = {
               ...users[idx],
-              name: merged.name,
-              email: merged.email || users[idx].email,
-              phone: merged.phone || users[idx].phone,
-              splNumber: merged.splNumber || users[idx].splNumber,
-              flightSchool: merged.flightSchool || users[idx].flightSchool,
-              ato_name: merged.ato_name || users[idx].ato_name,
-              primaryHelicopter: merged.primaryHelicopter || users[idx].primaryHelicopter,
-              targetExamDate: merged.targetExamDate || users[idx].targetExamDate,
-              targetPassMark: merged.targetPassMark || users[idx].targetPassMark,
-              avatarInitials: merged.avatarInitials,
-              bio: merged.bio || users[idx].bio,
-              access_expires_at: merged.access_expires_at || users[idx].access_expires_at,
-              status: merged.status || users[idx].status,
-              canAddUsers: merged.canAddUsers !== undefined ? merged.canAddUsers : users[idx].canAddUsers,
+              ...merged,
             };
             localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
           }
@@ -198,12 +244,16 @@ export class ProfileManager {
   public static async fetchProfileFromServer(userId?: string): Promise<UserProfile | null> {
     if (!this.isBrowser()) return null;
     try {
-      const targetId = userId || this.getProfile()?.id;
-      const url = targetId ? `/api/profile?userId=${encodeURIComponent(targetId)}` : "/api/profile";
+      const active = this.getProfile();
+      const targetId = userId || active?.id;
+      if (!targetId) return null;
+
+      const url = `/api/profile?userId=${encodeURIComponent(targetId)}`;
       const res = await fetch(url);
       if (res.ok) {
         const data = await res.json();
-        if (data && data.name) {
+        // Only update local profile if server returned the matching user
+        if (data && data.id === targetId && data.name) {
           localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(data));
           window.dispatchEvent(new Event("rotorcraft_profile_updated"));
           return data;

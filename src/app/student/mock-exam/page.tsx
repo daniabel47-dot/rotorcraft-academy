@@ -171,6 +171,7 @@ function MockExamContent() {
         subTopicName: q.sub_topic_name,
         isCorrect,
         timeSpentSeconds: selected ? 60 : 0,
+        userId: profile.id,
       });
     });
 

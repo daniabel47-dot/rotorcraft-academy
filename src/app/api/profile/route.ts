@@ -47,9 +47,15 @@ export async function GET(request: Request) {
           }
         } catch {}
       }
+
+      // If a specific userId was requested and not found, return 404 instead of returning the demo profile!
+      return NextResponse.json(
+        { error: `User profile not found for userId: ${userId}` },
+        { status: 404 }
+      );
     }
 
-    // 2. Default profile file
+    // 2. Default profile file (only when no specific userId was requested)
     if (fs.existsSync(PROFILE_FILE)) {
       const data = fs.readFileSync(PROFILE_FILE, "utf-8");
       return NextResponse.json(JSON.parse(data));
@@ -75,8 +81,8 @@ export async function POST(request: Request) {
     const userFile = getUserProfileFile(body.id);
     fs.writeFileSync(userFile, JSON.stringify(body, null, 2), "utf-8");
 
-    // 2. Also keep default profile.json updated if student
-    if (body.id === "usr_student_01" || body.role === "STUDENT") {
+    // 2. Only keep default profile.json updated for the demo student (usr_student_01)
+    if (body.id === "usr_student_01") {
       fs.writeFileSync(PROFILE_FILE, JSON.stringify(body, null, 2), "utf-8");
     }
 

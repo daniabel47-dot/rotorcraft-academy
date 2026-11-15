@@ -60,9 +60,9 @@ export default function StudentAccountPage() {
   const [splNumber, setSplNumber] = useState(profile.splNumber || "");
   const [flightSchool, setFlightSchool] = useState(profile.flightSchool || ATO_OPTIONS[0]);
   const [primaryHelicopter, setPrimaryHelicopter] = useState(profile.primaryHelicopter || HELICOPTER_TYPES[1]);
-  const [targetExamDate, setTargetExamDate] = useState(profile.targetExamDate || "2026-12-15");
+  const [targetExamDate, setTargetExamDate] = useState(profile.targetExamDate || "");
   const [targetPassMark, setTargetPassMark] = useState(profile.targetPassMark || 85);
-  const [studentFlightHours, setStudentFlightHours] = useState(profile.student_flight_hours || 24.5);
+  const [studentFlightHours, setStudentFlightHours] = useState(profile.student_flight_hours ?? 0);
   const [bio, setBio] = useState(profile.bio || "");
 
   useEffect(() => {
@@ -75,9 +75,9 @@ export default function StudentAccountPage() {
       setSplNumber(p.splNumber || "");
       setFlightSchool(p.flightSchool || ATO_OPTIONS[0]);
       setPrimaryHelicopter(p.primaryHelicopter || HELICOPTER_TYPES[1]);
-      setTargetExamDate(p.targetExamDate || "2026-12-15");
+      setTargetExamDate(p.targetExamDate || "");
       setTargetPassMark(p.targetPassMark || 85);
-      setStudentFlightHours(p.student_flight_hours || 24.5);
+      setStudentFlightHours(p.student_flight_hours ?? 0);
       setBio(p.bio || "");
     };
 
@@ -357,7 +357,7 @@ export default function StudentAccountPage() {
                   </select>
                 ) : (
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900">
-                    🚁 {profile.primaryHelicopter || "Robinson R44 Raven II"}
+                    🚁 {profile.primaryHelicopter || "Not specified (Click Edit to Select)"}
                   </div>
                 )}
               </div>
@@ -376,7 +376,7 @@ export default function StudentAccountPage() {
                 ) : (
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900 flex items-center gap-2">
                     <Calendar className="w-4 h-4 text-cyan-600" />
-                    <span>{profile.targetExamDate || "15 December 2026"}</span>
+                    <span>{profile.targetExamDate || "Not scheduled yet"}</span>
                   </div>
                 )}
               </div>
@@ -419,7 +419,7 @@ export default function StudentAccountPage() {
               />
             ) : (
               <p className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed">
-                {profile.bio || "PPL(H) rotary flight candidate preparing for SACAA ground theory examinations."}
+                {profile.bio || "No pilot biography provided yet. Click 'Edit Pilot Profile' to personalize your training goals."}
               </p>
             )}
           </div>

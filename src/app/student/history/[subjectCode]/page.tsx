@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { SUBJECTS } from "@/lib/data/subjects";
 import { TelemetryManager } from "@/lib/telemetry";
+import { ProfileManager } from "@/lib/profileManager";
 import { SubjectCode, TestSession } from "@/types";
 import { 
   ArrowLeft, 
@@ -41,9 +42,10 @@ export default function SubjectHistoryPage() {
 
   useEffect(() => {
     const syncData = () => {
-      const list = TelemetryManager.getSessionsForSubject(currentSubject.code);
+      const activeUid = ProfileManager.getProfile()?.id;
+      const list = TelemetryManager.getSessionsForSubject(currentSubject.code, activeUid);
       setAttempts(list);
-      const scores = TelemetryManager.getSubjectScores();
+      const scores = TelemetryManager.getSubjectScores(activeUid);
       setSubjectScores(scores);
     };
 

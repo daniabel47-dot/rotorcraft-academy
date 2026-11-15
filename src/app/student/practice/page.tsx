@@ -211,6 +211,7 @@ function PracticeModeContent() {
         subTopicName: q.sub_topic_name,
         isCorrect,
         timeSpentSeconds: selected ? 40 : 0,
+        userId: profile.id,
       });
     });
 

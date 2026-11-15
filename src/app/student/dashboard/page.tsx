@@ -37,10 +37,17 @@ export default function StudentDashboardPage() {
   const [profile, setProfile] = useState<UserProfile>(() => ProfileManager.getProfile());
 
   const [subjectScores, setSubjectScores] = useState<Record<string, { score: number; hours: number; totalAnswered?: number }>>(() => {
-    return TelemetryManager.getSubjectScores();
+    const p = ProfileManager.getProfile();
+    return TelemetryManager.getSubjectScores(p?.id);
   });
-  const [weakTopics, setWeakTopics] = useState<SubTopicPerformance[]>(() => TelemetryManager.getWeakSubTopics());
-  const [overallAvg, setOverallAvg] = useState<number>(() => TelemetryManager.getOverallAverage());
+  const [weakTopics, setWeakTopics] = useState<SubTopicPerformance[]>(() => {
+    const p = ProfileManager.getProfile();
+    return TelemetryManager.getWeakSubTopics(p?.id);
+  });
+  const [overallAvg, setOverallAvg] = useState<number>(() => {
+    const p = ProfileManager.getProfile();
+    return TelemetryManager.getOverallAverage(p?.id);
+  });
 
   const assignedSubjectCodes = React.useMemo(() => {
     return profile.assignedSubjects && profile.assignedSubjects.length > 0
@@ -60,8 +67,8 @@ export default function StudentDashboardPage() {
 
   const subjectAttempts = React.useMemo(() => {
     if (!selectedSubjectCode) return [];
-    return TelemetryManager.getSessionsForSubject(selectedSubjectCode);
-  }, [selectedSubjectCode, subjectScores]);
+    return TelemetryManager.getSessionsForSubject(selectedSubjectCode, profile.id);
+  }, [selectedSubjectCode, subjectScores, profile.id]);
 
   const formatDateTime = (iso?: string) => {
     if (!iso) return "Recent session";
@@ -77,20 +84,23 @@ export default function StudentDashboardPage() {
 
   useEffect(() => {
     const syncProfile = () => {
-      setProfile(ProfileManager.getProfile());
+      const p = ProfileManager.getProfile();
+      setProfile(p);
+      syncTelemetry(p.id);
     };
 
-    const syncTelemetry = () => {
-      const scores = TelemetryManager.getSubjectScores();
-      const weaks = TelemetryManager.getWeakSubTopics();
-      const avg = TelemetryManager.getOverallAverage();
+    const syncTelemetry = (userId?: string) => {
+      const uid = userId || ProfileManager.getProfile()?.id;
+      const scores = TelemetryManager.getSubjectScores(uid);
+      const weaks = TelemetryManager.getWeakSubTopics(uid);
+      const avg = TelemetryManager.getOverallAverage(uid);
       setSubjectScores(scores);
       setWeakTopics(weaks);
       setOverallAvg(avg);
     };
 
     syncProfile();
-    syncTelemetry();
+    syncTelemetry(profile.id);
 
     // Cross-device sync: pull latest telemetry and profile updates from server
     const activeUid = ProfileManager.getProfile()?.id;
@@ -101,13 +111,13 @@ export default function StudentDashboardPage() {
 
     window.addEventListener("rotorcraft_profile_updated", syncProfile);
     window.addEventListener("rotorcraft_users_updated", syncProfile);
-    window.addEventListener("rotorcraft_telemetry_updated", syncTelemetry);
+    window.addEventListener("rotorcraft_telemetry_updated", () => syncTelemetry());
     return () => {
       window.removeEventListener("rotorcraft_profile_updated", syncProfile);
       window.removeEventListener("rotorcraft_users_updated", syncProfile);
-      window.removeEventListener("rotorcraft_telemetry_updated", syncTelemetry);
+      window.removeEventListener("rotorcraft_telemetry_updated", () => syncTelemetry());
     };
-  }, []);
+  }, [profile.id]);
 
   return (
     <div className="space-y-8 animate-fadeIn">

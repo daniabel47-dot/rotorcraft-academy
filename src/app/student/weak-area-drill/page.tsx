@@ -131,7 +131,7 @@ export default function WeakAreaDrillPage() {
     // Save drill session record
     const sessionRecord: TestSession = {
       session_id: `DRILL-${Date.now().toString().slice(-6)}`,
-      user_id: "usr_student_01",
+      user_id: ProfileManager.getProfile().id || "usr_student_01",
       mode: "WEAK_DRILL",
       started_at: new Date(Date.now() - 15 * 60000).toISOString(),
       completed_at: new Date().toISOString(),

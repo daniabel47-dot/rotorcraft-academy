@@ -33,8 +33,12 @@ export default function LoginPage() {
       await UserManager.fetchUsersFromServer();
       const user = UserManager.getUserById(userId);
       if (user) {
-        ProfileManager.saveProfile(user);
-        await ProfileManager.fetchProfileFromServer(user.id);
+        ProfileManager.setActiveProfile(user);
+        if (user.role === "ATO_MANAGER") {
+          UserManager.setActiveAtoUser(user.id);
+        } else if (user.role === "ADMIN") {
+          UserManager.setActiveAdminUser(user.id);
+        }
       }
     }
     router.push(destination);
@@ -47,8 +51,16 @@ export default function LoginPage() {
 
     try {
       const cleanEmail = email.trim().toLowerCase();
+      const cleanPassword = password.trim();
+
       if (!cleanEmail) {
         setErrorMessage("Please enter your registered aviation email address.");
+        setIsLoading(false);
+        return;
+      }
+
+      if (!cleanPassword) {
+        setErrorMessage("Please enter your account password.");
         setIsLoading(false);
         return;
       }
@@ -59,25 +71,39 @@ export default function LoginPage() {
         (u) => u.email.trim().toLowerCase() === cleanEmail
       );
 
+      // STRICT VALIDATION: If credentials are not directly associated with an account, DO NOT log in and DO NOT take them to demo profile
       if (!matchedUser) {
         setErrorMessage(
-          "Invalid aviation email address or password. No account was found matching these credentials. Please check your spelling or register for a ground school pass."
+          "Invalid credentials: No account was found matching this email address. Please check your spelling or contact your ATO / administrator."
         );
         setIsLoading(false);
         return;
       }
 
-      // Password validation (if password or initialPassword exists on record)
-      const expectedPassword = matchedUser.password || matchedUser.initialPassword;
-      if (expectedPassword && password && expectedPassword !== password) {
-        setErrorMessage("Incorrect password. Please verify the credentials provided in your onboarding email.");
+      // Password validation
+      const expectedPassword = matchedUser.password || matchedUser.initialPassword || "Rotorcraft2026!";
+      if (cleanPassword !== expectedPassword) {
+        setErrorMessage("Incorrect password. Please verify the credentials provided in your onboarding notification.");
         setIsLoading(false);
         return;
       }
 
-      // Set active profile to the specific logged-in user and pull their saved profile from server
-      ProfileManager.saveProfile(matchedUser);
-      await ProfileManager.fetchProfileFromServer(matchedUser.id);
+      // Check account status
+      if (matchedUser.status === "REVOKED" || matchedUser.status === "SUSPENDED") {
+        setErrorMessage("Your ground school access has been revoked or suspended. Please contact your flight school (ATO) or administrator.");
+        setIsLoading(false);
+        return;
+      }
+
+      // Set active profile cleanly to the specific logged-in user (not leaking any other profile's mock data)
+      ProfileManager.setActiveProfile(matchedUser);
+
+      // Update role-specific active user pointers
+      if (matchedUser.role === "ATO_MANAGER") {
+        UserManager.setActiveAtoUser(matchedUser.id);
+      } else if (matchedUser.role === "ADMIN") {
+        UserManager.setActiveAdminUser(matchedUser.id);
+      }
 
       // Update last login timestamp in directory
       UserManager.updateUser(matchedUser.id, {

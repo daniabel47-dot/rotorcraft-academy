@@ -1211,9 +1211,25 @@ export class TelemetryManager {
           localStorage.setItem(this.getUserKey(STORAGE_KEYS.TEST_SESSIONS, uid), JSON.stringify(merged));
 
           if (data.subjectScores) {
-            const localScores = this.getSubjectScores(uid);
-            const mergedScores = { ...data.subjectScores, ...localScores };
-            localStorage.setItem(this.getUserKey(STORAGE_KEYS.SUBJECT_SCORES, uid), JSON.stringify(mergedScores));
+            const key = this.getUserKey(STORAGE_KEYS.SUBJECT_SCORES, uid);
+            const raw = localStorage.getItem(key);
+            if (!raw) {
+              localStorage.setItem(key, JSON.stringify(data.subjectScores));
+            } else {
+              try {
+                const localParsed = JSON.parse(raw);
+                const mergedScores = { ...localParsed };
+                for (const [subj, serverScore] of Object.entries(data.subjectScores as Record<SubjectCode, SubjectScoreTelemetry>)) {
+                  const localSubj = mergedScores[subj as SubjectCode];
+                  if (!localSubj || (serverScore.totalAnswered || 0) >= (localSubj.totalAnswered || 0)) {
+                    mergedScores[subj as SubjectCode] = serverScore;
+                  }
+                }
+                localStorage.setItem(key, JSON.stringify(mergedScores));
+              } catch {
+                localStorage.setItem(key, JSON.stringify(data.subjectScores));
+              }
+            }
           }
 
           window.dispatchEvent(new Event("rotorcraft_telemetry_updated"));

@@ -28,6 +28,8 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     active_pass_type: "FULL_ACCESS",
     student_flight_hours: 24.5,
     readiness_status: "APPROACHING",
+    password: "Rotorcraft2026!",
+    initialPassword: "Rotorcraft2026!",
     createdAt: "2026-09-15T08:00:00Z",
     lastLoginAt: "2026-11-12T09:30:00Z",
   },
@@ -51,6 +53,8 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     active_pass_type: "FULL_ACCESS",
     student_flight_hours: 31.0,
     readiness_status: "EXAM_READY",
+    password: "Rotorcraft2026!",
+    initialPassword: "Rotorcraft2026!",
     createdAt: "2026-10-01T10:15:00Z",
     lastLoginAt: "2026-11-11T16:45:00Z",
   },
@@ -76,6 +80,8 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     active_pass_type: "FULL_ACCESS",
     student_flight_hours: 18.5,
     readiness_status: "NOT_READY",
+    password: "Rotorcraft2026!",
+    initialPassword: "Rotorcraft2026!",
     createdAt: "2026-10-20T11:00:00Z",
     lastLoginAt: "2026-11-04T08:12:00Z",
   },
@@ -99,6 +105,8 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     active_pass_type: "FULL_ACCESS",
     student_flight_hours: 36.0,
     readiness_status: "APPROACHING",
+    password: "Rotorcraft2026!",
+    initialPassword: "Rotorcraft2026!",
     createdAt: "2026-08-10T09:00:00Z",
     lastLoginAt: "2026-11-12T07:55:00Z",
   },
@@ -124,6 +132,8 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     active_pass_type: "FULL_ACCESS",
     student_flight_hours: 12.0,
     readiness_status: "NOT_READY",
+    password: "Rotorcraft2026!",
+    initialPassword: "Rotorcraft2026!",
     createdAt: "2026-09-01T14:30:00Z",
     lastLoginAt: "2026-11-06T13:40:00Z",
   },
@@ -147,6 +157,8 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     active_pass_type: "FULL_ACCESS",
     student_flight_hours: 28.5,
     readiness_status: "APPROACHING",
+    password: "Rotorcraft2026!",
+    initialPassword: "Rotorcraft2026!",
     createdAt: "2026-07-20T08:30:00Z",
     lastLoginAt: "2026-11-10T15:20:00Z",
   },
@@ -170,6 +182,8 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     active_pass_type: "FULL_ACCESS",
     student_flight_hours: 42.0,
     readiness_status: "EXAM_READY",
+    password: "Rotorcraft2026!",
+    initialPassword: "Rotorcraft2026!",
     createdAt: "2026-06-15T10:00:00Z",
     lastLoginAt: "2026-11-11T18:10:00Z",
   },
@@ -189,6 +203,8 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     access_until_revoked: true,
     active_pass_type: "ATO_BUNDLE",
     canAddUsers: true,
+    password: "Rotorcraft2026!",
+    initialPassword: "Rotorcraft2026!",
     createdAt: "2026-01-10T08:00:00Z",
     lastLoginAt: "2026-11-12T08:45:00Z",
   },
@@ -208,6 +224,8 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     access_until_revoked: true,
     active_pass_type: "ATO_BUNDLE",
     canAddUsers: true,
+    password: "Rotorcraft2026!",
+    initialPassword: "Rotorcraft2026!",
     createdAt: "2026-02-01T09:00:00Z",
     lastLoginAt: "2026-11-11T14:15:00Z",
   },
@@ -229,6 +247,8 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     access_until_revoked: true,
     active_pass_type: "ATO_BUNDLE",
     canAddUsers: false,
+    password: "Rotorcraft2026!",
+    initialPassword: "Rotorcraft2026!",
     createdAt: "2026-03-15T08:00:00Z",
     lastLoginAt: "2026-10-28T16:00:00Z",
   },
@@ -246,6 +266,8 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     access_until_revoked: true,
     active_pass_type: "ADMIN",
     canAddUsers: true,
+    password: "Rotorcraft2026!",
+    initialPassword: "Rotorcraft2026!",
     createdAt: "2026-01-01T00:00:00Z",
     lastLoginAt: "2026-11-12T11:00:00Z",
   },
@@ -263,6 +285,8 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     access_until_revoked: true,
     active_pass_type: "ADMIN",
     canAddUsers: false,
+    password: "Rotorcraft2026!",
+    initialPassword: "Rotorcraft2026!",
     createdAt: "2026-01-01T00:00:00Z",
     lastLoginAt: "2026-11-10T12:00:00Z",
   },
@@ -375,6 +399,16 @@ export class UserManager {
 
     const updated = [newUser, ...users];
     this.saveUsers(updated);
+
+    // Sync individual profile file to server so it is ready across devices
+    if (this.isBrowser()) {
+      fetch("/api/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newUser),
+      }).catch(() => {});
+    }
+
     return newUser;
   }
 
