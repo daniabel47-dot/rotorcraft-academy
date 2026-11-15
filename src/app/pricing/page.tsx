@@ -189,7 +189,7 @@ export default function PricingPage() {
     setIsProcessingCheckout(true);
 
     setTimeout(() => {
-      const expiresAt = new Date(Date.now() + activePlanForCheckout.durationDays * 86400000).toISOString();
+      const expiresAt = "2099-12-31T23:59:59Z";
       const schoolName = atoName.trim() || `${fullName.trim()}'s Flight Academy [ATO]`;
 
       // 1. Provision user in UserManager automatically with ATO_MANAGER role and canAddUsers: true
@@ -201,8 +201,9 @@ export default function PricingPage() {
         role: "ATO_MANAGER",
         canAddUsers: true,
         status: "ACTIVE",
-        active_pass_type: activePlanForCheckout.durationDays > 180 ? "12_MONTH" : "6_MONTH",
+        active_pass_type: "FULL_ACCESS",
         access_expires_at: expiresAt,
+        access_until_revoked: true,
         flightSchool: schoolName,
         ato_name: schoolName,
         primaryHelicopter: "Robinson R44 Raven II",

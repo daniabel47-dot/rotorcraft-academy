@@ -247,14 +247,15 @@ export default function AdminUsersPage() {
           ato_name: editingUser.flightSchool || ATO_OPTIONS[0],
           primaryHelicopter: editingUser.primaryHelicopter || HELICOPTER_OPTIONS[0],
           targetExamDate: editingUser.targetExamDate || "2027-01-15",
-          access_expires_at: editingUser.access_expires_at || new Date(Date.now() + 180 * 86400000).toISOString(),
-          active_pass_type: editingUser.active_pass_type || "6_MONTH",
+          access_expires_at: "2099-12-31T23:59:59Z",
+          access_until_revoked: true,
+          active_pass_type: editingUser.active_pass_type || "FULL_ACCESS",
           student_flight_hours: editingUser.student_flight_hours || 0,
           readiness_status: "NOT_READY",
           bio: editingUser.bio || "",
           assignedSubjects: assigned,
         });
-        showToast(`User ${cleanName} provisioned successfully with ${assigned.length} assigned subjects`);
+        showToast(`User ${cleanName} provisioned successfully with continuous access until revoked`);
       } catch (err: any) {
         setFormEmailError(err.message || "Failed to create user.");
         return;
@@ -476,7 +477,7 @@ export default function AdminUsersPage() {
               ) : (
                 filteredUsers.map((user) => {
                   const status = user.status || "ACTIVE";
-                  const isSuspended = status === "SUSPENDED";
+                  const isSuspended = status === "SUSPENDED" || status === "REVOKED";
                   const isPaused = status === "PAUSED";
                   const isActive = status === "ACTIVE";
 
@@ -502,8 +503,8 @@ export default function AdminUsersPage() {
                           }`}>
                             {user.avatarInitials || "XX"}
                           </div>
-                          <div>
-                            <div className="font-bold text-slate-900 dark:text-white flex flex-wrap items-center gap-2">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => setDossierStudent(user)}
@@ -563,16 +564,14 @@ export default function AdminUsersPage() {
                         )}
                       </td>
 
-                      {/* Pass & Expiry */}
+                      {/* Pass & Validity */}
                       <td className="py-4 px-4 font-mono">
                         <div className="font-bold text-slate-800 dark:text-slate-200 text-xs">
-                          {user.active_pass_type.replace("_", " ")}
+                          {user.active_pass_type?.replace("_", " ") || "Full Pass"}
                         </div>
-                        <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1">
-                          <Clock className="w-3 h-3 text-slate-400" />
-                          <span>{daysRemaining} days left</span>
-                          <span className="text-slate-300">•</span>
-                          <span>{user.access_expires_at.split("T")[0]}</span>
+                        <div className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-0.5 flex items-center gap-1 font-bold">
+                          <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+                          <span>Active Until Revoked</span>
                         </div>
                       </td>
 
@@ -605,7 +604,7 @@ export default function AdminUsersPage() {
                           <div>
                             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-400 border border-red-300 dark:border-red-800 font-bold text-[11px]">
                               <Ban className="w-3.5 h-3.5 text-red-600" />
-                              Suspended
+                              Access Revoked
                             </span>
                             {user.statusReason && (
                               <div className="text-[10px] text-red-700 dark:text-red-300 mt-1 max-w-[220px] line-clamp-1 italic" title={user.statusReason}>
@@ -632,12 +631,12 @@ export default function AdminUsersPage() {
                               </button>
 
                               <button
-                                onClick={() => openStatusModal(user, "SUSPENDED")}
-                                title="Suspend user credentials (blocks exams & tutor)"
+                                onClick={() => openStatusModal(user, "REVOKED")}
+                                title="Revoke user access credentials"
                                 className="px-2.5 py-1.5 rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 text-red-700 dark:text-red-300 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
                               >
                                 <Ban className="w-3.5 h-3.5 text-red-600" />
-                                <span className="hidden sm:inline">Suspend</span>
+                                <span className="hidden sm:inline">Revoke</span>
                               </button>
                             </>
                           )}
@@ -650,12 +649,12 @@ export default function AdminUsersPage() {
                                 className="px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-800 dark:text-emerald-300 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
                               >
                                 <PlayCircle className="w-3.5 h-3.5 text-emerald-600" />
-                                <span>Reactivate</span>
+                                <span>Resume</span>
                               </button>
 
                               <button
-                                onClick={() => openStatusModal(user, "SUSPENDED")}
-                                title="Escalate to suspension"
+                                onClick={() => openStatusModal(user, "REVOKED")}
+                                title="Revoke access"
                                 className="px-2 py-1.5 rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 text-red-700 text-xs font-bold transition-colors cursor-pointer"
                               >
                                 <Ban className="w-3.5 h-3.5 text-red-600" />
@@ -754,13 +753,13 @@ export default function AdminUsersPage() {
 
             <div className="flex items-center gap-3 mb-4 pb-4 border-b border-canvas-border pr-8">
               <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${
-                pendingStatus === "SUSPENDED" 
+                pendingStatus === "REVOKED" || pendingStatus === "SUSPENDED" 
                   ? "bg-red-100 dark:bg-red-950/60 text-red-600"
                   : pendingStatus === "PAUSED"
                   ? "bg-amber-100 dark:bg-amber-950/60 text-amber-600"
                   : "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600"
               }`}>
-                {pendingStatus === "SUSPENDED" ? (
+                {pendingStatus === "REVOKED" || pendingStatus === "SUSPENDED" ? (
                   <Ban className="w-6 h-6" />
                 ) : pendingStatus === "PAUSED" ? (
                   <PauseCircle className="w-6 h-6" />
@@ -771,10 +770,10 @@ export default function AdminUsersPage() {
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
                   {pendingStatus === "ACTIVE" 
-                    ? "Reactivate Account Access" 
+                    ? "Reinstate Account Access" 
                     : pendingStatus === "PAUSED" 
                     ? "Pause Account Access" 
-                    : "Suspend User Access"}
+                    : "Revoke User Access"}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   Target candidate: <strong>{statusModalUser.name}</strong> ({statusModalUser.email})
@@ -786,17 +785,17 @@ export default function AdminUsersPage() {
               <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 leading-relaxed">
                 {pendingStatus === "ACTIVE" && (
                   <p>
-                    Reactivating will restore full theoretical exam simulation, AI Tutor assistance, and weakness tracking. The student will be notified and access enabled immediately.
+                    Reinstating will restore full theoretical exam simulation, AI Tutor assistance, and weakness tracking. Access is continuous until revoked.
                   </p>
                 )}
                 {pendingStatus === "PAUSED" && (
                   <p>
-                    Pausing temporarily freezes the candidate&apos;s license pass. They will see an informational pause notice and will not be able to start new tests until resumed by administration.
+                    Pausing temporarily freezes the candidate&apos;s ground school pass. They will see an informational pause notice and will not be able to start new tests until resumed by administration.
                   </p>
                 )}
-                {pendingStatus === "SUSPENDED" && (
+                {(pendingStatus === "REVOKED" || pendingStatus === "SUSPENDED") && (
                   <p>
-                    Suspending revokes all ground school access immediately. Used for tuition delinquency, disciplinary actions, or ATO regulatory audits.
+                    Revoking access terminates all ground school simulation, mock tests, and AI Tutor assistance immediately. The candidate record is preserved and can be reinstated at any time.
                   </p>
                 )}
               </div>
@@ -884,14 +883,14 @@ export default function AdminUsersPage() {
                 type="button"
                 onClick={handleConfirmStatusChange}
                 className={`px-5 py-2 rounded-xl text-white font-bold text-xs shadow-sm cursor-pointer transition-colors ${
-                  pendingStatus === "SUSPENDED"
+                  pendingStatus === "REVOKED" || pendingStatus === "SUSPENDED"
                     ? "bg-red-600 hover:bg-red-700"
                     : pendingStatus === "PAUSED"
                     ? "bg-amber-600 hover:bg-amber-700"
                     : "bg-emerald-600 hover:bg-emerald-700"
                 }`}
               >
-                Confirm {pendingStatus} Status
+                Confirm {pendingStatus === "REVOKED" ? "Revocation" : pendingStatus} Status
               </button>
             </div>
           </div>

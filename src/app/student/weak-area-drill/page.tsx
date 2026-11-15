@@ -10,6 +10,8 @@ import { ExamResultModal } from "@/components/exam/ExamResultModal";
 import { UnansweredWarningModal } from "@/components/exam/UnansweredWarningModal";
 import { Question, SubTopicPerformance, TestSession } from "@/types";
 import { TelemetryManager } from "@/lib/telemetry";
+import { ProfileManager } from "@/lib/profileManager";
+import Link from "next/link";
 import { 
   Target, 
   AlertTriangle, 
@@ -22,7 +24,8 @@ import {
   TrendingUp,
   ChevronDown,
   ChevronUp,
-  Check
+  Check,
+  Ban
 } from "lucide-react";
 import { formatScoreBg, shuffleQuestionsWithOptions } from "@/lib/utils";
 
@@ -183,6 +186,38 @@ export default function WeakAreaDrillPage() {
       breakdown,
     };
   }, [drillQuestions, answers]);
+
+  const profile = ProfileManager.getProfile();
+
+  if (profile.status === "REVOKED" || profile.status === "SUSPENDED") {
+    return (
+      <div className="max-w-xl mx-auto my-12 p-8 rounded-2xl bg-white dark:bg-slate-900 border border-canvas-border shadow-card text-center space-y-4">
+        <div className="w-16 h-16 rounded-2xl bg-red-100 dark:bg-red-950/60 text-red-600 flex items-center justify-center mx-auto shadow-inner">
+          <Ban className="w-8 h-8" />
+        </div>
+        <h2 className="text-xl font-black text-indigo-950 dark:text-white">Ground School Access Revoked</h2>
+        <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+          Your weak-area drill engine access has been revoked by flight administration.
+          {profile.statusReason && (
+            <span className="block mt-2 italic font-semibold text-red-700 dark:text-red-400">
+              Reason: &quot;{profile.statusReason}&quot;
+            </span>
+          )}
+        </p>
+        <p className="text-xs text-slate-500">
+          Please contact your Chief Flight Instructor (CFI) or ATO flight academy to reinstate your access.
+        </p>
+        <div className="pt-2">
+          <Link
+            href="/student/account"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-850 text-white font-bold text-xs transition-colors"
+          >
+            Review Account Status
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (!drillActive) {
     return (

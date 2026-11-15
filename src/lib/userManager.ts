@@ -21,8 +21,9 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     targetPassMark: 85,
     avatarInitials: "CM",
     bio: "PPL(H) rotary flight candidate preparing for SACAA ground theory examinations.",
-    access_expires_at: "2027-05-01T00:00:00Z",
-    active_pass_type: "6_MONTH",
+    access_expires_at: "2099-12-31T23:59:59Z",
+    access_until_revoked: true,
+    active_pass_type: "FULL_ACCESS",
     student_flight_hours: 24.5,
     readiness_status: "APPROACHING",
     createdAt: "2026-09-15T08:00:00Z",
@@ -43,8 +44,9 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     targetExamDate: "2026-12-28",
     avatarInitials: "NK",
     bio: "Commercial-track rotary pilot student completing PPL(H) ground school prerequisites.",
-    access_expires_at: "2027-04-15T00:00:00Z",
-    active_pass_type: "6_MONTH",
+    access_expires_at: "2099-12-31T23:59:59Z",
+    access_until_revoked: true,
+    active_pass_type: "FULL_ACCESS",
     student_flight_hours: 31.0,
     readiness_status: "EXAM_READY",
     createdAt: "2026-10-01T10:15:00Z",
@@ -67,8 +69,9 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     targetExamDate: "2027-02-10",
     avatarInitials: "LO",
     bio: "PPL(H) student. Access paused during aeromedical review.",
-    access_expires_at: "2027-06-20T00:00:00Z",
-    active_pass_type: "6_MONTH",
+    access_expires_at: "2099-12-31T23:59:59Z",
+    access_until_revoked: true,
+    active_pass_type: "FULL_ACCESS",
     student_flight_hours: 18.5,
     readiness_status: "NOT_READY",
     createdAt: "2026-10-20T11:00:00Z",
@@ -89,8 +92,9 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     targetExamDate: "2026-11-30",
     avatarInitials: "PD",
     bio: "High-cadence cadet targeting all 8 SACAA theoretical exams in one sitting.",
-    access_expires_at: "2027-02-10T00:00:00Z",
-    active_pass_type: "6_MONTH",
+    access_expires_at: "2099-12-31T23:59:59Z",
+    access_until_revoked: true,
+    active_pass_type: "FULL_ACCESS",
     student_flight_hours: 36.0,
     readiness_status: "APPROACHING",
     createdAt: "2026-08-10T09:00:00Z",
@@ -101,8 +105,8 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     name: "Kagiso Molefe",
     email: "k.molefe@starlite.co.za",
     role: "STUDENT",
-    status: "SUSPENDED",
-    statusReason: "Account suspended: ATO bundle payment overdue and pending ATO Part 141 enrollment audit.",
+    status: "REVOKED",
+    statusReason: "Account access revoked: Pending ATO Part 141 enrollment audit.",
     statusUpdatedAt: "2026-11-08T11:00:00Z",
     phone: "+27 76 312 9081",
     splNumber: "SACAA-SPL-094002",
@@ -112,9 +116,10 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     primaryHelicopter: "Schweizer S300C",
     targetExamDate: "2027-01-15",
     avatarInitials: "KM",
-    bio: "Cadet account suspended pending flight school finance verification.",
-    access_expires_at: "2027-03-31T00:00:00Z",
-    active_pass_type: "ATO_BUNDLE",
+    bio: "Cadet account access revoked pending flight school finance verification.",
+    access_expires_at: "2099-12-31T23:59:59Z",
+    access_until_revoked: true,
+    active_pass_type: "FULL_ACCESS",
     student_flight_hours: 12.0,
     readiness_status: "NOT_READY",
     createdAt: "2026-09-01T14:30:00Z",
@@ -135,8 +140,9 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     targetExamDate: "2027-01-20",
     avatarInitials: "ZM",
     bio: "PPL(H) coastal operations specialist focusing on MET(H) and Navigation.",
-    access_expires_at: "2027-07-15T00:00:00Z",
-    active_pass_type: "12_MONTH",
+    access_expires_at: "2099-12-31T23:59:59Z",
+    access_until_revoked: true,
+    active_pass_type: "FULL_ACCESS",
     student_flight_hours: 28.5,
     readiness_status: "APPROACHING",
     createdAt: "2026-07-20T08:30:00Z",
@@ -157,8 +163,9 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     targetExamDate: "2026-12-10",
     avatarInitials: "WS",
     bio: "Turbine transition candidate completing rotary ground school syllabus.",
-    access_expires_at: "2027-05-30T00:00:00Z",
-    active_pass_type: "6_MONTH",
+    access_expires_at: "2099-12-31T23:59:59Z",
+    access_until_revoked: true,
+    active_pass_type: "FULL_ACCESS",
     student_flight_hours: 42.0,
     readiness_status: "EXAM_READY",
     createdAt: "2026-06-15T10:00:00Z",
@@ -176,7 +183,8 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     flightSchool: "Pretoria Helicopter Training Academy [ATO 0184]",
     avatarInitials: "MT",
     bio: "Chief Flight Instructor overseeing 14 PPL(H) rotary flight cadets.",
-    access_expires_at: "2028-12-31T00:00:00Z",
+    access_expires_at: "2099-12-31T23:59:59Z",
+    access_until_revoked: true,
     active_pass_type: "ATO_BUNDLE",
     canAddUsers: true,
     createdAt: "2026-01-10T08:00:00Z",
@@ -194,7 +202,8 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     flightSchool: "Cape Town Helicopters Flight Academy [ATO 0192]",
     avatarInitials: "SB",
     bio: "Director of Ground Training, Cape Town coastal rotary academy.",
-    access_expires_at: "2028-12-31T00:00:00Z",
+    access_expires_at: "2099-12-31T23:59:59Z",
+    access_until_revoked: true,
     active_pass_type: "ATO_BUNDLE",
     canAddUsers: true,
     createdAt: "2026-02-01T09:00:00Z",
@@ -214,7 +223,8 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     flightSchool: "Hover Dynamics Flight Training [ATO 0140]",
     avatarInitials: "GB",
     bio: "ATO Ground School Administrator.",
-    access_expires_at: "2027-01-31T00:00:00Z",
+    access_expires_at: "2099-12-31T23:59:59Z",
+    access_until_revoked: true,
     active_pass_type: "ATO_BUNDLE",
     canAddUsers: false,
     createdAt: "2026-03-15T08:00:00Z",
@@ -230,7 +240,8 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     flightSchool: "Rotorcraft Academy Operations HQ",
     avatarInitials: "RO",
     bio: "Platform Super Admin managing rotary ground school syllabus and question banks.",
-    access_expires_at: "2030-01-01T00:00:00Z",
+    access_expires_at: "2099-12-31T23:59:59Z",
+    access_until_revoked: true,
     active_pass_type: "ADMIN",
     canAddUsers: true,
     createdAt: "2026-01-01T00:00:00Z",
@@ -246,7 +257,8 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     flightSchool: "SACAA Regulatory Alignment Division",
     avatarInitials: "SC",
     bio: "Syllabus Compliance & Technical Content Auditor.",
-    access_expires_at: "2030-01-01T00:00:00Z",
+    access_expires_at: "2099-12-31T23:59:59Z",
+    access_until_revoked: true,
     active_pass_type: "ADMIN",
     canAddUsers: false,
     createdAt: "2026-01-01T00:00:00Z",
@@ -332,11 +344,14 @@ export class UserManager {
 
     const newUser: UserProfile = {
       ...userData,
-      id: `usr_${userData.role.toLowerCase()}_${Date.now().toString().slice(-6)}`,
+      id: (userData as any).id || `usr_${userData.role.toLowerCase()}_${Date.now().toString().slice(-6)}`,
       status: userData.status || "ACTIVE",
       avatarInitials: userData.avatarInitials || initials,
-      createdAt: new Date().toISOString(),
-      lastLoginAt: "Never",
+      createdAt: userData.createdAt || new Date().toISOString(),
+      lastLoginAt: userData.lastLoginAt || "Never",
+      access_expires_at: "2099-12-31T23:59:59Z",
+      access_until_revoked: true,
+      active_pass_type: userData.active_pass_type || "FULL_ACCESS",
       assignedSubjects: userData.assignedSubjects && userData.assignedSubjects.length > 0
         ? userData.assignedSubjects
         : defaultSubjects,
@@ -458,9 +473,34 @@ export class UserManager {
       if (res.ok) {
         const serverUsers: UserProfile[] = await res.json();
         if (Array.isArray(serverUsers) && serverUsers.length > 0) {
-          localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(serverUsers));
+          // Merge local users and server users so newly created users are never lost
+          const localRaw = localStorage.getItem(USERS_STORAGE_KEY);
+          const localUsers: UserProfile[] = localRaw ? JSON.parse(localRaw) : [];
+
+          const map = new Map<string, UserProfile>();
+          serverUsers.forEach((u) => {
+            if (u.id) map.set(u.id, u);
+          });
+          localUsers.forEach((u) => {
+            if (u.id && !map.has(u.id)) {
+              map.set(u.id, u);
+            }
+          });
+
+          const merged = Array.from(map.values());
+          localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(merged));
           window.dispatchEvent(new Event("rotorcraft_users_updated"));
-          return serverUsers;
+
+          if (merged.length > serverUsers.length) {
+            // Push missing local users up to server
+            fetch("/api/users", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(merged),
+            }).catch(() => {});
+          }
+
+          return merged;
         }
       }
     } catch (e) {
@@ -481,11 +521,18 @@ export class UserManager {
       localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
       window.dispatchEvent(new Event("rotorcraft_users_updated"));
 
-      // Async sync with server API for cross-device persistence
+      // Direct sync with server API to guarantee cross-device persistence
       fetch("/api/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(users),
+      }).then(async (res) => {
+        if (res.ok) {
+          const data = await res.json();
+          if (data && Array.isArray(data.users)) {
+            localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(data.users));
+          }
+        }
       }).catch(() => {});
     } catch (err) {
       console.error("Failed to save users:", err);

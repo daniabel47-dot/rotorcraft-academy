@@ -446,7 +446,7 @@ export default function StudentAccountPage() {
         <div className="pt-6 border-t border-canvas-border space-y-4">
           <div className="grid sm:grid-cols-2 gap-4">
             <div className={`p-4 rounded-xl border ${
-              profile.status === "SUSPENDED" 
+              profile.status === "REVOKED" || profile.status === "SUSPENDED" 
                 ? "bg-red-500/10 dark:bg-red-950/40 border-red-500/40" 
                 : profile.status === "PAUSED" 
                 ? "bg-amber-500/10 dark:bg-amber-950/40 border-amber-500/40" 
@@ -457,8 +457,8 @@ export default function StudentAccountPage() {
                   <Flame className="w-4 h-4 text-cyan-500" />
                   <span>Current Subscription Pass</span>
                 </div>
-                {profile.status === "SUSPENDED" ? (
-                  <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-red-600 text-white">SUSPENDED</span>
+                {profile.status === "REVOKED" || profile.status === "SUSPENDED" ? (
+                  <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-red-600 text-white">REVOKED</span>
                 ) : profile.status === "PAUSED" ? (
                   <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500 text-white">PAUSED</span>
                 ) : (
@@ -466,16 +466,16 @@ export default function StudentAccountPage() {
                 )}
               </div>
               <div className="font-bold text-base text-slate-900 dark:text-white">
-                {profile.active_pass_type?.replace("_", " ") || "6-Month SACAA Student Pass"}
+                {profile.active_pass_type?.replace("_", " ") || "SACAA PPL(H) Ground School Pass"}
               </div>
               <div className={`text-[11px] font-mono font-semibold mt-1 ${
-                profile.status === "SUSPENDED" ? "text-red-600 dark:text-red-400" : profile.status === "PAUSED" ? "text-amber-600 dark:text-amber-400" : "text-cyan-700 dark:text-cyan-400"
+                profile.status === "REVOKED" || profile.status === "SUSPENDED" ? "text-red-600 dark:text-red-400" : profile.status === "PAUSED" ? "text-amber-600 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"
               }`}>
-                {profile.status === "SUSPENDED" 
-                  ? "Access revoked by flight administration" 
+                {profile.status === "REVOKED" || profile.status === "SUSPENDED" 
+                  ? "Access revoked by flight administration / ATO" 
                   : profile.status === "PAUSED" 
                   ? "Pass frozen - no time lost during pause" 
-                  : "154 Days Remaining (Active License)"}
+                  : "Active (Continuous Access Until Revoked)"}
               </div>
               {profile.statusReason && profile.status !== "ACTIVE" && (
                 <div className="text-[10px] text-slate-600 dark:text-slate-300 mt-2 p-2 rounded bg-white/70 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-700/60 italic">

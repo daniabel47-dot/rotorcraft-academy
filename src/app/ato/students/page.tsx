@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { getAtoStudents, saveCustomAtoStudent } from "@/lib/data/mockStore";
+import { MOCK_ATO_STUDENTS } from "@/lib/data/mockStore";
 import { ProfileManager } from "@/lib/profileManager";
 import { UserManager } from "@/lib/userManager";
 import { AtoStudentSummary, UserProfile, SubjectCode } from "@/types";
@@ -29,7 +29,8 @@ import {
   ExternalLink,
   BookOpen,
   AlertTriangle,
-  Edit3
+  Edit3,
+  Ban
 } from "lucide-react";
 import { formatScoreBg } from "@/lib/utils";
 
@@ -45,7 +46,7 @@ const ALL_PPLH_SUBJECTS: { code: SubjectCode; name: string; shortName: string }[
 ];
 
 export default function AtoStudentsPage() {
-  const [students, setStudents] = useState<AtoStudentSummary[]>(getAtoStudents);
+  const [students, setStudents] = useState<AtoStudentSummary[]>([]);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteName, setInviteName] = useState("");
   const [invitePassword, setInvitePassword] = useState("");
@@ -78,26 +79,72 @@ export default function AtoStudentsPage() {
   const maxSeats = 10;
   const isSeatLimitReached = students.length >= maxSeats;
 
-  useEffect(() => {
-    const sync = () => {
-      const profile = ProfileManager.getProfile();
-      setStudents((prev) =>
-        prev.map((s, idx) =>
-          idx === 0 || s.id === "usr_student_01"
-            ? { ...s, name: profile.name || s.name, email: profile.email || s.email }
-            : s
-        )
-      );
-    };
+  const loadStudents = () => {
+    const allUsers = UserManager.getAllUsers();
+    // Filter for student cadets (affiliated with Pretoria ATO or general candidates)
+    const cadetUsers = allUsers.filter((u) => u.role === "STUDENT");
 
-    sync();
-    window.addEventListener("rotorcraft_profile_updated", sync);
-    window.addEventListener("rotorcraft_users_updated", sync);
+    const mapped: AtoStudentSummary[] = cadetUsers.map((u) => {
+      const existingSummary = MOCK_ATO_STUDENTS.find(
+        (s) => s.id === u.id || s.email.toLowerCase() === u.email.toLowerCase()
+      );
+
+      return {
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        password: u.password || u.initialPassword,
+        enrolledDate: u.createdAt ? u.createdAt.split("T")[0] : "2026-11-13",
+        daysRemaining: 999,
+        overallScore: existingSummary ? existingSummary.overallScore : 0,
+        completedMocks: existingSummary ? existingSummary.completedMocks : 0,
+        totalStudyHours: existingSummary ? existingSummary.totalStudyHours : (u.student_flight_hours || 0),
+        readiness_status: u.readiness_status || (existingSummary ? existingSummary.readiness_status : "NOT_READY"),
+        subject_scores: existingSummary
+          ? existingSummary.subject_scores
+          : {
+              POF_H: 0,
+              ATG_H: 0,
+              FPP_H: 0,
+              ALW_H: 0,
+              MET_H: 0,
+              HP_H: 0,
+              NAV_H: 0,
+              COM_H: 0,
+            },
+        assignedSubjects: u.assignedSubjects || ALL_PPLH_SUBJECTS.map((s) => s.code),
+        status: u.status || "ACTIVE",
+        statusReason: u.statusReason,
+      };
+    });
+
+    setStudents(mapped);
+  };
+
+  useEffect(() => {
+    loadStudents();
+    UserManager.fetchUsersFromServer().then(() => loadStudents());
+
+    const handleSync = () => loadStudents();
+    window.addEventListener("rotorcraft_profile_updated", handleSync);
+    window.addEventListener("rotorcraft_users_updated", handleSync);
     return () => {
-      window.removeEventListener("rotorcraft_profile_updated", sync);
-      window.removeEventListener("rotorcraft_users_updated", sync);
+      window.removeEventListener("rotorcraft_profile_updated", handleSync);
+      window.removeEventListener("rotorcraft_users_updated", handleSync);
     };
   }, []);
+
+  const handleRevokeStudentAccess = (studentId: string, studentName: string) => {
+    if (confirm(`Are you sure you want to revoke ground school access for cadet ${studentName}?`)) {
+      UserManager.setUserStatus(studentId, "REVOKED", "Access revoked by flight school instructor (ATO 0184).");
+      loadStudents();
+    }
+  };
+
+  const handleReinstateStudentAccess = (studentId: string) => {
+    UserManager.setUserStatus(studentId, "ACTIVE");
+    loadStudents();
+  };
 
   const generateSuggestedPassword = () => {
     const prefixes = ["Rotor", "Heli", "Flight", "Alpha", "Sierra", "Tango", "Zulu"];
@@ -152,48 +199,23 @@ export default function AtoStudentsPage() {
       ato_id: "ATO_0184",
       ato_name: "Pretoria Helicopter Training Academy",
       primaryHelicopter: "Robinson R44 Raven II",
-      access_expires_at: new Date(Date.now() + 180 * 24 * 60 * 60 * 1000).toISOString(),
-      active_pass_type: "6_MONTH",
+      access_expires_at: "2099-12-31T23:59:59Z",
+      access_until_revoked: true,
+      active_pass_type: "ATO_BUNDLE",
       student_flight_hours: 0,
       readiness_status: "NOT_READY",
       assignedSubjects: inviteSubjects,
     });
 
-    // 2. Create in AtoStudentSummary
-    const newStudent: AtoStudentSummary = {
-      id: createdUser.id,
-      name: cleanName,
-      email: cleanEmail,
-      password: cleanPassword,
-      enrolledDate: enrolledDateStr,
-      daysRemaining: 180,
-      overallScore: 0,
-      completedMocks: 0,
-      totalStudyHours: 0,
-      readiness_status: "NOT_READY",
-      assignedSubjects: inviteSubjects,
-      subject_scores: {
-        POF_H: 0,
-        ATG_H: 0,
-        FPP_H: 0,
-        ALW_H: 0,
-        MET_H: 0,
-        HP_H: 0,
-        NAV_H: 0,
-        COM_H: 0,
-      },
-    };
+    loadStudents();
 
-    saveCustomAtoStudent(newStudent);
-    setStudents((prev) => [newStudent, ...prev]);
-
-    // 3. Set dispatched email preview with credentials included
+    // 2. Set dispatched email preview with credentials included
     setDispatchedEmail({
       studentName: cleanName,
       studentEmail: cleanEmail,
       password: cleanPassword,
       enrolledDate: enrolledDateStr,
-      passType: "180-Day SACAA PPL(H) Ground Theory Pass",
+      passType: "SACAA PPL(H) Ground School Pass (Access Until Revoked)",
       atoName: "Pretoria Helicopter Training Academy (ATO 0184)",
     });
 
@@ -313,7 +335,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
             Assign Flight School Seat & Provision Cadet Credentials
           </h3>
           <span className="text-[11px] font-mono text-cyan-700 dark:text-cyan-400 font-semibold hidden sm:inline">
-            180-Day Access Pass • Email Automated
+            Ground School Pass • Access Until Revoked
           </span>
         </div>
 
@@ -632,12 +654,27 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
           {students.map((st) => {
             const isCleared = st.overallScore >= 75;
             const isViewingPassword = viewingPasswordStudentId === st.id;
+            const isRevoked = st.status === "REVOKED" || st.status === "SUSPENDED";
+            const isPaused = st.status === "PAUSED";
 
             return (
               <div key={st.id} className="p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <h4 className="font-bold text-slate-900 dark:text-slate-100 text-base">{st.name}</h4>
+                    {isRevoked ? (
+                      <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded bg-red-100 dark:bg-red-950/80 text-red-800 dark:text-red-300">
+                        REVOKED
+                      </span>
+                    ) : isPaused ? (
+                      <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300">
+                        PAUSED
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300">
+                        ACTIVE • ACCESS UNTIL REVOKED
+                      </span>
+                    )}
                     {isCleared && (
                       <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300">
                         CLEARED ≥ 75%
@@ -645,7 +682,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                     )}
                   </div>
                   <div className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">
-                    {st.email} • Enrolled on {st.enrolledDate} • {st.daysRemaining} Days remaining
+                    {st.email} • Enrolled on {st.enrolledDate} • Access: {isRevoked ? "Revoked" : isPaused ? "Paused" : "Continuous Until Revoked"}
                   </div>
 
                   {/* Password Display / Resend for ATO Instructor */}
@@ -689,7 +726,30 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {/* ATO Revoke / Reinstate Controls */}
+                  {isRevoked ? (
+                    <button
+                      type="button"
+                      onClick={() => handleReinstateStudentAccess(st.id)}
+                      className="px-3 py-1.5 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 text-emerald-800 dark:text-emerald-300 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                      title="Reinstate cadet ground school access"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Reinstate Access</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleRevokeStudentAccess(st.id, st.name)}
+                      className="px-3 py-1.5 rounded-xl border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                      title="Revoke cadet ground school access"
+                    >
+                      <Ban className="w-3.5 h-3.5 text-red-600" />
+                      <span>Revoke</span>
+                    </button>
+                  )}
+
                   {st.password && (
                     <button
                       onClick={() => {
@@ -698,11 +758,11 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                           studentEmail: st.email,
                           password: st.password || "",
                           enrolledDate: st.enrolledDate,
-                          passType: "180-Day SACAA PPL(H) Ground Theory Pass",
+                          passType: "SACAA PPL(H) Ground School Pass (Access Until Revoked)",
                           atoName: "Pretoria Helicopter Training Academy (ATO 0184)",
                         });
                       }}
-                      className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                      className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
                       title="View Dispatched Onboarding Credential Email"
                     >
                       <Mail className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />

@@ -173,27 +173,27 @@ export function StudentSidebar() {
         }`}>
           <div className="flex items-center justify-between text-xs">
             <span className="text-slate-400 font-medium">
-              {profile.status === "SUSPENDED" ? "Account Status" : profile.status === "PAUSED" ? "License Status" : "Active Pass"}
+              {profile.status === "REVOKED" || profile.status === "SUSPENDED" ? "Account Status" : profile.status === "PAUSED" ? "License Status" : "Active Pass"}
             </span>
             <span className={`flex items-center gap-1 font-mono text-[11px] font-bold ${
-              profile.status === "SUSPENDED" ? "text-red-400" : profile.status === "PAUSED" ? "text-amber-400" : "text-cyan-400"
+              profile.status === "REVOKED" || profile.status === "SUSPENDED" ? "text-red-400" : profile.status === "PAUSED" ? "text-amber-400" : "text-cyan-400"
             }`}>
               <Flame className="w-3 h-3 animate-pulse" />
-              154 Days
+              {profile.status === "REVOKED" || profile.status === "SUSPENDED" ? "Revoked" : profile.status === "PAUSED" ? "Paused" : "Until Revoked"}
             </span>
           </div>
           <div className="mt-2 w-full bg-indigo-900 rounded-full h-1.5 overflow-hidden">
             <div 
               className={`h-1.5 rounded-full ${
-                profile.status === "SUSPENDED" ? "bg-red-500" : profile.status === "PAUSED" ? "bg-amber-500" : "bg-cyan-400"
+                profile.status === "REVOKED" || profile.status === "SUSPENDED" ? "bg-red-500" : profile.status === "PAUSED" ? "bg-amber-500" : "bg-cyan-400"
               }`} 
-              style={{ width: "85%" }}
+              style={{ width: "100%" }}
             ></div>
           </div>
           <div className="mt-1.5 text-[10px] text-slate-400 flex justify-between">
             <span>SACAA PPL(H) Ground</span>
-            {profile.status === "SUSPENDED" ? (
-              <span className="text-red-400 font-bold">Suspended</span>
+            {profile.status === "REVOKED" || profile.status === "SUSPENDED" ? (
+              <span className="text-red-400 font-bold">Revoked</span>
             ) : profile.status === "PAUSED" ? (
               <span className="text-amber-400 font-bold">Paused</span>
             ) : (

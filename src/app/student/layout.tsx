@@ -27,7 +27,7 @@ export default function StudentLayout({
 
   const status = profile.status || "ACTIVE";
   const isPaused = status === "PAUSED";
-  const isSuspended = status === "SUSPENDED";
+  const isRevoked = status === "REVOKED" || status === "SUSPENDED";
 
   return (
     <div className="h-screen w-screen overflow-hidden flex bg-canvas">
@@ -53,10 +53,10 @@ export default function StudentLayout({
             <span className="font-mono text-indigo-900 dark:text-cyan-400 font-bold truncate">SACAA PPL(H) Ground School</span>
           </div>
           <div className="flex items-center gap-3">
-            {isSuspended ? (
+            {isRevoked ? (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-400 border border-red-300 dark:border-red-800 text-[11px] font-bold">
                 <Ban className="w-3.5 h-3.5 text-red-600" />
-                Access Suspended
+                Access Revoked
               </span>
             ) : isPaused ? (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-300 dark:border-amber-700 text-[11px] font-bold">
@@ -66,13 +66,13 @@ export default function StudentLayout({
             ) : (
               <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                Pass Active (154 Days Remaining)
+                Pass Active (Access Until Revoked)
               </span>
             )}
           </div>
         </header>
 
-        {/* Global Access Notification Banners (When account is paused or suspended by administrator) */}
+        {/* Global Access Notification Banners (When account is paused or revoked by administrator) */}
         {isPaused && (
           <div className="flex-shrink-0 bg-amber-500/15 dark:bg-amber-950/50 border-b border-amber-500/30 px-6 py-2.5 flex items-center gap-3 text-xs text-amber-900 dark:text-amber-200 animate-fadeIn">
             <PauseCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
@@ -89,18 +89,18 @@ export default function StudentLayout({
           </div>
         )}
 
-        {isSuspended && (
+        {isRevoked && (
           <div className="flex-shrink-0 bg-red-500/15 dark:bg-red-950/50 border-b border-red-500/30 px-6 py-2.5 flex items-center gap-3 text-xs text-red-900 dark:text-red-200 animate-fadeIn">
             <ShieldAlert className="w-4 h-4 text-red-600 dark:text-red-400 flex-shrink-0" />
             <div className="flex-1">
-              <span className="font-bold">Access Suspended: </span>
-              <span>Your candidate credentials have been suspended by flight administration. </span>
+              <span className="font-bold">Access Revoked: </span>
+              <span>Your candidate ground school credentials have been revoked by flight administration / ATO. </span>
               {profile.statusReason && (
                 <span className="italic font-medium">Reason: &quot;{profile.statusReason}&quot;</span>
               )}
             </div>
             <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-red-600 text-white font-bold">
-              SUSPENDED
+              ACCESS REVOKED
             </span>
           </div>
         )}

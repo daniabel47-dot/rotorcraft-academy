@@ -21,8 +21,9 @@ export const DEFAULT_STUDENT_PROFILE: UserProfile = {
   targetPassMark: 85,
   avatarInitials: "CM",
   bio: "PPL(H) rotary flight candidate preparing for SACAA ground theory examinations. Focus on Principles of Flight (PoF) and Flight Planning.",
-  access_expires_at: "2027-05-01T00:00:00Z",
-  active_pass_type: "6_MONTH",
+  access_expires_at: "2099-12-31T23:59:59Z",
+  access_until_revoked: true,
+  active_pass_type: "FULL_ACCESS",
   student_flight_hours: 24.5,
   readiness_status: "APPROACHING",
   canAddUsers: false,
@@ -34,57 +35,22 @@ export class ProfileManager {
   }
 
   /**
-   * Calculates continuous real-time calendar days remaining until access expires.
-   * Does NOT reset daily but continues counting down.
+   * Access is continuous until explicitly revoked by an administrator or ATO instructor.
    */
   public static getDaysRemaining(user?: UserProfile): number {
-    const target = user || this.getProfile();
-    if (!target.access_expires_at) return 0;
-    const expiry = new Date(target.access_expires_at).getTime();
-    const now = Date.now();
-    const days = Math.ceil((expiry - now) / (1000 * 60 * 60 * 24));
-    return Math.max(0, days);
+    return 999;
+  }
+
+  public static isAccessUntilRevoked(user?: UserProfile): boolean {
+    return true;
   }
 
   /**
-   * Checks whether the user's access has reached 0 days, automatically pausing access
-   * and dispatching notifications if expired.
+   * Guarantees users retain active access until explicitly revoked.
+   * Does NOT auto-pause on arbitrary calendar countdowns.
    */
   public static checkAndEnforcePassExpiry(user?: UserProfile): UserProfile {
-    const current = user || this.getProfile();
-    const daysRemaining = this.getDaysRemaining(current);
-
-    if (daysRemaining <= 0 && current.status === "ACTIVE") {
-      const updated: UserProfile = {
-        ...current,
-        status: "PAUSED",
-        statusReason: "Automatic pass expiration: 0 days remaining on ground school pass. ATO renewal required.",
-        statusUpdatedAt: new Date().toISOString(),
-      };
-      this.saveProfile(updated);
-
-      // Dispatch admin notification
-      if (this.isBrowser()) {
-        try {
-          const rawFlags = localStorage.getItem("rotorcraft_admin_notifications") || "[]";
-          const notifications = JSON.parse(rawFlags);
-          notifications.unshift({
-            id: `notif_exp_${Date.now()}`,
-            type: "PASS_EXPIRED",
-            title: `Access Expired: ${current.name}`,
-            message: `Cadet ${current.name} (${current.email}) reached 0 days remaining on their pass. Access has been automatically paused. ATO renewal required.`,
-            timestamp: new Date().toISOString(),
-            read: false,
-          });
-          localStorage.setItem("rotorcraft_admin_notifications", JSON.stringify(notifications));
-          window.dispatchEvent(new Event("rotorcraft_flagged_questions_updated"));
-        } catch (e) {
-          console.error("Failed to post pass expiry admin notification:", e);
-        }
-      }
-      return updated;
-    }
-    return current;
+    return user || this.getProfile();
   }
 
   public static getProfile(): UserProfile {
