@@ -27,8 +27,19 @@ import {
   RotateCcw
 } from "lucide-react";
 
-interface MockSimulatorQuestion {
+interface RawMockQuestion {
   id: string;
+  subjectCode: string;
+  subject: string;
+  topic: string;
+  question: string;
+  options: { text: string; isCorrect: boolean }[];
+  rationale: string;
+}
+
+interface ActiveMockQuestion {
+  id: string;
+  subjectCode: string;
   subject: string;
   topic: string;
   question: string;
@@ -36,76 +47,167 @@ interface MockSimulatorQuestion {
   rationale: string;
 }
 
-const DEMO_QUESTIONS: MockSimulatorQuestion[] = [
+const RAW_DEMO_QUESTIONS: RawMockQuestion[] = [
   {
-    id: "DEMO-001",
-    subject: "Principles of Flight - Helicopter",
+    id: "DEMO-POF-01",
+    subjectCode: "POF_H",
+    subject: "Principles of Flight — Helicopter",
     topic: "Dissymmetry of Lift & Blade Flapping",
-    question: "In forward flight, the advancing blade experiences a higher relative wind velocity than the retreating blade. How does the rotor system automatically eliminate this dissymmetry of lift?",
+    question: "In forward flight, the advancing blade experiences a higher relative wind velocity than the retreating blade. How does a semi-rigid teetering rotor system automatically eliminate this dissymmetry of lift without pilot intervention?",
     options: [
-      { id: "A", text: "The advancing blade flaps upward (decreasing angle of attack) while the retreating blade flaps downward (increasing angle of attack).", isCorrect: true },
-      { id: "B", text: "The pilot must continuously push forward cyclic to mechanically cancel out advancing blade lift.", isCorrect: false },
-      { id: "C", text: "The tail rotor automatically increases collective pitch to compensate for advancing blade velocity.", isCorrect: false },
-      { id: "D", text: "Centrifugal force pulls both blades downward into a rigid horizontal plane.", isCorrect: false },
+      { text: "Through blade flapping: the advancing blade flaps upward (reducing angle of attack and lift), while the retreating blade flaps downward (increasing angle of attack and lift).", isCorrect: true },
+      { text: "The swashplate automatically feeds continuous forward cyclic pitch to the advancing blade.", isCorrect: false },
+      { text: "The centrifugal governor dynamically slows the rotor RPM on the advancing blade side.", isCorrect: false },
+      { text: "Horizontal drag hinges permit the retreating blade to accelerate ahead of the advancing blade.", isCorrect: false },
     ],
-    rationale: "Blade flapping balances lift across the rotor disc: advancing blade flaps up, reducing induced angle of attack and lift; retreating blade flaps down, increasing induced angle of attack and lift.",
+    rationale: "Blade flapping balances lift across the rotor disc: as the advancing blade experiences higher airspeed, it flaps up, which tilts the relative wind downward and reduces its effective angle of attack. The retreating blade flaps down, increasing its angle of attack.",
   },
   {
-    id: "DEMO-002",
-    subject: "Principles of Flight - Helicopter",
+    id: "DEMO-POF-02",
+    subjectCode: "POF_H",
+    subject: "Principles of Flight — Helicopter",
     topic: "Vortex Ring State (Settling with Power)",
     question: "Which combination of aerodynamic conditions is required to inadvertently enter a Vortex Ring State (VRS)?",
     options: [
-      { id: "A", text: "Descent rate > 300 fpm, airspeed below ETL (< 30 kts), and engine power applied (20-100%).", isCorrect: true },
-      { id: "B", text: "High forward airspeed (> 90 kts) with zero collective pitch applied.", isCorrect: false },
-      { id: "C", text: "Rapid pedal turn into a quartering tailwind during high-speed cruise.", isCorrect: false },
-      { id: "D", text: "Autorotation descent with the engine completely disengaged.", isCorrect: false },
+      { text: "Descent rate > 300 fpm, airspeed below ETL (< 30 kts), and engine power applied (20–100%).", isCorrect: true },
+      { text: "High forward airspeed (> 90 kts) with collective completely lowered and engine at idle.", isCorrect: false },
+      { text: "Rapid pedal turn into a quartering tailwind during high-speed level cruise.", isCorrect: false },
+      { text: "Clean autorotation descent with zero engine power transmitted to the main rotor.", isCorrect: false },
     ],
-    rationale: "VRS occurs when settling in one's own rotor downwash: requires descent rate > 300 fpm, slow airspeed (< ETL), and power applied.",
+    rationale: "VRS occurs when settling in one's own rotor downwash: it requires a descent rate > 300 fpm, slow airspeed (< ETL), and substantial engine power applied.",
   },
   {
-    id: "DEMO-003",
-    subject: "Principles of Flight - Helicopter",
-    topic: "Gyroscopic Precession & Phase Lag",
-    question: "Because of gyroscopic precession, if an aerodynamic force or cyclic input increases blade pitch at the 12 o'clock position (nose of helicopter) on a counter-clockwise rotating rotor system, where does the maximum upward blade deflection occur?",
-    options: [
-      { id: "A", text: "At the 9 o'clock position (left side of rotor disc).", isCorrect: true },
-      { id: "B", text: "At the 3 o'clock position (right side of rotor disc).", isCorrect: false },
-      { id: "C", text: "At the 6 o'clock position (aft rotor disc).", isCorrect: false },
-      { id: "D", text: "Directly over the 12 o'clock nose position.", isCorrect: false },
-    ],
-    rationale: "Gyroscopic precession causes rotating bodies to exhibit maximum deflection 90 degrees later in the direction of rotation (12 o'clock input manifests at 9 o'clock in a counter-clockwise system).",
-  },
-  {
-    id: "DEMO-004",
-    subject: "Principles of Flight - Helicopter",
-    topic: "Rotor Coning Angle & Centrifugal Force",
-    question: "What primary opposing forces determine the resultant coning angle of a helicopter's main rotor blades?",
-    options: [
-      { id: "A", text: "Aerodynamic lift force acting upward vs. centrifugal force acting outward along the blade span.", isCorrect: true },
-      { id: "B", text: "Engine torque acting clockwise vs. airframe parasite drag acting aft.", isCorrect: false },
-      { id: "C", text: "Tail rotor thrust acting sideways vs. main rotor collective pitch.", isCorrect: false },
-      { id: "D", text: "Atmospheric density altitude vs. cyclic stick friction.", isCorrect: false },
-    ],
-    rationale: "Lift tends to bend the blades upward, while high RPM centrifugal force tends to keep the blades in a horizontal plane; the equilibrium balance creates the coning angle.",
-  },
-  {
-    id: "DEMO-005",
-    subject: "Aircraft Technical General (Helicopter)",
+    id: "DEMO-ATG-01",
+    subjectCode: "ATG_H",
+    subject: "Aircraft Technical General — Helicopter",
     topic: "Free-Wheeling Unit & Transmission",
     question: "What is the critical mechanical function of the free-wheeling unit (sprag clutch) located between the engine and the rotor drive system?",
     options: [
-      { id: "A", text: "It allows the main and tail rotors to continue spinning freely at full RPM during engine failure or autorotation.", isCorrect: true },
-      { id: "B", text: "It prevents rotor RPM from ever exceeding 100% during high-power climbs.", isCorrect: false },
-      { id: "C", text: "It electronically links cyclic pitch to the engine throttle governor.", isCorrect: false },
-      { id: "D", text: "It provides hydraulic power assistance to the swashplate actuators.", isCorrect: false },
+      { text: "It automatically disengages the engine from the rotor drive system if the engine fails or throttles down, allowing the rotors to continue rotating freely in autorotation.", isCorrect: true },
+      { text: "It prevents rotor RPM from ever exceeding 100% during maximum continuous power climbs.", isCorrect: false },
+      { text: "It electronically links cyclic pitch to the engine throttle governor to prevent overtorquing.", isCorrect: false },
+      { text: "It provides hydraulic power assistance to the cyclic and collective control servos.", isCorrect: false },
     ],
-    rationale: "The free-wheeling unit automatically disengages the engine from the transmission when engine RPM drops below rotor RPM, enabling autorotation without engine drag.",
+    rationale: "The free-wheeling unit (sprag clutch) allows the rotor system to turn faster than the engine drive shaft. During engine power loss, it instantly disengages to prevent engine drag from decaying rotor RPM.",
+  },
+  {
+    id: "DEMO-FPP-01",
+    subjectCode: "FPP_H",
+    subject: "Flight Performance & Planning — Helicopter",
+    topic: "Density Altitude & Hovering Performance (HOGE vs HIGE)",
+    question: "A helicopter requires significantly more engine power to perform a Hover Out of Ground Effect (HOGE) compared to a Hover In Ground Effect (HIGE) because:",
+    options: [
+      { text: "Outside ground effect, larger rotor tip vortices and higher induced flow velocities increase induced drag and require a higher collective pitch angle.", isCorrect: true },
+      { text: "Airframe parasite drag increases exponentially once the helicopter skids leave the ground.", isCorrect: false },
+      { text: "Ground friction directly slows the downwash airflow beneath the fuselage.", isCorrect: false },
+      { text: "The tail rotor requires over 70% of total engine power once the helicopter clears 10 feet AGL.", isCorrect: false },
+    ],
+    rationale: "In ground effect (HIGE), the ground surface restricts rotor tip vortex formation and reduces induced downwash. Out of ground effect (HOGE), larger tip vortices develop and induced flow accelerates downward, demanding substantially higher power.",
+  },
+  {
+    id: "DEMO-NAV-01",
+    subjectCode: "NAV_H",
+    subject: "Navigation — Helicopter",
+    topic: "Dead Reckoning & Track Error (1-in-60 Rule)",
+    question: "Under the standard 1-in-60 navigation rule, if a pilot has flown 30 NM along track and discovers they are 2 NM off to the right of the planned track, what is their Track Error (TE) angle?",
+    options: [
+      { text: "4° to the right.", isCorrect: true },
+      { text: "2° to the right.", isCorrect: false },
+      { text: "6° to the right.", isCorrect: false },
+      { text: "8° to the right.", isCorrect: false },
+    ],
+    rationale: "Using the 1-in-60 rule: Track Error = (Distance Off Track × 60) ÷ Distance Flown. (2 NM × 60) ÷ 30 NM = 120 ÷ 30 = 4° right.",
+  },
+  {
+    id: "DEMO-MET-01",
+    subjectCode: "MET_H",
+    subject: "Meteorology",
+    topic: "Microburst Low-Level Windshear",
+    question: "What initial flight performance change will a helicopter experience when encountering the core outflow of a low-level microburst on short final approach?",
+    options: [
+      { text: "A sudden increase in headwind causing a temporary surge in airspeed and rotor thrust, followed rapidly by severe downdrafts and an abrupt tailwind transition.", isCorrect: true },
+      { text: "An instantaneous decay in rotor RPM due to sudden atmospheric pressure collapse.", isCorrect: false },
+      { text: "A continuous tailwind that gradually dampens main rotor blade teetering.", isCorrect: false },
+      { text: "Zero performance variation until the landing gear physically makes contact with the runway.", isCorrect: false },
+    ],
+    rationale: "A microburst creates a descending column of dense air that spreads radially at the surface. An aircraft penetrating the cell first encounters an increasing headwind, followed immediately by strong downdrafts and a rapid tailwind shear.",
+  },
+  {
+    id: "DEMO-ALW-01",
+    subjectCode: "ALW_H",
+    subject: "Air Law & ATC Procedures",
+    topic: "SACAA VFR Weather Minima",
+    question: "According to SACAA Part 91 regulations, what is the absolute minimum flight visibility required for a helicopter conducting day VFR flight outside controlled airspace below 1,000 ft AGL?",
+    options: [
+      { text: "1,500 meters (provided the helicopter is operated at a speed allowing adequate opportunity to see other traffic and obstacles).", isCorrect: true },
+      { text: "5,000 meters regardless of cruising airspeed.", isCorrect: false },
+      { text: "800 meters provided hover taxiing is not conducted.", isCorrect: false },
+      { text: "8,000 meters with at least 1,500 ft vertical cloud separation.", isCorrect: false },
+    ],
+    rationale: "Under SACAA Part 91 regulations, helicopters operating day VFR below 1,000 ft AGL outside controlled airspace may operate down to 1,500 m flight visibility if flown at an airspeed that permits ample time to observe and avoid terrain and traffic.",
+  },
+  {
+    id: "DEMO-HP-01",
+    subjectCode: "HP_H",
+    subject: "Human Performance & Limitations",
+    topic: "Spatial Disorientation & The Leans",
+    question: "What physiological illusion is most commonly caused by an abrupt return to level flight following a prolonged, unperceived sub-threshold turn in instrument or degraded visual conditions?",
+    options: [
+      { text: "The Leans (the pilot feels the aircraft is banking in the opposite direction when it is actually wings-level).", isCorrect: true },
+      { text: "Somatogravic illusion caused by rapid forward linear acceleration.", isCorrect: false },
+      { text: "Coriolis Illusion triggered solely by rapid yaw pedal deflection.", isCorrect: false },
+      { text: "Empty field myopia caused by looking through rain-slicked windscreen glass.", isCorrect: false },
+    ],
+    rationale: "The Leans occurs when endolymph fluid in the semicircular canals comes to rest during a gradual turn. Rapidly leveling the aircraft deflects the fluid in the opposite direction, creating a false vestibular sensation of turning or banking in the opposite direction.",
+  },
+  {
+    id: "DEMO-COM-01",
+    subjectCode: "COM_H",
+    subject: "Radiotelephony & Communications",
+    topic: "Emergency Transponder Codes & Mayday Protocol",
+    question: "In the event of an in-flight catastrophic transmission failure requiring immediate emergency landing, which SSR transponder Mode A code should be squawked?",
+    options: [
+      { text: "Squawk 7700 (General Emergency / Distress).", isCorrect: true },
+      { text: "Squawk 7600 (Radio Communications Failure).", isCorrect: false },
+      { text: "Squawk 7500 (Unlawful Interference / Hijacking).", isCorrect: false },
+      { text: "Squawk 2000 (Standard Uncontrolled VFR Transit).", isCorrect: false },
+    ],
+    rationale: "Squawk 7700 is the international emergency code for general distress/emergencies. Squawk 7600 indicates lost communications, and 7500 signifies unlawful interference.",
   },
 ];
 
+// Helper to shuffle options and prepare clean in-memory simulator questions
+const prepareSimulatorQuestions = (subjectCode?: string): ActiveMockQuestion[] => {
+  let pool = [...RAW_DEMO_QUESTIONS];
+  if (subjectCode) {
+    const matched = pool.filter((q) => q.subjectCode === subjectCode);
+    const others = pool.filter((q) => q.subjectCode !== subjectCode);
+    pool = [...matched, ...others];
+  }
+
+  return pool.map((q) => {
+    // Randomize option order so answers are not always "A"
+    const shuffled = [...q.options].sort(() => Math.random() - 0.5);
+    const assigned = shuffled.map((opt, idx) => ({
+      id: ["A", "B", "C", "D"][idx],
+      text: opt.text,
+      isCorrect: opt.isCorrect,
+    }));
+    return {
+      id: q.id,
+      subjectCode: q.subjectCode,
+      subject: q.subject,
+      topic: q.topic,
+      question: q.question,
+      options: assigned,
+      rationale: q.rationale,
+    };
+  });
+};
+
 export default function HomePage() {
   const [simulatorMode, setSimulatorMode] = useState<"PRACTICE" | "MOCK" | null>(null);
+  const [activeQuestions, setActiveQuestions] = useState<ActiveMockQuestion[]>([]);
   const [currentQIndex, setCurrentQIndex] = useState(0);
   const [selectedOptions, setSelectedOptions] = useState<Record<number, string>>({});
   const [isAnswerSubmitted, setIsAnswerSubmitted] = useState<Record<number, boolean>>({});
@@ -128,7 +230,9 @@ export default function HomePage() {
     return () => clearInterval(timer);
   }, [simulatorMode, isCompleted]);
 
-  const handleStartSimulator = (mode: "PRACTICE" | "MOCK") => {
+  const handleStartSimulator = (mode: "PRACTICE" | "MOCK", subjectCode?: string) => {
+    const freshQuestions = prepareSimulatorQuestions(subjectCode);
+    setActiveQuestions(freshQuestions);
     setSimulatorMode(mode);
     setCurrentQIndex(0);
     setSelectedOptions({});
@@ -138,9 +242,13 @@ export default function HomePage() {
   };
 
   const handleCloseSimulator = () => {
+    // Complete reset of in-memory simulator: zero persistent storage
     setSimulatorMode(null);
+    setActiveQuestions([]);
+    setCurrentQIndex(0);
     setSelectedOptions({});
     setIsAnswerSubmitted({});
+    setMockTimeRemaining(900);
     setIsCompleted(false);
   };
 
@@ -163,19 +271,19 @@ export default function HomePage() {
     setIsCompleted(true);
   };
 
-  const currentQ = DEMO_QUESTIONS[currentQIndex];
+  const currentQ = activeQuestions[currentQIndex] || activeQuestions[0];
+  const totalQuestions = activeQuestions.length;
 
-  // Results calculation
-  const totalQuestions = DEMO_QUESTIONS.length;
+  // Results calculation (pure in-memory, zero storage)
   let correctCount = 0;
-  DEMO_QUESTIONS.forEach((q, idx) => {
+  activeQuestions.forEach((q, idx) => {
     const chosen = selectedOptions[idx];
     const correctOpt = q.options.find((o) => o.isCorrect);
     if (chosen && correctOpt && chosen === correctOpt.id) {
       correctCount++;
     }
   });
-  const scorePercentage = Math.round((correctCount / totalQuestions) * 100);
+  const scorePercentage = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
 
   const formatTimer = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
@@ -353,12 +461,13 @@ export default function HomePage() {
                 </p>
                 <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px]">
                   <span className="text-slate-500 font-medium">{s.subTopics.length} Sub-topics</span>
-                  <Link
-                    href={`/student/practice?subject=${s.code}`}
-                    className="text-cyan-600 font-bold hover:underline flex items-center gap-1"
+                  <button
+                    type="button"
+                    onClick={() => handleStartSimulator("PRACTICE", s.code)}
+                    className="text-cyan-600 font-bold hover:underline flex items-center gap-1 cursor-pointer"
                   >
                     Practice <ChevronRight className="w-3 h-3" />
-                  </Link>
+                  </button>
                 </div>
               </div>
             ))}
@@ -386,12 +495,13 @@ export default function HomePage() {
             <p className="text-xs text-slate-600 mb-4 leading-relaxed">
               Unlimited questions filtered by subject and sub-topic. Instant color-coded feedback with option-by-option rationale and one-click RAG AI Tutor integration.
             </p>
-            <Link
-              href="/student/practice"
-              className="text-xs font-bold text-cyan-600 hover:text-cyan-700 flex items-center gap-1"
+            <button
+              type="button"
+              onClick={() => handleStartSimulator("PRACTICE")}
+              className="text-xs font-bold text-cyan-600 hover:text-cyan-700 flex items-center gap-1 cursor-pointer"
             >
               Try Practice Engine <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+            </button>
           </div>
 
           <div className="p-6 rounded-2xl bg-white border border-cyan-400 shadow-md relative overflow-hidden">
@@ -405,12 +515,13 @@ export default function HomePage() {
             <p className="text-xs text-slate-600 mb-4 leading-relaxed">
               Strict countdown timers, official question volumes (30–45 Qs), Question Navigation Grid, "Mark for Review" pills, and 75% hardcoded pass benchmark.
             </p>
-            <Link
-              href="/student/mock-exam"
-              className="text-xs font-bold text-cyan-600 hover:text-cyan-700 flex items-center gap-1"
+            <button
+              type="button"
+              onClick={() => handleStartSimulator("MOCK")}
+              className="text-xs font-bold text-cyan-600 hover:text-cyan-700 flex items-center gap-1 cursor-pointer"
             >
               Start Timed Mock <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+            </button>
           </div>
 
           <div className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm">
@@ -421,18 +532,19 @@ export default function HomePage() {
             <p className="text-xs text-slate-600 mb-4 leading-relaxed">
               Identifies sub-topics where your historical moving average is &lt; 75%. Dynamically generates targeted 10–20 question drills until proficiency is restored.
             </p>
-            <Link
-              href="/student/weak-area-drill"
-              className="text-xs font-bold text-cyan-600 hover:text-cyan-700 flex items-center gap-1"
+            <button
+              type="button"
+              onClick={() => handleStartSimulator("PRACTICE")}
+              className="text-xs font-bold text-cyan-600 hover:text-cyan-700 flex items-center gap-1 cursor-pointer"
             >
-              Run Weak Area Drill <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+              Run Demo Drill <ArrowRight className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
       </section>
 
       {/* POPUP SIMULATOR MODAL (Screen-Centered via ModalPortal, Resets Completely, Non-Persistent) */}
-      {simulatorMode && (
+      {simulatorMode && currentQ && (
         <ModalPortal isOpen={!!simulatorMode} onClose={handleCloseSimulator} maxWidth="max-w-2xl">
           <div className="relative p-6 sm:p-7">
             {/* Header */}
@@ -465,6 +577,7 @@ export default function HomePage() {
                   type="button"
                   onClick={handleCloseSimulator}
                   className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                  title="Close and Reset Simulator"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -492,17 +605,26 @@ export default function HomePage() {
                 </div>
 
                 <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 max-w-md mx-auto leading-relaxed">
-                  <strong>Temporary Simulator Notice:</strong> This guest simulator runs purely with mock data in memory. No questions, scores, or telemetry are stored to any permanent database, and everything resets when exited.
+                  <strong>Temporary Simulator Notice:</strong> This guest simulator runs purely in temporary browser memory with mock data. Zero telemetry, questions, or scores are stored to any permanent database, and all data is wiped upon closing.
                 </div>
 
                 <div className="pt-3 flex flex-wrap items-center justify-center gap-3">
                   <button
                     type="button"
                     onClick={() => handleStartSimulator(simulatorMode)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer transition-all"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Try Again (Reset)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleCloseSimulator}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer transition-all"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Done (Reset & Exit)</span>
                   </button>
 
                   <Link
@@ -589,8 +711,8 @@ export default function HomePage() {
                 {simulatorMode === "MOCK" && (
                   <div className="flex items-center gap-2 pt-2">
                     <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Jump To:</span>
-                    <div className="flex items-center gap-1.5">
-                      {DEMO_QUESTIONS.map((_, qIdx) => (
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {activeQuestions.map((_, qIdx) => (
                         <button
                           key={qIdx}
                           type="button"
@@ -647,7 +769,7 @@ export default function HomePage() {
                         onClick={handleFinishSimulator}
                         className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer shadow-glow"
                       >
-                        Finish & Grade Demo
+                        {simulatorMode === "MOCK" ? "Submit & Grade Exam" : "Finish & Grade Demo"}
                       </button>
                     )}
                   </div>
