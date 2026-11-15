@@ -735,9 +735,24 @@ export default function AdminUsersPage() {
 
       {/* MODAL 1: Status Change Modal (Pause / Suspend / Reactivate with Reason) */}
       {statusModalUser && (
-        <ModalPortal>
-          <div className="bg-canvas-pure dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-2xl max-w-lg w-full p-6 sm:p-7">
-            <div className="flex items-center gap-3 mb-4 pb-4 border-b border-canvas-border">
+        <ModalPortal
+          isOpen={!!statusModalUser}
+          onClose={() => setStatusModalUser(null)}
+          maxWidth="max-w-lg"
+        >
+          <div className="relative p-6 sm:p-7">
+            {/* Top-Right Dismiss Button */}
+            <button
+              type="button"
+              onClick={() => setStatusModalUser(null)}
+              className="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition-colors z-20 cursor-pointer"
+              title="Close modal (Esc)"
+              aria-label="Close modal"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="flex items-center gap-3 mb-4 pb-4 border-b border-canvas-border pr-8">
               <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${
                 pendingStatus === "SUSPENDED" 
                   ? "bg-red-100 dark:bg-red-950/60 text-red-600"
@@ -885,9 +900,24 @@ export default function AdminUsersPage() {
 
       {/* MODAL 2: Extend Pass Duration Modal */}
       {extendModalUser && (
-        <ModalPortal>
-          <div className="bg-canvas-pure dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-2xl max-w-md w-full p-6">
-            <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1">
+        <ModalPortal
+          isOpen={!!extendModalUser}
+          onClose={() => setExtendModalUser(null)}
+          maxWidth="max-w-md"
+        >
+          <div className="relative p-6">
+            {/* Top-Right Dismiss Button */}
+            <button
+              type="button"
+              onClick={() => setExtendModalUser(null)}
+              className="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition-colors z-20 cursor-pointer"
+              title="Close modal (Esc)"
+              aria-label="Close modal"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1 pr-8">
               Extend Ground School License
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
@@ -946,7 +976,7 @@ export default function AdminUsersPage() {
       {/* MODAL 3: Create / Edit User Modal */}
       {isEditModalOpen && editingUser && (
         <ModalPortal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} maxWidth="max-w-2xl">
-          <div className="relative bg-canvas-pure dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-2xl p-6 sm:p-7 max-h-[90vh] overflow-y-auto">
+          <div className="relative p-6 sm:p-7">
             {/* Top-Right Dismiss Button */}
             <button
               type="button"
