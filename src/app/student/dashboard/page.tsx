@@ -92,6 +92,13 @@ export default function StudentDashboardPage() {
     syncProfile();
     syncTelemetry();
 
+    // Cross-device sync: pull latest telemetry and profile updates from server
+    const activeUid = ProfileManager.getProfile()?.id;
+    if (activeUid) {
+      TelemetryManager.syncWithServer(activeUid);
+      ProfileManager.fetchProfileFromServer(activeUid);
+    }
+
     window.addEventListener("rotorcraft_profile_updated", syncProfile);
     window.addEventListener("rotorcraft_users_updated", syncProfile);
     window.addEventListener("rotorcraft_telemetry_updated", syncTelemetry);

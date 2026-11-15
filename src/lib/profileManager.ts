@@ -181,10 +181,12 @@ export class ProfileManager {
     }
   }
 
-  public static async fetchProfileFromServer(): Promise<UserProfile | null> {
+  public static async fetchProfileFromServer(userId?: string): Promise<UserProfile | null> {
     if (!this.isBrowser()) return null;
     try {
-      const res = await fetch("/api/profile");
+      const targetId = userId || this.getProfile()?.id;
+      const url = targetId ? `/api/profile?userId=${encodeURIComponent(targetId)}` : "/api/profile";
+      const res = await fetch(url);
       if (res.ok) {
         const data = await res.json();
         if (data && data.name) {

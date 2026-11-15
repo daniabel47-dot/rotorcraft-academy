@@ -22,61 +22,81 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
 
-  const handleRoleLaunch = (destination: string, userId?: string) => {
+  React.useEffect(() => {
+    UserManager.fetchUsersFromServer();
+  }, []);
+
+  const handleRoleLaunch = async (destination: string, userId?: string) => {
     if (userId) {
+      await UserManager.fetchUsersFromServer();
       const user = UserManager.getUserById(userId);
       if (user) {
         ProfileManager.saveProfile(user);
+        await ProfileManager.fetchProfileFromServer(user.id);
       }
     }
     router.push(destination);
   };
 
-  const handleFormLogin = (e: React.FormEvent) => {
+  const handleFormLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+    setIsLoading(true);
 
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail) {
-      setErrorMessage("Please enter your registered aviation email address.");
-      return;
-    }
+    try {
+      const cleanEmail = email.trim().toLowerCase();
+      if (!cleanEmail) {
+        setErrorMessage("Please enter your registered aviation email address.");
+        setIsLoading(false);
+        return;
+      }
 
-    const allUsers = UserManager.getAllUsers();
-    const matchedUser = allUsers.find(
-      (u) => u.email.trim().toLowerCase() === cleanEmail
-    );
-
-    if (!matchedUser) {
-      setErrorMessage(
-        "Invalid aviation email address or password. No account was found matching these credentials. Please check your spelling or register for a ground school pass."
+      // Sync latest users from server so accounts created or edited on any device can log in immediately
+      const allUsers = await UserManager.fetchUsersFromServer();
+      const matchedUser = allUsers.find(
+        (u) => u.email.trim().toLowerCase() === cleanEmail
       );
-      return;
-    }
 
-    // Password validation (if password or initialPassword exists on record)
-    const expectedPassword = matchedUser.password || matchedUser.initialPassword;
-    if (expectedPassword && password && expectedPassword !== password) {
-      setErrorMessage("Incorrect password. Please verify the credentials provided in your onboarding email.");
-      return;
-    }
+      if (!matchedUser) {
+        setErrorMessage(
+          "Invalid aviation email address or password. No account was found matching these credentials. Please check your spelling or register for a ground school pass."
+        );
+        setIsLoading(false);
+        return;
+      }
 
-    // Set active profile to the specific logged-in user!
-    ProfileManager.saveProfile(matchedUser);
+      // Password validation (if password or initialPassword exists on record)
+      const expectedPassword = matchedUser.password || matchedUser.initialPassword;
+      if (expectedPassword && password && expectedPassword !== password) {
+        setErrorMessage("Incorrect password. Please verify the credentials provided in your onboarding email.");
+        setIsLoading(false);
+        return;
+      }
 
-    // Update last login timestamp in directory
-    UserManager.updateUser(matchedUser.id, {
-      lastLoginAt: new Date().toISOString(),
-    });
+      // Set active profile to the specific logged-in user and pull their saved profile from server
+      ProfileManager.saveProfile(matchedUser);
+      await ProfileManager.fetchProfileFromServer(matchedUser.id);
 
-    // Navigate to appropriate platform destination based on user's role
-    if (matchedUser.role === "ATO_MANAGER") {
-      router.push("/ato/dashboard");
-    } else if (matchedUser.role === "ADMIN") {
-      router.push("/admin/dashboard");
-    } else {
-      router.push("/student/dashboard");
+      // Update last login timestamp in directory
+      UserManager.updateUser(matchedUser.id, {
+        lastLoginAt: new Date().toISOString(),
+      });
+
+      // Navigate to appropriate platform destination based on user's role
+      if (matchedUser.role === "ATO_MANAGER") {
+        router.push("/ato/dashboard");
+      } else if (matchedUser.role === "ADMIN") {
+        router.push("/admin/dashboard");
+      } else {
+        router.push("/student/dashboard");
+      }
+    } catch (err) {
+      console.error("Login error:", err);
+      setErrorMessage("An unexpected error occurred during sign in. Please try again.");
+    } finally {
+      setIsLoading(false);
     }
   };
 

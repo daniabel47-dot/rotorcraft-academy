@@ -644,9 +644,50 @@ export class TelemetryManager {
       }
 
       window.dispatchEvent(new Event("rotorcraft_telemetry_updated"));
+
+      // Asynchronously sync test session and updated scores to server for cross-device persistence
+      fetch("/api/telemetry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: uid,
+          session,
+          subjectScores: this.getSubjectScores(uid),
+        }),
+      }).catch(() => {});
     } catch (err) {
       console.error("Failed to save test session:", err);
     }
+  }
+
+  // Cross-device telemetry synchronizer: merges server-persisted test sessions with local storage
+  public static async syncWithServer(userId?: string): Promise<void> {
+    if (!this.isBrowser()) return;
+    const uid = userId || this.getActiveUserId();
+    try {
+      const res = await fetch(`/api/telemetry?userId=${encodeURIComponent(uid)}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data && Array.isArray(data.sessions) && data.sessions.length > 0) {
+          const localSessions = this.getTestSessions(uid);
+          const sessionMap = new Map<string, TestSession>();
+          data.sessions.forEach((s: TestSession) => sessionMap.set(s.session_id, s));
+          localSessions.forEach((s: TestSession) => sessionMap.set(s.session_id, s));
+          const merged = Array.from(sessionMap.values()).sort(
+            (a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime()
+          );
+          localStorage.setItem(this.getUserKey(STORAGE_KEYS.TEST_SESSIONS, uid), JSON.stringify(merged));
+
+          if (data.subjectScores) {
+            const localScores = this.getSubjectScores(uid);
+            const mergedScores = { ...data.subjectScores, ...localScores };
+            localStorage.setItem(this.getUserKey(STORAGE_KEYS.SUBJECT_SCORES, uid), JSON.stringify(mergedScores));
+          }
+
+          window.dispatchEvent(new Event("rotorcraft_telemetry_updated"));
+        }
+      }
+    } catch {}
   }
 
   // Strictly calculate study duration based upon actual time spent on the platform completing Practice, Drill or Mock

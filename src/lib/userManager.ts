@@ -266,6 +266,9 @@ export class UserManager {
 
     try {
       const raw = localStorage.getItem(USERS_STORAGE_KEY);
+      if (!raw) {
+        this.fetchUsersFromServer();
+      }
       let users: UserProfile[] = raw ? JSON.parse(raw) : [...INITIAL_SYSTEM_USERS];
 
       // Always guarantee usr_student_01 reflects ProfileManager data
@@ -446,6 +449,24 @@ export class UserManager {
     // Admins and ATO Managers default to true unless explicitly restricted
     if (user.role === "STUDENT") return false;
     return user.canAddUsers !== false;
+  }
+
+  public static async fetchUsersFromServer(): Promise<UserProfile[]> {
+    if (!this.isBrowser()) return INITIAL_SYSTEM_USERS;
+    try {
+      const res = await fetch("/api/users");
+      if (res.ok) {
+        const serverUsers: UserProfile[] = await res.json();
+        if (Array.isArray(serverUsers) && serverUsers.length > 0) {
+          localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(serverUsers));
+          window.dispatchEvent(new Event("rotorcraft_users_updated"));
+          return serverUsers;
+        }
+      }
+    } catch (e) {
+      // ignore network errors
+    }
+    return this.getAllUsers();
   }
 
   public static resetToDefaults(): void {

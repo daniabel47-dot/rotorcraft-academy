@@ -3,8 +3,9 @@
 import React, { useState, useEffect } from "react";
 import { StudentSidebar } from "@/components/navigation/StudentSidebar";
 import { ProfileManager } from "@/lib/profileManager";
+import { SidebarManager } from "@/lib/sidebarManager";
 import { UserProfile } from "@/types";
-import { PauseCircle, Ban, AlertTriangle, ShieldAlert } from "lucide-react";
+import { PauseCircle, Ban, AlertTriangle, ShieldAlert, Menu } from "lucide-react";
 
 export default function StudentLayout({
   children,
@@ -36,11 +37,20 @@ export default function StudentLayout({
       {/* Main Content Area: Independent Vertical Scroll */}
       <div className="flex-1 flex flex-col min-w-0 h-screen max-h-screen overflow-hidden">
         {/* Pinned Top Utility Header */}
-        <header className="flex-shrink-0 h-14 border-b border-canvas-border bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm px-6 flex items-center justify-between z-20">
-          <div className="flex items-center gap-2 text-xs">
-            <span className="font-semibold text-slate-500">Student Portal</span>
-            <span className="text-slate-300">/</span>
-            <span className="font-mono text-indigo-900 dark:text-cyan-400 font-bold">SACAA PPL(H) Ground School</span>
+        <header className="flex-shrink-0 h-14 border-b border-canvas-border bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm px-4 sm:px-6 flex items-center justify-between z-20">
+          <div className="flex items-center gap-2.5 text-xs min-w-0">
+            {/* Mobile Hamburger Menu Toggle Button */}
+            <button
+              type="button"
+              onClick={() => SidebarManager.toggleMobile()}
+              className="md:hidden p-1.5 -ml-1 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer flex-shrink-0"
+              aria-label="Toggle Navigation Drawer"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <span className="font-semibold text-slate-500 hidden sm:inline">Student Portal</span>
+            <span className="text-slate-300 hidden sm:inline">/</span>
+            <span className="font-mono text-indigo-900 dark:text-cyan-400 font-bold truncate">SACAA PPL(H) Ground School</span>
           </div>
           <div className="flex items-center gap-3">
             {isSuspended ? (
@@ -96,7 +106,7 @@ export default function StudentLayout({
         )}
 
         {/* Independent Scrollable Main Viewport */}
-        <main className="flex-1 overflow-y-auto min-h-0 p-6 sm:p-8">
+        <main className="flex-1 overflow-y-auto min-h-0 p-4 sm:p-6 lg:p-8">
           <div className="max-w-7xl w-full mx-auto">
             {children}
           </div>

@@ -20,12 +20,14 @@ import {
   Layers, 
   ArrowLeft,
   PanelLeftClose,
-  PanelLeftOpen
+  PanelLeftOpen,
+  X
 } from "lucide-react";
 
 export function AdminSidebar() {
   const pathname = usePathname();
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [chunksCount, setChunksCount] = useState(RAG_KNOWLEDGE_BASE.length);
   const [questionsCount, setQuestionsCount] = useState(INITIAL_QUESTIONS.length);
   const [usersCount, setUsersCount] = useState(12);
@@ -33,6 +35,7 @@ export function AdminSidebar() {
 
   useEffect(() => {
     setIsCollapsed(SidebarManager.isCollapsed());
+    setIsMobileOpen(SidebarManager.isMobileOpen());
 
     const syncKnowledge = () => {
       setChunksCount(KnowledgeBaseManager.getAllChunks().length);
@@ -49,6 +52,9 @@ export function AdminSidebar() {
     const handleSidebarToggle = (e: any) => {
       setIsCollapsed(e.detail?.collapsed ?? SidebarManager.isCollapsed());
     };
+    const handleMobileToggle = (e: any) => {
+      setIsMobileOpen(e.detail?.open ?? SidebarManager.isMobileOpen());
+    };
 
     syncKnowledge();
     syncQuestions();
@@ -60,14 +66,20 @@ export function AdminSidebar() {
     window.addEventListener("rotorcraft_users_updated", syncUsers);
     window.addEventListener("rotorcraft_flagged_questions_updated", syncFlags);
     window.addEventListener("rotorcraft_sidebar_toggled", handleSidebarToggle);
+    window.addEventListener("rotorcraft_sidebar_mobile_toggled", handleMobileToggle);
     return () => {
       window.removeEventListener("rotorcraft_knowledge_updated", syncKnowledge);
       window.removeEventListener("rotorcraft_questions_updated", syncQuestions);
       window.removeEventListener("rotorcraft_users_updated", syncUsers);
       window.removeEventListener("rotorcraft_flagged_questions_updated", syncFlags);
       window.removeEventListener("rotorcraft_sidebar_toggled", handleSidebarToggle);
+      window.removeEventListener("rotorcraft_sidebar_mobile_toggled", handleMobileToggle);
     };
   }, []);
+
+  const closeMobile = () => {
+    SidebarManager.setMobileOpen(false);
+  };
 
   const toggleCollapse = () => {
     const next = SidebarManager.toggle();
@@ -90,50 +102,74 @@ export function AdminSidebar() {
   ];
 
   return (
-    <aside 
-      className={`${
-        isCollapsed ? "w-20" : "w-64"
-      } flex-shrink-0 h-screen max-h-screen bg-indigo-900 text-slate-200 flex flex-col border-r border-indigo-950 select-none overflow-hidden transition-all duration-300 ease-in-out z-30`}
-    >
-      {/* Brand Header */}
-      <div className={`flex-shrink-0 border-b border-indigo-800/60 ${isCollapsed ? "p-3 flex flex-col items-center gap-2" : "p-4 sm:p-5 flex items-center justify-between"}`}>
-        <Link 
-          href="/admin/dashboard" 
-          title="Rotorcraft Academy Super Admin Console"
-          className="flex items-center gap-3 group"
-        >
-          <div className="h-9 w-9 rounded-lg bg-indigo-800 flex items-center justify-center text-emerald-400 group-hover:scale-105 transition-transform flex-shrink-0">
-            <ShieldCheck className="h-5 w-5" />
-          </div>
-          {!isCollapsed && (
-            <div className="overflow-hidden">
-              <div className="text-sm font-bold tracking-tight text-white flex items-center gap-1.5 whitespace-nowrap">
-                ROTORCRAFT<span className="text-cyan-400">ADMIN</span>
-              </div>
-              <div className="text-[10px] text-emerald-400 font-mono tracking-wider whitespace-nowrap">
-                SUPER ADMIN CONSOLE
-              </div>
-            </div>
-          )}
-        </Link>
+    <>
+      {/* Mobile Drawer Backdrop */}
+      {isMobileOpen && (
+        <div
+          onClick={closeMobile}
+          className="fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-xs md:hidden"
+        />
+      )}
 
-        {/* Pushable Collapse / Expand Button */}
-        <button
-          type="button"
-          onClick={toggleCollapse}
-          title={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar (Pushable Icons Only)"}
-          aria-label={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-          className={`p-2 rounded-xl text-slate-300 hover:text-cyan-400 hover:bg-indigo-800 transition-all flex items-center justify-center cursor-pointer ${
-            isCollapsed ? "w-10 h-8" : ""
-          }`}
-        >
-          {isCollapsed ? (
-            <PanelLeftOpen className="w-5 h-5 text-cyan-400" />
-          ) : (
-            <PanelLeftClose className="w-5 h-5" />
-          )}
-        </button>
-      </div>
+      <aside 
+        className={`fixed inset-y-0 left-0 z-50 md:static md:z-30 h-screen max-h-screen bg-indigo-900 text-slate-200 flex flex-col border-r border-indigo-950 select-none overflow-hidden transition-all duration-300 ease-in-out ${
+          isMobileOpen ? "translate-x-0 w-64 shadow-2xl" : "-translate-x-full md:translate-x-0"
+        } ${
+          isCollapsed ? "md:w-20" : "md:w-64"
+        }`}
+      >
+        {/* Brand Header */}
+        <div className={`flex-shrink-0 border-b border-indigo-800/60 ${isCollapsed ? "p-3 flex flex-col items-center gap-2" : "p-4 sm:p-5 flex items-center justify-between"}`}>
+          <Link 
+            href="/admin/dashboard" 
+            onClick={closeMobile}
+            title="Rotorcraft Academy Super Admin Console"
+            className="flex items-center gap-3 group"
+          >
+            <div className="h-9 w-9 rounded-lg bg-indigo-800 flex items-center justify-center text-emerald-400 group-hover:scale-105 transition-transform flex-shrink-0">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
+            {!isCollapsed && (
+              <div className="overflow-hidden">
+                <div className="text-sm font-bold tracking-tight text-white flex items-center gap-1.5 whitespace-nowrap">
+                  ROTORCRAFT<span className="text-cyan-400">ADMIN</span>
+                </div>
+                <div className="text-[10px] text-emerald-400 font-mono tracking-wider whitespace-nowrap">
+                  SUPER ADMIN CONSOLE
+                </div>
+              </div>
+            )}
+          </Link>
+
+          <div className="flex items-center gap-1">
+            {/* Mobile Close Button */}
+            <button
+              type="button"
+              onClick={closeMobile}
+              className="md:hidden p-2 rounded-xl text-slate-300 hover:text-white hover:bg-indigo-800 transition-colors cursor-pointer"
+              aria-label="Close Navigation Menu"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            {/* Desktop Pushable Collapse / Expand Button */}
+            <button
+              type="button"
+              onClick={toggleCollapse}
+              title={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar (Pushable Icons Only)"}
+              aria-label={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+              className={`hidden md:flex p-2 rounded-xl text-slate-300 hover:text-cyan-400 hover:bg-indigo-800 transition-all items-center justify-center cursor-pointer ${
+                isCollapsed ? "w-10 h-8" : ""
+              }`}
+            >
+              {isCollapsed ? (
+                <PanelLeftOpen className="w-5 h-5 text-cyan-400" />
+              ) : (
+                <PanelLeftClose className="w-5 h-5" />
+              )}
+            </button>
+          </div>
+        </div>
 
       {/* Navigation - Middle Section */}
       <nav className={`flex-1 min-h-0 py-3 space-y-1.5 overflow-y-auto ${isCollapsed ? "px-2" : "px-3"}`}>
@@ -151,6 +187,7 @@ export function AdminSidebar() {
               <Link
                 key={item.href}
                 href={item.href}
+                onClick={closeMobile}
                 title={`${item.name}${item.badge ? ` • ${item.badge}` : ""}`}
                 aria-label={item.name}
                 className={`w-11 h-11 mx-auto flex items-center justify-center rounded-xl transition-all relative group cursor-pointer ${
@@ -178,6 +215,7 @@ export function AdminSidebar() {
             <Link
               key={item.href}
               href={item.href}
+              onClick={closeMobile}
               className={`flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium transition-all group ${
                 isActive
                   ? "bg-cyan-500 text-indigo-950 font-bold shadow-sm"
@@ -235,5 +273,6 @@ export function AdminSidebar() {
         )}
       </div>
     </aside>
+  </>
   );
 }
