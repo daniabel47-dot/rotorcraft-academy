@@ -220,127 +220,198 @@ export default function WeakAreaDrillPage() {
   }
 
   if (!drillActive) {
+    const handleStartDrill = () => {
+      setAnswers({});
+      setSubmittedAnswers({});
+      setCurrentIndex(0);
+      setDrillActive(true);
+      setDrillCompleted(false);
+    };
+
     return (
       <div className="max-w-3xl mx-auto py-8 animate-fadeIn">
-        <div className="bg-white rounded-2xl border border-canvas-border shadow-card p-8">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-card p-6 sm:p-8">
+          {/* Header Tag & Title */}
           <div className="flex items-center gap-2 mb-2">
             <span className="font-mono text-xs font-bold px-2.5 py-0.5 rounded bg-amber-500 text-white uppercase">
               Targeted Algorithm
             </span>
             <span className="text-xs text-slate-400">•</span>
-            <span className="text-xs font-semibold text-amber-700">Sub-Topic Moving Average &lt; 75%</span>
+            <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">Sub-Topic Moving Average &lt; 75%</span>
           </div>
 
-          <h1 className="text-3xl font-black text-indigo-950 tracking-tight mt-1 mb-2">
+          <h1 className="text-2xl sm:text-3xl font-black text-indigo-950 dark:text-white tracking-tight mt-1 mb-2">
             Targeted Weak-Area Auto-Drill
           </h1>
-          <p className="text-xs sm:text-sm text-slate-600 mb-6 leading-relaxed">
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mb-6 leading-relaxed">
             Our adaptive algorithm scans your historical test attempts, isolates the specific aerodynamic and technical sub-topics scoring below the 75% SACAA pass mark, and dynamically compiles a targeted revision set.
           </p>
 
-          {/* Quick Launch & Revision Set Bar */}
-          <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs mb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-amber-600 flex-shrink-0" />
-              <span className="text-slate-800 font-semibold">
-                Compiled Revision Set: <strong className="text-amber-900">{drillQuestions.length} Targeted Questions</strong> across <strong className="text-amber-900">{weakTopics.length} Units</strong>
-              </span>
+          {/* Top Primary Launch Card */}
+          <div className="p-5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-500/40 shadow-xs mb-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center flex-shrink-0 shadow-xs">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-amber-950 dark:text-amber-200">
+                    Compiled Revision Set Ready
+                  </div>
+                  <div className="text-xs text-amber-800 dark:text-amber-300">
+                    <strong className="font-mono font-bold text-amber-900 dark:text-amber-100">{drillQuestions.length} Questions</strong> generated from <strong className="font-bold text-amber-900 dark:text-amber-100">{weakTopics.length} Focus Units</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-200 dark:bg-amber-900/80 text-amber-900 dark:text-amber-200">
+                  SACAA &lt; 75% REVISION
+                </span>
+              </div>
             </div>
+
+            {/* Big Launch Button at Top */}
             <button
-              onClick={() => {
-                setAnswers({});
-                setSubmittedAnswers({});
-                setCurrentIndex(0);
-                setDrillActive(true);
-                setDrillCompleted(false);
-              }}
-              className="w-full sm:w-auto py-2.5 px-5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-black text-xs flex items-center justify-center gap-2 transition-all shadow-sm cursor-pointer"
+              type="button"
+              onClick={handleStartDrill}
+              className="w-full py-3.5 px-6 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white font-black text-sm flex items-center justify-center gap-2.5 transition-all shadow-glow cursor-pointer"
             >
-              <Play className="w-3.5 h-3.5 fill-white" />
-              <span>Launch Drill Now</span>
+              <Play className="w-4 h-4 fill-white" />
+              <span>Launch Targeted Weak-Area Drill Now ({drillQuestions.length} Qs)</span>
             </button>
           </div>
 
-          {/* Collapsible List of Detected Weak Sub-Topics */}
-          <div className="mb-6">
-            <div className="flex items-center justify-between mb-3 pb-2 border-b border-canvas-border">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
-                <span>Identified Sub-Topics Requiring Remediation</span>
-                <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
-                  {weakTopics.length} Units
-                </span>
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsListExpanded(!isListExpanded)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer shadow-xs"
-                title={isListExpanded ? "Collapse unit list" : "Expand all unit details"}
-              >
-                <span>{isListExpanded ? "Collapse List" : `Expand All (${weakTopics.length})`}</span>
-                {isListExpanded ? <ChevronUp className="w-3.5 h-3.5 text-slate-500" /> : <ChevronDown className="w-3.5 h-3.5 text-slate-500" />}
-              </button>
-            </div>
+          {/* Collapsible Sub-Topics Container with Top Collapse Control */}
+          <div className="mb-6 rounded-2xl border border-canvas-border dark:border-slate-800 bg-canvas-pure dark:bg-slate-850 overflow-hidden shadow-xs transition-all">
+            {/* Top Collapsible Header Bar (Clickable) */}
+            <button
+              type="button"
+              onClick={() => setIsListExpanded(!isListExpanded)}
+              className="w-full p-4 bg-slate-50/90 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-between gap-3 text-left cursor-pointer border-b border-canvas-border dark:border-slate-800"
+              title={isListExpanded ? "Collapse sub-topics list from top to focus on launching drill" : "Expand all sub-topic details"}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors flex-shrink-0 ${
+                  isListExpanded 
+                    ? "bg-amber-500 text-white" 
+                    : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300"
+                }`}>
+                  <AlertTriangle className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider truncate">
+                      Identified Sub-Topics Requiring Remediation
+                    </span>
+                    <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800 flex-shrink-0">
+                      {weakTopics.length} Units
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    {isListExpanded 
+                      ? "Click to collapse list from top and streamline view" 
+                      : "Units scoring below 75% • Click to expand breakdown"}
+                  </p>
+                </div>
+              </div>
 
-            {/* List Body (Collapsible) */}
+              {/* Action Pill on Right */}
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-2xs flex-shrink-0">
+                <span>{isListExpanded ? "Collapse List" : "Expand Units"}</span>
+                {isListExpanded ? (
+                  <ChevronUp className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400" />
+                )}
+              </div>
+            </button>
+
+            {/* List Body (Collapsible from Top) */}
             {isListExpanded ? (
-              <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1 animate-fadeIn">
+              <div className="p-4 space-y-2.5 max-h-[380px] overflow-y-auto animate-fadeIn">
                 {weakTopics.map((topic) => (
                   <div
                     key={topic.sub_topic_id}
-                    className="p-3.5 rounded-xl border border-amber-200 bg-amber-50/70 flex items-center justify-between text-xs"
+                    className="p-3.5 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="w-7 h-7 rounded-lg bg-amber-200 text-amber-900 flex items-center justify-center font-bold flex-shrink-0">
+                    <div className="flex items-start sm:items-center gap-3">
+                      <div className="w-7 h-7 rounded-lg bg-amber-200 dark:bg-amber-900/60 text-amber-900 dark:text-amber-300 flex items-center justify-center font-bold flex-shrink-0 mt-0.5 sm:mt-0">
                         <AlertTriangle className="w-3.5 h-3.5" />
                       </div>
                       <div>
-                        <div className="font-bold text-slate-900 text-xs sm:text-sm">{topic.sub_topic_name}</div>
-                        <div className="text-[10px] text-slate-500 font-mono">
+                        <div className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm">
+                          {topic.sub_topic_name}
+                        </div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
                           {topic.subject_code} • {topic.correct_count} of {topic.total_attempted} attempts correct
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold px-2 py-0.5 rounded border border-amber-300 bg-amber-100 text-amber-900">
+                    <div className="flex items-center gap-2 self-end sm:self-auto flex-shrink-0">
+                      <span className="font-mono text-xs font-bold px-2 py-0.5 rounded border border-amber-300 dark:border-amber-800 bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-300">
                         {topic.percentage}% Moving Avg
                       </span>
                     </div>
                   </div>
                 ))}
+
+                {/* Bottom Quick-Collapse Strip */}
+                <div className="pt-2 flex items-center justify-between border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-500">
+                  <span>Showing all {weakTopics.length} low-scoring syllabus units</span>
+                  <button
+                    type="button"
+                    onClick={() => setIsListExpanded(false)}
+                    className="font-bold text-amber-700 dark:text-amber-400 hover:underline flex items-center gap-1 cursor-pointer"
+                  >
+                    <ChevronUp className="w-3.5 h-3.5" />
+                    <span>Collapse List</span>
+                  </button>
+                </div>
               </div>
             ) : (
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></div>
-                  <span className="text-slate-600 font-medium">
-                    List collapsed ({weakTopics.length} low-scoring units selected). Click Expand All to review individual unit percentages.
+              /* Compact Preview Strip When Collapsed */
+              <div 
+                onClick={() => setIsListExpanded(true)}
+                className="p-3.5 bg-slate-50/60 dark:bg-slate-900/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs cursor-pointer hover:bg-amber-50/40 transition-colors"
+                title="Click to expand list of units"
+              >
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-semibold text-slate-600 dark:text-slate-400 text-xs">
+                    Included Units:
                   </span>
+                  {weakTopics.slice(0, 3).map((t) => (
+                    <span
+                      key={t.sub_topic_id}
+                      className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[11px] text-slate-700 dark:text-slate-300"
+                    >
+                      {t.sub_topic_name.split("&")[0].trim()} ({t.percentage}%)
+                    </span>
+                  ))}
+                  {weakTopics.length > 3 && (
+                    <span className="text-[11px] font-bold text-amber-700 dark:text-amber-400">
+                      +{weakTopics.length - 3} more
+                    </span>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setIsListExpanded(true)}
-                  className="text-cyan-700 hover:text-cyan-800 font-bold text-xs underline cursor-pointer"
-                >
-                  View Details
-                </button>
+
+                <span className="text-cyan-700 dark:text-cyan-400 hover:underline font-bold text-xs flex items-center gap-1 flex-shrink-0">
+                  <span>Show Full Unit Breakdown</span>
+                  <ChevronDown className="w-3.5 h-3.5" />
+                </span>
               </div>
             )}
           </div>
 
-          {/* Launch Button Bottom */}
+          {/* Secondary Bottom Launch Button */}
           <button
-            onClick={() => {
-              setAnswers({});
-              setSubmittedAnswers({});
-              setCurrentIndex(0);
-              setDrillActive(true);
-              setDrillCompleted(false);
-            }}
-            className="w-full py-3.5 px-6 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-black text-sm flex items-center justify-center gap-2 transition-all shadow-sm cursor-pointer"
+            type="button"
+            onClick={handleStartDrill}
+            className="w-full py-3 px-6 rounded-xl border border-amber-300 dark:border-amber-700/60 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/60 text-amber-900 dark:text-amber-200 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
           >
-            <Play className="w-4 h-4 fill-white" />
-            <span>Launch Targeted Weak-Area Drill</span>
+            <Play className="w-3.5 h-3.5 fill-amber-700 dark:fill-amber-300 text-amber-700 dark:text-amber-300" />
+            <span>Launch Weak-Area Drill</span>
           </button>
         </div>
       </div>
