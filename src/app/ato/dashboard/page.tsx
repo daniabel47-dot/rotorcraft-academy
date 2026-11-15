@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { getAtoStudents } from "@/lib/data/mockStore";
 import { ProfileManager } from "@/lib/profileManager";
+import { UserManager } from "@/lib/userManager";
 import { 
   Building2, 
   Users, 
@@ -14,16 +15,20 @@ import {
   AlertCircle, 
   ArrowRight,
   ExternalLink,
-  Plus
+  Plus,
+  Ban
 } from "lucide-react";
 import { formatScoreBg } from "@/lib/utils";
 import { TelemetryManager } from "@/lib/telemetry";
 
 export default function AtoDashboardPage() {
   const [students, setStudents] = React.useState(getAtoStudents);
+  const [activeAto, setActiveAto] = React.useState(() => UserManager.getActiveAtoUser());
+  const canAddStudents = activeAto ? activeAto.canAddUsers !== false : true;
 
   React.useEffect(() => {
     const sync = () => {
+      setActiveAto(UserManager.getActiveAtoUser());
       const avg = TelemetryManager.getOverallAverage();
       const sessions = TelemetryManager.getTestSessions();
       const scores = TelemetryManager.getSubjectScores();
@@ -91,13 +96,24 @@ export default function AtoDashboardPage() {
         </div>
 
         <div className="flex items-center gap-3">
-          <Link
-            href="/ato/students"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs transition-colors shadow-sm"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Invite New Cadet</span>
-          </Link>
+          {canAddStudents ? (
+            <Link
+              href="/ato/students"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs transition-colors shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Invite New Cadet</span>
+            </Link>
+          ) : (
+            <Link
+              href="/ato/students"
+              title="Cadet enrollment is restricted for your ATO account (Cant add users)"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 font-bold text-xs border border-slate-300 dark:border-slate-700"
+            >
+              <Ban className="w-4 h-4 text-slate-400" />
+              <span>Cadet Enrollment (Locked)</span>
+            </Link>
+          )}
 
           <Link
             href="/ato/reports"

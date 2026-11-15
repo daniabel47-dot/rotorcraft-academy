@@ -99,6 +99,10 @@ export default function AdminUsersPage() {
   // Notification Toast State
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  // Active Admin Persona & Permission Tracking
+  const [activeAdmin, setActiveAdmin] = useState<UserProfile>(() => UserManager.getActiveAdminUser());
+  const canAdminAdd = activeAdmin ? activeAdmin.canAddUsers !== false : true;
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 4000);
@@ -110,9 +114,17 @@ export default function AdminUsersPage() {
 
   useEffect(() => {
     loadUsers();
-    const handleUpdate = () => loadUsers();
+    setActiveAdmin(UserManager.getActiveAdminUser());
+    const handleUpdate = () => {
+      loadUsers();
+      setActiveAdmin(UserManager.getActiveAdminUser());
+    };
     window.addEventListener("rotorcraft_users_updated", handleUpdate);
-    return () => window.removeEventListener("rotorcraft_users_updated", handleUpdate);
+    window.addEventListener("rotorcraft_profile_updated", handleUpdate);
+    return () => {
+      window.removeEventListener("rotorcraft_users_updated", handleUpdate);
+      window.removeEventListener("rotorcraft_profile_updated", handleUpdate);
+    };
   }, []);
 
   // Filtered Users
@@ -226,6 +238,10 @@ export default function AdminUsersPage() {
     }
 
     if (isCreatingNew) {
+      if (!canAdminAdd) {
+        alert("Access Denied: Your administrator account has 'Cant add users' permission and cannot create other admins, students, or ATOs.");
+        return;
+      }
       const password = (editingUser.password || "").trim();
       if (!password || password.length < 6) {
         alert("User Password is required and must be at least 6 characters.");
@@ -239,7 +255,7 @@ export default function AdminUsersPage() {
           password: password,
           initialPassword: password,
           role: editingUser.role || "STUDENT",
-          canAddUsers: editingUser.canAddUsers !== undefined ? editingUser.canAddUsers : (editingUser.role === "ADMIN" || editingUser.role === "ATO_MANAGER"),
+          canAddUsers: editingUser.role === "STUDENT" ? false : (editingUser.canAddUsers !== undefined ? editingUser.canAddUsers : true),
           status: editingUser.status || "ACTIVE",
           phone: cleanPhone,
           splNumber: cleanSpl,
@@ -247,15 +263,15 @@ export default function AdminUsersPage() {
           ato_name: editingUser.flightSchool || ATO_OPTIONS[0],
           primaryHelicopter: editingUser.primaryHelicopter || HELICOPTER_OPTIONS[0],
           targetExamDate: editingUser.targetExamDate || "2027-01-15",
-          access_expires_at: "2099-12-31T23:59:59Z",
-          access_until_revoked: true,
+          access_expires_at: new Date(Date.now() + 180 * 86400000).toISOString(),
+          access_until_revoked: false,
           active_pass_type: editingUser.active_pass_type || "FULL_ACCESS",
           student_flight_hours: editingUser.student_flight_hours || 0,
           readiness_status: "NOT_READY",
           bio: editingUser.bio || "",
           assignedSubjects: assigned,
-        });
-        showToast(`User ${cleanName} provisioned successfully with continuous access until revoked`);
+        }, activeAdmin);
+        showToast(`User ${cleanName} provisioned successfully with role ${editingUser.role}`);
       } catch (err: any) {
         setFormEmailError(err.message || "Failed to create user.");
         return;
@@ -266,6 +282,7 @@ export default function AdminUsersPage() {
           ...editingUser,
           name: cleanName,
           email: cleanEmail,
+          canAddUsers: editingUser.role === "STUDENT" ? false : editingUser.canAddUsers,
           phone: cleanPhone,
           splNumber: cleanSpl,
           assignedSubjects: assigned,
@@ -333,33 +350,44 @@ export default function AdminUsersPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <button
-            onClick={() => {
-              setIsCreatingNew(true);
-              setEditingUser({
-                name: "",
-                email: "",
-                password: "",
-                phone: "",
-                splNumber: "",
-                role: "STUDENT",
-                status: "ACTIVE",
-                active_pass_type: "6_MONTH",
-                flightSchool: ATO_OPTIONS[0],
-                primaryHelicopter: HELICOPTER_OPTIONS[0],
-                canAddUsers: false,
-                assignedSubjects: ALL_PPLH_SUBJECTS.map((s) => s.code),
-              });
-              setFormEmailError(null);
-              setFormSubjectError(null);
-              setShowModalPassword(false);
-              setIsEditModalOpen(true);
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-black text-xs transition-all shadow-glow cursor-pointer"
-          >
-            <UserPlus className="w-4 h-4 text-indigo-950" />
-            <span>Create New User</span>
-          </button>
+          {canAdminAdd ? (
+            <button
+              onClick={() => {
+                setIsCreatingNew(true);
+                setEditingUser({
+                  name: "",
+                  email: "",
+                  password: "",
+                  phone: "",
+                  splNumber: "",
+                  role: "STUDENT",
+                  status: "ACTIVE",
+                  active_pass_type: "6_MONTH",
+                  flightSchool: ATO_OPTIONS[0],
+                  primaryHelicopter: HELICOPTER_OPTIONS[0],
+                  canAddUsers: false,
+                  assignedSubjects: ALL_PPLH_SUBJECTS.map((s) => s.code),
+                });
+                setFormEmailError(null);
+                setFormSubjectError(null);
+                setShowModalPassword(false);
+                setIsEditModalOpen(true);
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-black text-xs transition-all shadow-glow cursor-pointer"
+            >
+              <UserPlus className="w-4 h-4 text-indigo-950" />
+              <span>Create New User</span>
+            </button>
+          ) : (
+            <button
+              disabled
+              title="Your administrator account has 'Cant add users' permission. You cannot add other admins, students, or ATOs."
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 font-bold text-xs cursor-not-allowed border border-slate-300 dark:border-slate-700"
+            >
+              <Ban className="w-4 h-4 text-slate-400" />
+              <span>Create New User (Cant Add Users)</span>
+            </button>
+          )}
 
           <button
             onClick={handleExportCSV}
@@ -370,6 +398,85 @@ export default function AdminUsersPage() {
           </button>
         </div>
       </div>
+
+      {/* Active Admin Persona & Access Level Indicator */}
+      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-canvas-border dark:border-slate-800 shadow-sm">
+        <div className="flex items-center gap-3">
+          <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm ${
+            canAdminAdd
+              ? "bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800"
+              : "bg-red-100 dark:bg-red-950/80 text-red-800 dark:text-red-300 border border-red-300 dark:border-red-800"
+          }`}>
+            {activeAdmin.avatarInitials || "AD"}
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-bold text-sm text-slate-900 dark:text-white">{activeAdmin.name}</span>
+              <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
+                canAdminAdd
+                  ? "bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800"
+                  : "bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800"
+              }`}>
+                {canAdminAdd ? "Can add users (Authorized)" : "Cant add users (Restricted)"}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
+              {canAdminAdd 
+                ? "Authorized: Can provision and invite any users (Admins, ATOs, and Students)" 
+                : "Restricted: Cannot add users (cannot create other admins, students, or ATOs)"}
+            </p>
+          </div>
+        </div>
+
+        {/* Demo Admin Persona Switcher */}
+        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs">
+          <span className="text-[10px] uppercase font-bold text-slate-400 px-2">Switch Admin:</span>
+          <button
+            type="button"
+            onClick={() => {
+              UserManager.setActiveAdminUser("usr_admin_01");
+              setActiveAdmin(UserManager.getActiveAdminUser());
+            }}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              activeAdmin.id === "usr_admin_01"
+                ? "bg-indigo-900 text-cyan-300 shadow-sm"
+                : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+            }`}
+          >
+            Operations Admin (Can add users)
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              UserManager.setActiveAdminUser("usr_admin_02");
+              setActiveAdmin(UserManager.getActiveAdminUser());
+            }}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              activeAdmin.id === "usr_admin_02"
+                ? "bg-indigo-900 text-cyan-300 shadow-sm"
+                : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+            }`}
+          >
+            Compliance Admin (Cant add users)
+          </button>
+        </div>
+      </div>
+
+      {/* Warning banner when admin has Cant add users */}
+      {!canAdminAdd && (
+        <div className="p-4 rounded-xl bg-red-500/10 dark:bg-red-950/40 border border-red-500/40 flex items-center justify-between gap-3 text-xs text-red-900 dark:text-red-200 animate-fadeIn">
+          <div className="flex items-center gap-2.5">
+            <ShieldAlert className="w-5 h-5 text-red-600 dark:text-red-400 flex-shrink-0" />
+            <div>
+              <span className="font-bold">Admin Provisioning Restricted: </span>
+              <span>Your administrator account ({activeAdmin.name}) has the <strong>&quot;Cant add users&quot;</strong> permission level. You cannot create or provision other admins, students, or ATOs.</span>
+            </div>
+          </div>
+          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-300 font-bold flex-shrink-0">
+            PROVISIONING LOCKED
+          </span>
+        </div>
+      )}
 
       {/* Metric Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -535,7 +642,7 @@ export default function AdminUsersPage() {
                                     ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800"
                                     : "bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800"
                                 }`}>
-                                  {user.canAddUsers !== false ? "Can add users" : "Cannot add users"}
+                                  {user.canAddUsers !== false ? "Can add users" : "Cant add users"}
                                 </span>
                               )}
                             </div>
@@ -1130,39 +1237,67 @@ export default function AdminUsersPage() {
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-                <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider mb-1">
-                  User Provisioning Permission (Can Add Users) <span className="text-rose-500">*</span>
-                </label>
-                <div className="flex flex-col sm:flex-row sm:items-center gap-4 mt-2">
-                  <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-800 dark:text-slate-200">
-                    <input
-                      type="radio"
-                      name="canAddUsers"
-                      checked={editingUser.canAddUsers !== false}
-                      onChange={() => setEditingUser({ ...editingUser, canAddUsers: true })}
-                      className="text-cyan-600 focus:ring-cyan-500"
-                    />
-                    <span>Can add users (Authorized)</span>
+              {/* User Provisioning Permission (Can add users vs Cant add users) */}
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+                    User Provisioning Permission <span className="text-rose-500">*</span>
                   </label>
-                  <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-800 dark:text-slate-200">
-                    <input
-                      type="radio"
-                      name="canAddUsers"
-                      checked={editingUser.canAddUsers === false}
-                      onChange={() => setEditingUser({ ...editingUser, canAddUsers: false })}
-                      className="text-rose-600 focus:ring-rose-500"
-                    />
-                    <span className="text-rose-600 dark:text-rose-400 font-bold">Cannot add users (Restricted)</span>
-                  </label>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-cyan-400">
+                    {editingUser.role === "ADMIN" ? "ADMIN PERMISSION" : editingUser.role === "ATO_MANAGER" ? "ATO PERMISSION" : "CADET PERMISSION"}
+                  </span>
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2">
-                  {editingUser.role === "ATO_MANAGER"
-                    ? "If set to 'Cannot add users', this ATO cannot enroll or add new students/cadets."
-                    : editingUser.role === "ADMIN"
-                    ? "If set to 'Cannot add users', this Admin cannot create other admins, students, or ATOs."
-                    : "Controls whether this user account can provision additional users."}
-                </p>
+
+                {editingUser.role === "STUDENT" ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400 font-medium py-1">
+                    Not applicable for Student Cadets (Cadets cannot add users).
+                  </p>
+                ) : (
+                  <>
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-1">
+                      <label className={`p-2.5 rounded-xl border text-xs flex items-center gap-2 cursor-pointer flex-1 transition-all ${
+                        editingUser.canAddUsers !== false
+                          ? "border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/40 text-emerald-950 dark:text-emerald-200 font-bold shadow-xs"
+                          : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400"
+                      }`}>
+                        <input
+                          type="radio"
+                          name="canAddUsers"
+                          checked={editingUser.canAddUsers !== false}
+                          onChange={() => setEditingUser({ ...editingUser, canAddUsers: true })}
+                          className="text-emerald-600 focus:ring-emerald-500"
+                        />
+                        <span>Can add users</span>
+                      </label>
+                      <label className={`p-2.5 rounded-xl border text-xs flex items-center gap-2 cursor-pointer flex-1 transition-all ${
+                        editingUser.canAddUsers === false
+                          ? "border-rose-500 bg-rose-50/60 dark:bg-rose-950/40 text-rose-950 dark:text-rose-200 font-bold shadow-xs"
+                          : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400"
+                      }`}>
+                        <input
+                          type="radio"
+                          name="canAddUsers"
+                          checked={editingUser.canAddUsers === false}
+                          onChange={() => setEditingUser({ ...editingUser, canAddUsers: false })}
+                          className="text-rose-600 focus:ring-rose-500"
+                        />
+                        <span className="text-rose-600 dark:text-rose-400 font-bold">Cant add users</span>
+                      </label>
+                    </div>
+
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
+                      {editingUser.role === "ATO_MANAGER" ? (
+                        editingUser.canAddUsers !== false
+                          ? "Authorized: This ATO instructor can enroll and provision new PPL(H) student cadets."
+                          : "Restricted: This ATO cannot add students/cadets. The student enrollment form will be completely inaccessible."
+                      ) : editingUser.role === "ADMIN" ? (
+                        editingUser.canAddUsers !== false
+                          ? "Authorized: This Admin can create and provision any platform role (other Admins, ATOs, and Students)."
+                          : "Restricted: This Admin cannot add users (cannot create other Admins, Students, or ATOs)."
+                      ) : null}
+                    </p>
+                  </>
+                )}
               </div>
 
               <div className="grid sm:grid-cols-2 gap-4">

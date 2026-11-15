@@ -10,8 +10,7 @@ import {
   BookOpen, 
   AlertTriangle,
   HelpCircle,
-  Send,
-  Shuffle
+  Send
 } from "lucide-react";
 
 interface QuestionCardProps {
@@ -21,7 +20,6 @@ interface QuestionCardProps {
   isSubmitted?: boolean;
   onSubmitAnswer?: () => void;
   onResetAnswer?: () => void;
-  onShuffleOptions?: () => void;
   showImmediateFeedback?: boolean; // true in Practice Mode, false in Timed Mock Mode
   isFlaggedForReview?: boolean;
   onToggleFlag?: () => void;
@@ -38,7 +36,6 @@ export function QuestionCard({
   isSubmitted = false,
   onSubmitAnswer,
   onResetAnswer,
-  onShuffleOptions,
   showImmediateFeedback = true,
   isFlaggedForReview = false,
   onToggleFlag,

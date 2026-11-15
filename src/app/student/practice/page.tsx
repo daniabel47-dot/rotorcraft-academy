@@ -23,7 +23,6 @@ import {
   Sparkles,
   Bot,
   CheckCircle2,
-  Shuffle,
   Send,
   Award,
   Check,
@@ -139,30 +138,6 @@ function PracticeModeContent() {
       ...prev,
       [currentQuestion.question_id]: optionId,
     }));
-  };
-
-  const handleShuffleCurrentQuestion = () => {
-    if (!currentQuestion) return;
-    setShuffledQuestions((prev) =>
-      prev.map((q) => (q.question_id === currentQuestion.question_id ? shuffleQuestionOptions(q) : q))
-    );
-    // Reset selection and submitted state for this question so user can answer with new layout
-    setAnswers((prev) => {
-      const next = { ...prev };
-      delete next[currentQuestion.question_id];
-      return next;
-    });
-    setSubmittedAnswers((prev) => ({
-      ...prev,
-      [currentQuestion.question_id]: false,
-    }));
-  };
-
-  const handleShuffleAllQuestions = () => {
-    setShuffledQuestions(shuffleQuestionsWithOptions(baseQuestions));
-    setAnswers({});
-    setSubmittedAnswers({});
-    setIsReviewMode(false);
   };
 
   const handleSubmitAnswer = () => {

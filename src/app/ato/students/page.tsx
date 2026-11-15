@@ -73,9 +73,9 @@ export default function AtoStudentsPage() {
   const [editingStudentSubjects, setEditingStudentSubjects] = useState<SubjectCode[]>([]);
   const [subjectSuccessMsg, setSubjectSuccessMsg] = useState<string | null>(null);
 
-  // Check current logged in user & permission
-  const currentUser = UserManager.getCurrentUser();
-  const canAddUsers = currentUser ? currentUser.canAddUsers !== false : true;
+  // Check current logged in ATO instructor & permission
+  const [activeAto, setActiveAto] = useState<UserProfile>(() => UserManager.getActiveAtoUser());
+  const canAddUsers = activeAto ? activeAto.canAddUsers !== false : true;
   const maxSeats = 10;
   const isSeatLimitReached = students.length >= maxSeats;
 
@@ -129,7 +129,10 @@ export default function AtoStudentsPage() {
     loadStudents();
     UserManager.fetchUsersFromServer().then(() => loadStudents());
 
-    const handleSync = () => loadStudents();
+    const handleSync = () => {
+      loadStudents();
+      setActiveAto(UserManager.getActiveAtoUser());
+    };
     window.addEventListener("rotorcraft_profile_updated", handleSync);
     window.addEventListener("rotorcraft_users_updated", handleSync);
     return () => {
@@ -166,6 +169,11 @@ export default function AtoStudentsPage() {
     setInviteEmailError(null);
     setInviteSubjectError(null);
 
+    if (!canAddUsers) {
+      alert("Access Denied: Your ATO account has 'Cant add users' permission and cannot add students/cadets.");
+      return;
+    }
+
     const cleanName = inviteName.trim();
     const cleanEmail = inviteEmail.trim().toLowerCase();
     const cleanPassword = invitePassword.trim();
@@ -199,17 +207,17 @@ export default function AtoStudentsPage() {
       status: "ACTIVE",
       phone: "+27 82 000 0000",
       splNumber: "SACAA-SPL-PENDING",
-      flightSchool: "Pretoria Helicopter Training Academy [ATO 0184]",
-      ato_id: "ATO_0184",
-      ato_name: "Pretoria Helicopter Training Academy",
+      flightSchool: activeAto.flightSchool || "Pretoria Helicopter Training Academy [ATO 0184]",
+      ato_id: activeAto.ato_id || "ATO_0184",
+      ato_name: activeAto.ato_name || "Pretoria Helicopter Training Academy",
       primaryHelicopter: "Robinson R44 Raven II",
-      access_expires_at: "2099-12-31T23:59:59Z",
-      access_until_revoked: true,
+      access_expires_at: new Date(Date.now() + 180 * 86400000).toISOString(),
+      access_until_revoked: false,
       active_pass_type: "ATO_BUNDLE",
       student_flight_hours: 0,
       readiness_status: "NOT_READY",
       assignedSubjects: inviteSubjects,
-    });
+    }, activeAto);
 
     loadStudents();
 
@@ -331,192 +339,277 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
         </div>
       </div>
 
-      {/* Invite Cadet Box with Mandatory Password Creation */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 p-6 shadow-card">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-indigo-950 dark:text-white flex items-center gap-2">
-            <UserPlus className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
-            Assign Flight School Seat & Provision Cadet Credentials
-          </h3>
-          <span className="text-[11px] font-mono text-cyan-700 dark:text-cyan-400 font-semibold hidden sm:inline">
-            Ground School Pass • Access Until Revoked
-          </span>
-        </div>
-
-        {inviteSuccess && (
-          <div className="mb-4 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-2 font-semibold animate-fadeIn">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
-            <span>Cadet seat created and active! Onboarding email with credentials dispatched successfully.</span>
+      {/* Active ATO Instructor Persona & Access Level Indicator */}
+      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-canvas-border dark:border-slate-800 shadow-sm">
+        <div className="flex items-center gap-3">
+          <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm ${
+            canAddUsers
+              ? "bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800"
+              : "bg-red-100 dark:bg-red-950/80 text-red-800 dark:text-red-300 border border-red-300 dark:border-red-800"
+          }`}>
+            {activeAto.avatarInitials || "AT"}
           </div>
-        )}
-
-        {inviteEmailError && (
-          <div className="mb-4 p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 text-xs flex items-center gap-2 font-semibold animate-fadeIn">
-            <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 flex-shrink-0" />
-            <span>{inviteEmailError}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleInvite} className="space-y-4">
-          <div className="grid sm:grid-cols-3 gap-3">
-            <div>
-              <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block mb-1">
-                Cadet Full Name <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                value={inviteName}
-                onChange={(e) => setInviteName(e.target.value)}
-                placeholder="e.g. Johan Botha"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
-              />
-            </div>
-
-            <div>
-              <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block mb-1">
-                Cadet Email Address <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="email"
-                required
-                value={inviteEmail}
-                onChange={(e) => {
-                  setInviteEmailError(null);
-                  setInviteEmail(e.target.value);
-                }}
-                placeholder="cadet@aviation.co.za"
-                className={`w-full px-3.5 py-2.5 rounded-xl border ${
-                  inviteEmailError
-                    ? "border-red-500 ring-1 ring-red-500 bg-red-50/20"
-                    : "border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-                } text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500`}
-              />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                  User Password <span className="text-rose-500">*</span>
-                </label>
-                <button
-                  type="button"
-                  onClick={generateSuggestedPassword}
-                  className="text-[10px] text-cyan-600 dark:text-cyan-400 font-bold hover:underline flex items-center gap-1"
-                  title="Generate a secure temporary password"
-                >
-                  <Sparkles className="w-3 h-3 text-cyan-500" />
-                  <span>Generate</span>
-                </button>
-              </div>
-              <div className="relative">
-                <input
-                  type={showPassword ? "text" : "password"}
-                  required
-                  minLength={6}
-                  value={invitePassword}
-                  onChange={(e) => setInvitePassword(e.target.value)}
-                  placeholder="Enter or generate password..."
-                  className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-mono bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                  title={showPassword ? "Hide password" : "Show password"}
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Subject Assignment Checkbox Grid for Cadet */}
-          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 space-y-2.5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                  <BookOpen className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-                  <span>Assigned Syllabus Subjects <span className="text-rose-500">*</span></span>
-                </label>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Select which PPL(H) theoretical subjects apply to this cadet (ATO curriculum governance).
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setInviteSubjects(ALL_PPLH_SUBJECTS.map((s) => s.code))}
-                  className="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 text-slate-700 dark:text-slate-200 text-[10px] font-bold cursor-pointer transition-colors"
-                >
-                  Select All (8)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setInviteSubjects([])}
-                  className="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 text-slate-700 dark:text-slate-200 text-[10px] font-bold cursor-pointer transition-colors"
-                >
-                  Clear All
-                </button>
-              </div>
-            </div>
-
-            {inviteSubjectError && (
-              <div className="p-2 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 text-[11px] font-semibold flex items-center gap-1.5 animate-fadeIn">
-                <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
-                <span>{inviteSubjectError}</span>
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-              {ALL_PPLH_SUBJECTS.map((sub) => {
-                const isChecked = inviteSubjects.includes(sub.code);
-                return (
-                  <label
-                    key={sub.code}
-                    className={`p-2 rounded-xl border text-xs flex items-center gap-2 transition-all cursor-pointer ${
-                      isChecked
-                        ? "border-cyan-500/60 bg-cyan-50/50 dark:bg-cyan-950/30 text-slate-900 dark:text-slate-100 font-semibold"
-                        : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-400 opacity-60"
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={isChecked}
-                      onChange={(e) => {
-                        setInviteSubjectError(null);
-                        const next = e.target.checked
-                          ? [...inviteSubjects, sub.code]
-                          : inviteSubjects.filter((c) => c !== sub.code);
-                        setInviteSubjects(next);
-                      }}
-                      className="w-3.5 h-3.5 rounded text-cyan-600 focus:ring-cyan-500 border-slate-300"
-                    />
-                    <span className="truncate text-[11px]">{sub.shortName}</span>
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <Mail className="w-4 h-4 text-cyan-600 dark:text-cyan-400 flex-shrink-0" />
-              <span>
-                The created password will be <strong>included in the automated onboarding email</strong> dispatched to the cadet.
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-bold text-sm text-slate-900 dark:text-white">{activeAto.name}</span>
+              <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
+                canAddUsers
+                  ? "bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800"
+                  : "bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800"
+              }`}>
+                {canAddUsers ? "Can add users (Authorized)" : "Cant add users (Restricted)"}
               </span>
             </div>
-
-            <button
-              type="submit"
-              className="px-6 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs flex items-center justify-center gap-2 transition-colors shadow-sm self-start sm:self-auto cursor-pointer"
-            >
-              <Send className="w-4 h-4" />
-              <span>Enroll Cadet & Send Credentials</span>
-            </button>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
+              {canAddUsers 
+                ? "Authorized: Can add and provision new PPL(H) student cadets"
+                : "Restricted: Cannot add students/cadets (enrollment form locked)"}
+            </p>
           </div>
-        </form>
+        </div>
+
+        {/* Quick Demo Switcher between ATO with permission and ATO without permission */}
+        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs">
+          <span className="text-[10px] uppercase font-bold text-slate-400 px-2">Switch ATO:</span>
+          <button
+            type="button"
+            onClick={() => {
+              UserManager.setActiveAtoUser("usr_ato_01");
+              setActiveAto(UserManager.getActiveAtoUser());
+            }}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              activeAto.id === "usr_ato_01"
+                ? "bg-indigo-900 text-cyan-300 shadow-sm"
+                : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+            }`}
+          >
+            Capt. Thorne (Can add users)
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              UserManager.setActiveAtoUser("usr_ato_03");
+              setActiveAto(UserManager.getActiveAtoUser());
+            }}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              activeAto.id === "usr_ato_03"
+                ? "bg-indigo-900 text-cyan-300 shadow-sm"
+                : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+            }`}
+          >
+            Gerhard Botha (Cant add users)
+          </button>
+        </div>
       </div>
+
+      {/* Invite Cadet Box OR Inaccessible Locked Card */}
+      {canAddUsers ? (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 p-6 shadow-card">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-bold uppercase tracking-wider text-indigo-950 dark:text-white flex items-center gap-2">
+              <UserPlus className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+              Assign Flight School Seat & Provision Cadet Credentials
+            </h3>
+            <span className="text-[11px] font-mono text-cyan-700 dark:text-cyan-400 font-semibold hidden sm:inline">
+              180-Day Access Pass • Email Automated
+            </span>
+          </div>
+
+          {inviteSuccess && (
+            <div className="mb-4 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-2 font-semibold animate-fadeIn">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+              <span>Cadet seat created and active! Onboarding email with credentials dispatched successfully.</span>
+            </div>
+          )}
+
+          {inviteEmailError && (
+            <div className="mb-4 p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 text-xs flex items-center gap-2 font-semibold animate-fadeIn">
+              <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 flex-shrink-0" />
+              <span>{inviteEmailError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleInvite} className="space-y-4">
+            <div className="grid sm:grid-cols-3 gap-3">
+              <div>
+                <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block mb-1">
+                  Cadet Full Name <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={inviteName}
+                  onChange={(e) => setInviteName(e.target.value)}
+                  placeholder="e.g. Johan Botha"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block mb-1">
+                  Cadet Email Address <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={inviteEmail}
+                  onChange={(e) => {
+                    setInviteEmailError(null);
+                    setInviteEmail(e.target.value);
+                  }}
+                  placeholder="cadet@aviation.co.za"
+                  className={`w-full px-3.5 py-2.5 rounded-xl border ${
+                    inviteEmailError
+                      ? "border-red-500 ring-1 ring-red-500 bg-red-50/20"
+                      : "border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                  } text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500`}
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                    User Password <span className="text-rose-500">*</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={generateSuggestedPassword}
+                    className="text-[10px] text-cyan-600 dark:text-cyan-400 font-bold hover:underline flex items-center gap-1"
+                    title="Generate a secure temporary password"
+                  >
+                    <Sparkles className="w-3 h-3 text-cyan-500" />
+                    <span>Generate</span>
+                  </button>
+                </div>
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    required
+                    minLength={6}
+                    value={invitePassword}
+                    onChange={(e) => setInvitePassword(e.target.value)}
+                    placeholder="Enter or generate password..."
+                    className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-mono bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    title={showPassword ? "Hide password" : "Show password"}
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Subject Assignment Checkbox Grid for Cadet */}
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 space-y-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                    <BookOpen className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                    <span>Assigned Syllabus Subjects <span className="text-rose-500">*</span></span>
+                  </label>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Select which PPL(H) theoretical subjects apply to this cadet (ATO curriculum governance).
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setInviteSubjects(ALL_PPLH_SUBJECTS.map((s) => s.code))}
+                    className="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 text-slate-700 dark:text-slate-200 text-[10px] font-bold cursor-pointer transition-colors"
+                  >
+                    Select All (8)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInviteSubjects([])}
+                    className="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 text-slate-700 dark:text-slate-200 text-[10px] font-bold cursor-pointer transition-colors"
+                  >
+                    Clear All
+                  </button>
+                </div>
+              </div>
+
+              {inviteSubjectError && (
+                <div className="p-2 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 text-[11px] font-semibold flex items-center gap-1.5 animate-fadeIn">
+                  <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+                  <span>{inviteSubjectError}</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                {ALL_PPLH_SUBJECTS.map((sub) => {
+                  const isChecked = inviteSubjects.includes(sub.code);
+                  return (
+                    <label
+                      key={sub.code}
+                      className={`p-2 rounded-xl border text-xs flex items-center gap-2 transition-all cursor-pointer ${
+                        isChecked
+                          ? "border-cyan-500/60 bg-cyan-50/50 dark:bg-cyan-950/30 text-slate-900 dark:text-slate-100 font-semibold"
+                          : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-400 opacity-60"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={(e) => {
+                          setInviteSubjectError(null);
+                          const next = e.target.checked
+                            ? [...inviteSubjects, sub.code]
+                            : inviteSubjects.filter((c) => c !== sub.code);
+                          setInviteSubjects(next);
+                        }}
+                        className="w-3.5 h-3.5 rounded text-cyan-600 focus:ring-cyan-500 border-slate-300"
+                      />
+                      <span className="truncate text-[11px]">{sub.shortName}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+              <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <Mail className="w-4 h-4 text-cyan-600 dark:text-cyan-400 flex-shrink-0" />
+                <span>
+                  The created password will be <strong>included in the automated onboarding email</strong> dispatched to the cadet.
+                </span>
+              </div>
+
+              <button
+                type="submit"
+                className="px-6 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs flex items-center justify-center gap-2 transition-colors shadow-sm self-start sm:self-auto cursor-pointer"
+              >
+                <Send className="w-4 h-4" />
+                <span>Enroll Cadet & Send Credentials</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : (
+        <div className="bg-red-500/10 dark:bg-red-950/40 rounded-2xl border-2 border-red-500/40 p-6 sm:p-8 text-center space-y-4 animate-fadeIn shadow-card">
+          <div className="w-14 h-14 rounded-2xl bg-red-100 dark:bg-red-950 text-red-600 dark:text-red-400 mx-auto flex items-center justify-center shadow-inner">
+            <Ban className="w-8 h-8" />
+          </div>
+          <div className="max-w-md mx-auto space-y-1.5">
+            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200">
+              ACCESS LEVEL: CANT ADD USERS
+            </span>
+            <h3 className="text-lg font-black text-slate-900 dark:text-white">
+              Student / Cadet Enrollment Inaccessible
+            </h3>
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              Your ATO account (<strong>{activeAto.name}</strong>) has the <strong>&quot;Cant add users&quot;</strong> permission level. You cannot access the student/cadet enrollment form or provision new flight school credentials.
+            </p>
+          </div>
+          <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-red-300 dark:border-red-800/80 text-xs text-red-700 dark:text-red-300 max-w-sm mx-auto font-semibold">
+            Contact your Operations Super Admin to enable student/cadet provisioning privileges for this ATO.
+          </div>
+        </div>
+      )}
 
       {/* Dispatched Email Preview Modal */}
       {dispatchedEmail && (

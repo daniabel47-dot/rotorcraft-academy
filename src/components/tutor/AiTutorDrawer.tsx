@@ -107,12 +107,6 @@ How can I help clarify this rotary aerodynamic concept?`,
     }
   };
 
-  const quickPrompts = [
-    "Why is the correct option the only aerodynamically valid answer?",
-    "Explain blade flapping vs cyclic feathering.",
-    "What are the pilot recovery procedures for this hazard?",
-  ];
-
   return (
     <div className="fixed inset-y-0 right-0 z-50 flex">
       {/* Backdrop */}
@@ -210,24 +204,6 @@ How can I help clarify this rotary aerodynamic concept?`,
               <span>Vectorizing syllabus chunks & verifying citations...</span>
             </div>
           )}
-        </div>
-
-        {/* Quick Prompts */}
-        <div className="p-2.5 bg-slate-50 border-t border-canvas-border space-y-1.5">
-          <div className="text-[10px] font-semibold text-canvas-muted uppercase tracking-wider">
-            Rotary Quick Prompts
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {quickPrompts.map((qp, idx) => (
-              <button
-                key={idx}
-                onClick={() => handleSend(qp)}
-                className="text-[11px] text-left px-2 py-1 rounded bg-white hover:bg-cyan-50 hover:text-cyan-800 hover:border-cyan-300 border border-slate-200 text-slate-700 transition-colors"
-              >
-                {qp}
-              </button>
-            ))}
-          </div>
         </div>
 
         {/* Prompt Input Form */}

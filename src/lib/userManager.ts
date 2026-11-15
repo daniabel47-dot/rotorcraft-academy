@@ -2,6 +2,8 @@ import { UserProfile, UserAccessStatus, UserRole, SubjectCode } from "@/types";
 import { ProfileManager } from "./profileManager";
 
 const USERS_STORAGE_KEY = "rotorcraft_all_users";
+const ACTIVE_ATO_ID_KEY = "rotorcraft_active_ato_id";
+const ACTIVE_ADMIN_ID_KEY = "rotorcraft_active_admin_id";
 
 export const INITIAL_SYSTEM_USERS: UserProfile[] = [
   {
@@ -331,7 +333,19 @@ export class UserManager {
     return users.some((u) => u.email.trim().toLowerCase() === clean && u.id !== excludeUserId);
   }
 
-  public static createUser(userData: Omit<UserProfile, "id">): UserProfile {
+  public static createUser(userData: Omit<UserProfile, "id">, actor?: UserProfile | string): UserProfile {
+    if (actor) {
+      const actorUser = typeof actor === "string" ? this.getUserById(actor) : actor;
+      if (actorUser && actorUser.canAddUsers === false) {
+        if (actorUser.role === "ATO_MANAGER") {
+          throw new Error("Access Denied: Your ATO account has 'Cant add users' permission and cannot add students/cadets.");
+        }
+        if (actorUser.role === "ADMIN") {
+          throw new Error("Access Denied: Your administrator account has 'Cant add users' permission and cannot create other admins, students, or ATOs.");
+        }
+        throw new Error("Access Denied: You do not have permission to add users.");
+      }
+    }
     if (this.isEmailTaken(userData.email)) {
       throw new Error("A user with this email address already exists. Emails must be strictly unique.");
     }
@@ -471,6 +485,64 @@ export class UserManager {
 
     this.saveUsers(filtered);
     return true;
+  }
+
+  public static getActiveAtoUser(): UserProfile {
+    const allUsers = this.getAllUsers();
+    if (!this.isBrowser()) {
+      return allUsers.find((u) => u.role === "ATO_MANAGER") || INITIAL_SYSTEM_USERS[6];
+    }
+    const current = this.getCurrentUser();
+    if (current && current.role === "ATO_MANAGER") {
+      return current;
+    }
+    const savedId = localStorage.getItem(ACTIVE_ATO_ID_KEY);
+    if (savedId) {
+      const match = allUsers.find((u) => u.id === savedId);
+      if (match) return match;
+    }
+    const firstAto = allUsers.find((u) => u.role === "ATO_MANAGER");
+    return firstAto || INITIAL_SYSTEM_USERS[6];
+  }
+
+  public static setActiveAtoUser(id: string): void {
+    if (!this.isBrowser()) return;
+    localStorage.setItem(ACTIVE_ATO_ID_KEY, id);
+    const user = this.getUserById(id);
+    if (user && this.getCurrentUser()?.role === "ATO_MANAGER") {
+      ProfileManager.saveProfile(user);
+    }
+    window.dispatchEvent(new Event("rotorcraft_users_updated"));
+    window.dispatchEvent(new Event("rotorcraft_profile_updated"));
+  }
+
+  public static getActiveAdminUser(): UserProfile {
+    const allUsers = this.getAllUsers();
+    if (!this.isBrowser()) {
+      return allUsers.find((u) => u.role === "ADMIN") || INITIAL_SYSTEM_USERS[9];
+    }
+    const current = this.getCurrentUser();
+    if (current && current.role === "ADMIN") {
+      return current;
+    }
+    const savedId = localStorage.getItem(ACTIVE_ADMIN_ID_KEY);
+    if (savedId) {
+      const match = allUsers.find((u) => u.id === savedId);
+      if (match) return match;
+    }
+    const firstAdmin = allUsers.find((u) => u.role === "ADMIN");
+    return firstAdmin || INITIAL_SYSTEM_USERS[9];
+  }
+
+  public static setActiveAdminUser(id: string): void {
+    if (!this.isBrowser()) return;
+    localStorage.setItem(ACTIVE_ADMIN_ID_KEY, id);
+    const user = this.getUserById(id);
+    if (user && this.getCurrentUser()?.role === "ADMIN") {
+      ProfileManager.saveProfile(user);
+    }
+    window.dispatchEvent(new Event("rotorcraft_users_updated"));
+    window.dispatchEvent(new Event("rotorcraft_profile_updated"));
   }
 
   public static canUserAddUsers(userOrId: UserProfile | string): boolean {
