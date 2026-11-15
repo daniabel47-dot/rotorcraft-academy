@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { UserProfile, SubjectCode, TestSession } from "@/types";
+import { UserProfile, SubjectCode, TestSession, AtoStudentSummary } from "@/types";
 import { SUBJECTS } from "@/lib/data/subjects";
 import { TelemetryManager, SubjectScoreTelemetry } from "@/lib/telemetry";
 import { ModalPortal } from "@/components/ui/ModalPortal";
@@ -21,11 +21,12 @@ import {
   Calendar,
   Flame,
   ShieldCheck,
-  PlaneTakeoff
+  PlaneTakeoff,
+  BookOpen
 } from "lucide-react";
 
 interface StudentPerformanceDossierModalProps {
-  student: UserProfile | null;
+  student: UserProfile | AtoStudentSummary | any | null;
   isOpen: boolean;
   onClose: () => void;
 }
@@ -39,27 +40,48 @@ export function StudentPerformanceDossierModal({
 
   if (!student) return null;
 
-  const subjectScores = TelemetryManager.getSubjectScores(student.id);
-  const allSessions = TelemetryManager.getTestSessions(student.id);
+  const studentId = student.id;
+  const studentName = student.name || "Student Cadet";
+  const studentEmail = student.email || "";
+  const initials = student.avatarInitials || (studentName ? studentName.split(" ").map((n: string) => n[0]).join("").toUpperCase().slice(0, 2) : "XX");
+  const splNumber = student.splNumber || (studentId ? `SACAA-SPL-${studentId.replace(/[^0-9]/g, "").padStart(6, "0")}` : "SACAA-SPL-084920");
+  const flightSchool = student.flightSchool || student.ato_name || "Pretoria Helicopter Training Academy (ATO 0184)";
+  const status = student.status || "ACTIVE";
+  const daysRemaining = student.daysRemaining !== undefined 
+    ? student.daysRemaining 
+    : (student.access_expires_at ? Math.max(0, Math.ceil((new Date(student.access_expires_at).getTime() - Date.now()) / 86400000)) : 154);
+
+  const subjectScores = TelemetryManager.getSubjectScores(studentId);
+  const allSessions = TelemetryManager.getTestSessions(studentId);
+
+  // If student object carries explicit subject scores (e.g. from AtoStudentSummary) and telemetry is 0, merge them
+  if (student.subject_scores) {
+    Object.entries(student.subject_scores).forEach(([code, val]) => {
+      const sc = code as SubjectCode;
+      if ((!subjectScores[sc] || subjectScores[sc].score === 0) && typeof val === "number" && val > 0) {
+        subjectScores[sc] = {
+          code: sc,
+          score: val,
+          hours: Math.round((val / 10) * 10) / 10,
+          totalAnswered: Math.round(val * 0.4),
+        };
+      }
+    });
+  }
 
   // Calculate student overall score
   const scoresArray = Object.values(subjectScores) as SubjectScoreTelemetry[];
   const overallAvg = scoresArray.length > 0 
     ? Math.round(scoresArray.reduce((acc, s) => acc + s.score, 0) / scoresArray.length) 
-    : 76;
-
-  // Days remaining calculation
-  const daysRemaining = student.access_expires_at
-    ? Math.max(0, Math.ceil((new Date(student.access_expires_at).getTime() - Date.now()) / 86400000))
-    : 154;
+    : (student.overallScore ? Math.round(student.overallScore) : 75);
 
   const selectedSubject = selectedSubjectCode 
     ? SUBJECTS.find((s) => s.code === selectedSubjectCode) 
     : null;
 
-  // Filter test attempts for selected subject
-  const subjectSessions = selectedSubjectCode
-    ? allSessions.filter((s: TestSession) => s.subject_code === selectedSubjectCode)
+  // Filter test attempts for selected subject with chronological progression delta
+  const subjectAttempts = selectedSubjectCode
+    ? TelemetryManager.getSessionsForSubject(selectedSubjectCode, studentId)
     : [];
 
   return (
@@ -69,32 +91,32 @@ export function StudentPerformanceDossierModal({
         <div className="flex items-start justify-between pb-6 mb-6 border-b border-canvas-border dark:border-slate-800">
           <div className="flex items-center gap-4">
             <div className="w-14 h-14 rounded-2xl bg-indigo-900 border-2 border-cyan-500/40 text-cyan-400 flex items-center justify-center font-bold text-lg font-mono shadow-inner flex-shrink-0">
-              {student.avatarInitials || "XX"}
+              {initials}
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                  {student.name}
+                  {studentName}
                 </h2>
                 <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/80 text-indigo-800 dark:text-indigo-300">
-                  {student.splNumber || "SACAA-SPL-084920"}
+                  {splNumber}
                 </span>
                 <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
-                  student.status === "ACTIVE" 
+                  status === "ACTIVE" 
                     ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700"
-                    : student.status === "PAUSED"
+                    : status === "PAUSED"
                     ? "bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700"
                     : "bg-red-100 dark:bg-red-950/60 text-red-800 dark:text-red-300 border border-red-300 dark:border-red-700"
                 }`}>
-                  {student.status || "ACTIVE"}
+                  {status}
                 </span>
               </div>
               <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-3">
-                <span className="font-medium">{student.email}</span>
+                <span className="font-medium">{studentEmail}</span>
                 <span>•</span>
                 <span className="flex items-center gap-1">
                   <Building2 className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-                  {student.flightSchool || student.ato_name || "Pretoria Helicopter Training Academy"}
+                  {flightSchool}
                 </span>
                 <span>•</span>
                 <span className="flex items-center gap-1 font-mono font-bold text-cyan-600 dark:text-cyan-400">
@@ -107,7 +129,7 @@ export function StudentPerformanceDossierModal({
 
           <button
             onClick={onClose}
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             title="Close dossier"
           >
             <X className="w-5 h-5" />
@@ -117,24 +139,66 @@ export function StudentPerformanceDossierModal({
         {/* Navigation Breadcrumb inside Modal */}
         {selectedSubject ? (
           <div>
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
               <button
                 type="button"
                 onClick={() => setSelectedSubjectCode(null)}
-                className="inline-flex items-center gap-1 text-xs font-bold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-bold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer self-start"
               >
                 <ChevronLeft className="w-4 h-4" />
-                <span>Back to 8-Subject Overview</span>
+                <span>← Back to 8-Subject Overview</span>
               </button>
-              <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                {selectedSubject.code} Detailed Test Records
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                  {selectedSubject.code} Detailed Test Records
+                </span>
+              </div>
+            </div>
+
+            {/* Quick Horizontal Subject Selector */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-4 scrollbar-none">
+              {SUBJECTS.map((sub) => {
+                const isSelected = selectedSubjectCode === sub.code;
+                const score = subjectScores[sub.code]?.score || 0;
+                return (
+                  <button
+                    key={sub.code}
+                    type="button"
+                    onClick={() => setSelectedSubjectCode(sub.code)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${
+                      isSelected
+                        ? "bg-indigo-900 text-cyan-400 font-bold shadow-xs border border-indigo-950"
+                        : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 border border-transparent"
+                    }`}
+                  >
+                    <span>{sub.shortName}</span>
+                    <span className={`font-mono text-[10px] px-1 rounded ${
+                      isSelected
+                        ? "bg-cyan-500/20 text-cyan-300"
+                        : score >= 75
+                        ? "text-emerald-700 dark:text-emerald-400"
+                        : "text-amber-700 dark:text-amber-400"
+                    }`}>
+                      {score}%
+                    </span>
+                  </button>
+                );
+              })}
             </div>
 
             {/* Selected Subject Summary Card */}
             <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 mb-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-indigo-900 text-cyan-400">
+                      {selectedSubject.code}
+                    </span>
+                    <span className="text-xs text-slate-400">•</span>
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                      {selectedSubject.subTopics.length} Sub-topics in Syllabus
+                    </span>
+                  </div>
                   <h3 className="text-lg font-bold text-slate-900 dark:text-white">
                     {selectedSubject.name}
                   </h3>
@@ -144,19 +208,19 @@ export function StudentPerformanceDossierModal({
                 </div>
                 <div className="flex items-center gap-4 flex-shrink-0">
                   <div className="text-right">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Moving Mastery</span>
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Current Mastery</span>
                     <span className={`font-mono text-2xl font-black ${
-                      (subjectScores[selectedSubject.code]?.score || 75) >= 75
+                      (subjectScores[selectedSubject.code]?.score || 0) >= 75
                         ? "text-emerald-600 dark:text-emerald-400"
                         : "text-amber-600 dark:text-amber-400"
                     }`}>
-                      {subjectScores[selectedSubject.code]?.score || 75}%
+                      {subjectScores[selectedSubject.code]?.score || 0}%
                     </span>
                   </div>
                   <div className="text-right border-l border-slate-200 dark:border-slate-700 pl-4">
                     <span className="text-[10px] uppercase font-bold text-slate-400 block">Study Duration</span>
                     <span className="font-mono text-2xl font-black text-cyan-600 dark:text-cyan-400">
-                      {TelemetryManager.getActualStudyDurationForSubject(selectedSubject.code, student.id)} hrs
+                      {TelemetryManager.getActualStudyDurationForSubject(selectedSubject.code, studentId)} hrs
                     </span>
                   </div>
                 </div>
@@ -166,16 +230,22 @@ export function StudentPerformanceDossierModal({
             {/* Test Attempts List */}
             <div className="space-y-3">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-2 flex items-center justify-between">
-                <span>Logged Test Attempts & Progression Records ({subjectSessions.length} Sessions)</span>
+                <span>Logged Test Attempts & Progression Records ({subjectAttempts.length} Sessions)</span>
                 <span className="text-[10px] font-mono text-slate-400">Strictly Telemetry Verified</span>
               </h4>
 
-              {subjectSessions.length === 0 ? (
-                <div className="p-8 text-center rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 text-slate-500 text-xs">
-                  No dedicated exam sessions recorded for {selectedSubject.shortName} yet.
+              {subjectAttempts.length === 0 ? (
+                <div className="p-8 text-center rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 text-xs space-y-2">
+                  <BookOpen className="w-8 h-8 text-slate-400 mx-auto" />
+                  <p className="font-semibold text-slate-700 dark:text-slate-300">
+                    No dedicated exam sessions recorded for {selectedSubject.shortName} yet.
+                  </p>
+                  <p className="text-[11px] text-slate-500 max-w-md mx-auto">
+                    When this student completes practice tests, mock exams, or weak-area drills in this subject, their attempt scores, progression deltas, and subtopic breakdowns will automatically appear here.
+                  </p>
                 </div>
               ) : (
-                subjectSessions.map((session: TestSession, idx: number) => {
+                subjectAttempts.map(({ session, attemptNumber, scoreDelta }) => {
                   const isPass = session.score_percentage >= 75;
                   const dateFormatted = session.started_at ? new Date(session.started_at).toLocaleDateString("en-ZA", {
                     day: "numeric",
@@ -187,7 +257,7 @@ export function StudentPerformanceDossierModal({
 
                   return (
                     <div
-                      key={session.session_id || idx}
+                      key={session.session_id || attemptNumber}
                       className="p-4 rounded-xl border border-canvas-border dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4"
                     >
                       <div className="flex items-start gap-3.5">
@@ -199,9 +269,12 @@ export function StudentPerformanceDossierModal({
                           {isPass ? <CheckCircle2 className="w-5 h-5" /> : <XCircle className="w-5 h-5" />}
                         </div>
                         <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                              {session.session_id || `SESSION-${idx + 1}`}
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-indigo-900 text-cyan-400">
+                              Attempt #{attemptNumber}
+                            </span>
+                            <span className="font-mono text-xs text-slate-500">
+                              {session.session_id}
                             </span>
                             <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${
                               session.mode === "MOCK"
@@ -216,6 +289,11 @@ export function StudentPerformanceDossierModal({
                               <Calendar className="w-3 h-3" />
                               {dateFormatted}
                             </span>
+                            {session.total_questions && (
+                              <span className="text-[11px] text-slate-400 font-mono">
+                                • {session.total_questions} Questions
+                              </span>
+                            )}
                           </div>
 
                           {/* Subtopic performance tags if available */}
@@ -238,7 +316,24 @@ export function StudentPerformanceDossierModal({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-3 flex-shrink-0 self-end md:self-auto">
+                      <div className="flex items-center gap-4 flex-shrink-0 self-end md:self-auto">
+                        {scoreDelta !== null && (
+                          <div className={`text-right flex items-center gap-1 font-mono text-xs font-bold ${
+                            scoreDelta > 0
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : scoreDelta < 0
+                              ? "text-red-600 dark:text-red-400"
+                              : "text-slate-400"
+                          }`}>
+                            {scoreDelta > 0 ? (
+                              <TrendingUp className="w-3.5 h-3.5" />
+                            ) : scoreDelta < 0 ? (
+                              <TrendingDown className="w-3.5 h-3.5" />
+                            ) : null}
+                            <span>{scoreDelta > 0 ? `+${scoreDelta}%` : `${scoreDelta}%`}</span>
+                          </div>
+                        )}
+
                         <div className="text-right">
                           <div className={`font-mono text-xl font-black ${
                             isPass ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"
@@ -273,7 +368,7 @@ export function StudentPerformanceDossierModal({
               <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
                 <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-0.5">Total Study Duration</span>
                 <span className="font-mono text-2xl font-black text-cyan-600 dark:text-cyan-400">
-                  {TelemetryManager.getTotalActualStudyHours(student.id)} hrs
+                  {TelemetryManager.getTotalActualStudyHours(studentId)} hrs
                 </span>
                 <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">Strictly Verified Ground Time</span>
               </div>
@@ -289,7 +384,7 @@ export function StudentPerformanceDossierModal({
               <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
                 <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-0.5">Passing Subjects</span>
                 <span className="font-mono text-2xl font-black text-emerald-600 dark:text-emerald-400">
-                  {SUBJECTS.filter((s) => (subjectScores[s.code]?.score || 70) >= 75).length} / 8
+                  {SUBJECTS.filter((s) => (subjectScores[s.code]?.score || 0) >= 75).length} / 8
                 </span>
                 <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">Core PPL(H) Syllabi</span>
               </div>
@@ -308,7 +403,7 @@ export function StudentPerformanceDossierModal({
             {/* 8 Subjects Grid */}
             <div className="grid sm:grid-cols-2 gap-3.5">
               {SUBJECTS.map((sub) => {
-                const scoreData = subjectScores[sub.code] || { score: 72, hours: 2.0 };
+                const scoreData = subjectScores[sub.code] || { score: 0, hours: 0 };
                 const isPassing = scoreData.score >= 75;
                 const attemptsCount = allSessions.filter((s: TestSession) => s.subject_code === sub.code).length;
 

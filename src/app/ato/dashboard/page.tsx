@@ -20,10 +20,12 @@ import {
 } from "lucide-react";
 import { formatScoreBg } from "@/lib/utils";
 import { TelemetryManager } from "@/lib/telemetry";
+import { StudentPerformanceDossierModal } from "@/components/dossier/StudentPerformanceDossierModal";
 
 export default function AtoDashboardPage() {
   const [students, setStudents] = React.useState(getAtoStudents);
   const [activeAto, setActiveAto] = React.useState(() => UserManager.getActiveAtoUser());
+  const [dossierStudent, setDossierStudent] = React.useState<any | null>(null);
   const canAddStudents = activeAto ? activeAto.canAddUsers !== false : true;
 
   React.useEffect(() => {
@@ -202,7 +204,15 @@ export default function AtoDashboardPage() {
                 return (
                   <tr key={student.id} className="hover:bg-slate-50/80 transition-colors">
                     <td className="py-4 px-6">
-                      <div className="font-bold text-slate-900 text-sm">{student.name}</div>
+                      <button
+                        type="button"
+                        onClick={() => setDossierStudent(student)}
+                        className="font-bold text-slate-900 text-sm hover:text-cyan-600 transition-colors flex items-center gap-1.5 cursor-pointer text-left group"
+                        title="Click cadet name to view 8-subject performance & test records"
+                      >
+                        <span className="group-hover:underline">{student.name}</span>
+                        <ExternalLink className="w-3 h-3 text-slate-400 group-hover:text-cyan-500 opacity-60" />
+                      </button>
                       <div className="text-[11px] text-slate-500 font-mono">{student.email}</div>
                     </td>
                     <td className="py-4 px-4 font-mono text-slate-600">
@@ -252,6 +262,13 @@ export default function AtoDashboardPage() {
           </table>
         </div>
       </div>
+
+      {/* Student Performance Dossier Modal (8 Core PPL-H Subjects & Test Records) */}
+      <StudentPerformanceDossierModal
+        student={dossierStudent}
+        isOpen={!!dossierStudent}
+        onClose={() => setDossierStudent(null)}
+      />
     </div>
   );
 }

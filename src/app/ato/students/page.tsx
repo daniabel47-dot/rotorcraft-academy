@@ -63,7 +63,7 @@ export default function AtoStudentsPage() {
   const [hasCopiedEmail, setHasCopiedEmail] = useState(false);
   const [hasCopiedCreds, setHasCopiedCreds] = useState(false);
   const [viewingPasswordStudentId, setViewingPasswordStudentId] = useState<string | null>(null);
-  const [dossierStudent, setDossierStudent] = useState<UserProfile | null>(null);
+  const [dossierStudent, setDossierStudent] = useState<AtoStudentSummary | UserProfile | any | null>(null);
 
   // Subject Management & Validation State
   const [inviteEmailError, setInviteEmailError] = useState<string | null>(null);
@@ -759,7 +759,15 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
               <div key={st.id} className="p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h4 className="font-bold text-slate-900 dark:text-slate-100 text-base">{st.name}</h4>
+                    <button
+                      type="button"
+                      onClick={() => setDossierStudent(st)}
+                      className="font-bold text-slate-900 dark:text-slate-100 text-base hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors flex items-center gap-1.5 cursor-pointer text-left group"
+                      title="Click cadet name to view 8-subject performance & test records"
+                    >
+                      <span className="group-hover:underline">{st.name}</span>
+                      <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-cyan-500 opacity-60" />
+                    </button>
                     {isRevoked ? (
                       <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded bg-red-100 dark:bg-red-950/80 text-red-800 dark:text-red-300">
                         REVOKED
@@ -885,6 +893,17 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                       <span>View Email</span>
                     </button>
                   )}
+
+                  {/* View Subject Performance & Test Records Button */}
+                  <button
+                    type="button"
+                    onClick={() => setDossierStudent(st)}
+                    className="px-3 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-950 dark:text-cyan-300 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                    title="View 8-subject performance & test attempt records"
+                  >
+                    <BookOpen className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                    <span>Subject Records</span>
+                  </button>
 
                   {isCleared && (
                     <Link
@@ -1015,6 +1034,13 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
           </div>
         </ModalPortal>
       )}
+
+      {/* Student Performance Dossier Modal (8 Core PPL-H Subjects & Test Records) */}
+      <StudentPerformanceDossierModal
+        student={dossierStudent}
+        isOpen={!!dossierStudent}
+        onClose={() => setDossierStudent(null)}
+      />
     </div>
   );
 }

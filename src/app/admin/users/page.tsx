@@ -790,6 +790,17 @@ export default function AdminUsersPage() {
                             </>
                           )}
 
+                          {/* View Student Subject Performance & Test Records Button */}
+                          {user.role === "STUDENT" && (
+                            <button
+                              onClick={() => setDossierStudent(user)}
+                              title="View student subject performance & test records"
+                              className="p-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-950 dark:text-cyan-300 transition-colors cursor-pointer"
+                            >
+                              <BookOpen className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                            </button>
+                          )}
+
                           {/* Quick Extend Pass Button */}
                           <button
                             onClick={() => setExtendModalUser(user)}

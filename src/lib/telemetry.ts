@@ -376,6 +376,516 @@ export const DEFAULT_TEST_SESSIONS: TestSession[] = [
   },
 ];
 
+// Seeded sessions and scores for ATO cadet roster personas (usr_student_02, usr_student_03, usr_student_04)
+export const CADET_SEEDED_SESSIONS: Record<string, TestSession[]> = {
+  usr_student_01: DEFAULT_TEST_SESSIONS,
+  usr_student_02: [
+    {
+      session_id: "MOCK-NK-01",
+      user_id: "usr_student_02",
+      mode: "MOCK",
+      subject_code: "POF_H",
+      started_at: "2026-11-12T14:00:00Z",
+      completed_at: "2026-11-12T14:48:00Z",
+      time_limit_seconds: 3000,
+      total_questions: 6,
+      score_percentage: 84.0,
+      passed: true,
+      answers: [],
+      sub_topic_breakdown: {
+        "Dissymmetry of Lift & Blade Flapping": { total: 2, correct: 2 },
+        "Vortex Ring State (Settling with Power)": { total: 2, correct: 2 },
+        "Mast Bumping & Ground Resonance": { total: 2, correct: 1 },
+      },
+    },
+    {
+      session_id: "PRAC-NK-02",
+      user_id: "usr_student_02",
+      mode: "PRACTICE",
+      subject_code: "POF_H",
+      started_at: "2026-11-09T10:15:00Z",
+      completed_at: "2026-11-09T10:45:00Z",
+      time_limit_seconds: 2400,
+      total_questions: 6,
+      score_percentage: 80.0,
+      passed: true,
+      answers: [],
+      sub_topic_breakdown: {
+        "Dissymmetry of Lift & Blade Flapping": { total: 2, correct: 2 },
+        "Vortex Ring State (Settling with Power)": { total: 2, correct: 1 },
+        "Mast Bumping & Ground Resonance": { total: 2, correct: 2 },
+      },
+    },
+    {
+      session_id: "MOCK-NK-03",
+      user_id: "usr_student_02",
+      mode: "MOCK",
+      subject_code: "ATG_H",
+      started_at: "2026-11-11T11:00:00Z",
+      completed_at: "2026-11-11T11:42:00Z",
+      time_limit_seconds: 2700,
+      total_questions: 5,
+      score_percentage: 85.0,
+      passed: true,
+      answers: [],
+      sub_topic_breakdown: {
+        "Drivetrain, Gearboxes & Clutches": { total: 3, correct: 3 },
+        "Piston Powerplants (Lycoming O-320/O-360)": { total: 2, correct: 1 },
+      },
+    },
+    {
+      session_id: "MOCK-NK-04",
+      user_id: "usr_student_02",
+      mode: "MOCK",
+      subject_code: "FPP_H",
+      started_at: "2026-11-10T09:30:00Z",
+      completed_at: "2026-11-10T10:12:00Z",
+      time_limit_seconds: 2700,
+      total_questions: 5,
+      score_percentage: 78.0,
+      passed: true,
+      answers: [],
+      sub_topic_breakdown: {
+        "Height-Velocity Diagram (Dead Man's Curve)": { total: 3, correct: 2 },
+        "Lateral Weight & Balance & Fuel Burn": { total: 2, correct: 2 },
+      },
+    },
+    {
+      session_id: "MOCK-NK-05",
+      user_id: "usr_student_02",
+      mode: "MOCK",
+      subject_code: "ALW_H",
+      started_at: "2026-11-12T08:00:00Z",
+      completed_at: "2026-11-12T08:40:00Z",
+      time_limit_seconds: 2700,
+      total_questions: 6,
+      score_percentage: 88.0,
+      passed: true,
+      answers: [],
+      sub_topic_breakdown: {
+        "General Operating Rules (CAR Part 91)": { total: 3, correct: 3 },
+        "Helicopter Specific Operations & Helipads": { total: 3, correct: 2 },
+      },
+    },
+    {
+      session_id: "MOCK-NK-06",
+      user_id: "usr_student_02",
+      mode: "MOCK",
+      subject_code: "MET_H",
+      started_at: "2026-11-11T15:00:00Z",
+      completed_at: "2026-11-11T15:38:00Z",
+      time_limit_seconds: 2400,
+      total_questions: 5,
+      score_percentage: 80.0,
+      passed: true,
+      answers: [],
+      sub_topic_breakdown: {
+        "Fog Classification & Rotor Blade Icing": { total: 3, correct: 2 },
+        "Wind Systems, Microbursts & Mountain Waves": { total: 2, correct: 2 },
+      },
+    },
+    {
+      session_id: "MOCK-NK-07",
+      user_id: "usr_student_02",
+      mode: "MOCK",
+      subject_code: "HP_H",
+      started_at: "2026-11-08T13:00:00Z",
+      completed_at: "2026-11-08T13:30:00Z",
+      time_limit_seconds: 2400,
+      total_questions: 5,
+      score_percentage: 86.0,
+      passed: true,
+      answers: [],
+      sub_topic_breakdown: {
+        "Vestibular & Visual Illusions": { total: 3, correct: 3 },
+        "Aviation Hypoxia & Hyperventilation": { total: 2, correct: 1 },
+      },
+    },
+    {
+      session_id: "MOCK-NK-08",
+      user_id: "usr_student_02",
+      mode: "MOCK",
+      subject_code: "NAV_H",
+      started_at: "2026-11-10T14:00:00Z",
+      completed_at: "2026-11-10T14:45:00Z",
+      time_limit_seconds: 3000,
+      total_questions: 6,
+      score_percentage: 79.0,
+      passed: true,
+      answers: [],
+      sub_topic_breakdown: {
+        "Magnetism, Variation & Compass Errors": { total: 3, correct: 2 },
+        "Dead Reckoning & E6B Computer Navigation": { total: 3, correct: 3 },
+      },
+    },
+    {
+      session_id: "MOCK-NK-09",
+      user_id: "usr_student_02",
+      mode: "MOCK",
+      subject_code: "COM_H",
+      started_at: "2026-11-12T16:00:00Z",
+      completed_at: "2026-11-12T16:25:00Z",
+      time_limit_seconds: 2100,
+      total_questions: 5,
+      score_percentage: 92.0,
+      passed: true,
+      answers: [],
+      sub_topic_breakdown: {
+        "Helicopter Aerodrome & Off-Field Callouts": { total: 3, correct: 3 },
+        "Emergency Distress & Urgency Phraseology": { total: 2, correct: 2 },
+      },
+    },
+  ],
+  usr_student_03: [
+    {
+      session_id: "MOCK-LO-01",
+      user_id: "usr_student_03",
+      mode: "MOCK",
+      subject_code: "POF_H",
+      started_at: "2026-11-10T11:00:00Z",
+      completed_at: "2026-11-10T11:50:00Z",
+      time_limit_seconds: 3000,
+      total_questions: 6,
+      score_percentage: 64.0,
+      passed: false,
+      answers: [],
+      sub_topic_breakdown: {
+        "Dissymmetry of Lift & Blade Flapping": { total: 2, correct: 1 },
+        "Vortex Ring State (Settling with Power)": { total: 2, correct: 1 },
+        "Mast Bumping & Ground Resonance": { total: 2, correct: 1 },
+      },
+    },
+    {
+      session_id: "PRAC-LO-02",
+      user_id: "usr_student_03",
+      mode: "PRACTICE",
+      subject_code: "POF_H",
+      started_at: "2026-11-06T14:30:00Z",
+      completed_at: "2026-11-06T15:05:00Z",
+      time_limit_seconds: 2400,
+      total_questions: 6,
+      score_percentage: 58.0,
+      passed: false,
+      answers: [],
+      sub_topic_breakdown: {
+        "Dissymmetry of Lift & Blade Flapping": { total: 2, correct: 1 },
+        "Vortex Ring State (Settling with Power)": { total: 2, correct: 1 },
+        "Mast Bumping & Ground Resonance": { total: 2, correct: 0 },
+      },
+    },
+    {
+      session_id: "MOCK-LO-03",
+      user_id: "usr_student_03",
+      mode: "MOCK",
+      subject_code: "ATG_H",
+      started_at: "2026-11-08T10:00:00Z",
+      completed_at: "2026-11-08T10:45:00Z",
+      time_limit_seconds: 2700,
+      total_questions: 5,
+      score_percentage: 70.0,
+      passed: false,
+      answers: [],
+      sub_topic_breakdown: {
+        "Drivetrain, Gearboxes & Clutches": { total: 2, correct: 2 },
+        "Piston Powerplants (Lycoming O-320/O-360)": { total: 3, correct: 1 },
+      },
+    },
+    {
+      session_id: "MOCK-LO-04",
+      user_id: "usr_student_03",
+      mode: "MOCK",
+      subject_code: "FPP_H",
+      started_at: "2026-11-09T13:00:00Z",
+      completed_at: "2026-11-09T13:45:00Z",
+      time_limit_seconds: 2700,
+      total_questions: 5,
+      score_percentage: 62.0,
+      passed: false,
+      answers: [],
+      sub_topic_breakdown: {
+        "Height-Velocity Diagram (Dead Man's Curve)": { total: 3, correct: 1 },
+        "Lateral Weight & Balance & Fuel Burn": { total: 2, correct: 1 },
+      },
+    },
+    {
+      session_id: "MOCK-LO-05",
+      user_id: "usr_student_03",
+      mode: "MOCK",
+      subject_code: "ALW_H",
+      started_at: "2026-11-11T16:00:00Z",
+      completed_at: "2026-11-11T16:40:00Z",
+      time_limit_seconds: 2700,
+      total_questions: 6,
+      score_percentage: 74.0,
+      passed: false,
+      answers: [],
+      sub_topic_breakdown: {
+        "General Operating Rules (CAR Part 91)": { total: 3, correct: 2 },
+        "Helicopter Specific Operations & Helipads": { total: 3, correct: 2 },
+      },
+    },
+    {
+      session_id: "MOCK-LO-06",
+      user_id: "usr_student_03",
+      mode: "MOCK",
+      subject_code: "MET_H",
+      started_at: "2026-11-07T09:00:00Z",
+      completed_at: "2026-11-07T09:35:00Z",
+      time_limit_seconds: 2400,
+      total_questions: 5,
+      score_percentage: 66.0,
+      passed: false,
+      answers: [],
+      sub_topic_breakdown: {
+        "Fog Classification & Rotor Blade Icing": { total: 3, correct: 2 },
+        "Wind Systems, Microbursts & Mountain Waves": { total: 2, correct: 1 },
+      },
+    },
+    {
+      session_id: "MOCK-LO-07",
+      user_id: "usr_student_03",
+      mode: "MOCK",
+      subject_code: "HP_H",
+      started_at: "2026-11-11T14:00:00Z",
+      completed_at: "2026-11-11T14:30:00Z",
+      time_limit_seconds: 2400,
+      total_questions: 5,
+      score_percentage: 75.0,
+      passed: true,
+      answers: [],
+      sub_topic_breakdown: {
+        "Vestibular & Visual Illusions": { total: 3, correct: 2 },
+        "Aviation Hypoxia & Hyperventilation": { total: 2, correct: 2 },
+      },
+    },
+    {
+      session_id: "MOCK-LO-08",
+      user_id: "usr_student_03",
+      mode: "MOCK",
+      subject_code: "NAV_H",
+      started_at: "2026-11-12T10:00:00Z",
+      completed_at: "2026-11-12T10:48:00Z",
+      time_limit_seconds: 3000,
+      total_questions: 6,
+      score_percentage: 60.0,
+      passed: false,
+      answers: [],
+      sub_topic_breakdown: {
+        "Magnetism, Variation & Compass Errors": { total: 3, correct: 1 },
+        "Dead Reckoning & E6B Computer Navigation": { total: 3, correct: 2 },
+      },
+    },
+    {
+      session_id: "MOCK-LO-09",
+      user_id: "usr_student_03",
+      mode: "MOCK",
+      subject_code: "COM_H",
+      started_at: "2026-11-10T15:00:00Z",
+      completed_at: "2026-11-10T15:25:00Z",
+      time_limit_seconds: 2100,
+      total_questions: 5,
+      score_percentage: 76.0,
+      passed: true,
+      answers: [],
+      sub_topic_breakdown: {
+        "Helicopter Aerodrome & Off-Field Callouts": { total: 3, correct: 2 },
+        "Emergency Distress & Urgency Phraseology": { total: 2, correct: 2 },
+      },
+    },
+  ],
+  usr_student_04: [
+    {
+      session_id: "MOCK-PD-01",
+      user_id: "usr_student_04",
+      mode: "MOCK",
+      subject_code: "POF_H",
+      started_at: "2026-11-11T13:00:00Z",
+      completed_at: "2026-11-11T13:46:00Z",
+      time_limit_seconds: 3000,
+      total_questions: 6,
+      score_percentage: 72.0,
+      passed: false,
+      answers: [],
+      sub_topic_breakdown: {
+        "Dissymmetry of Lift & Blade Flapping": { total: 2, correct: 2 },
+        "Vortex Ring State (Settling with Power)": { total: 2, correct: 1 },
+        "Mast Bumping & Ground Resonance": { total: 2, correct: 1 },
+      },
+    },
+    {
+      session_id: "PRAC-PD-02",
+      user_id: "usr_student_04",
+      mode: "PRACTICE",
+      subject_code: "POF_H",
+      started_at: "2026-11-08T10:00:00Z",
+      completed_at: "2026-11-08T10:35:00Z",
+      time_limit_seconds: 2400,
+      total_questions: 6,
+      score_percentage: 68.0,
+      passed: false,
+      answers: [],
+      sub_topic_breakdown: {
+        "Dissymmetry of Lift & Blade Flapping": { total: 2, correct: 1 },
+        "Vortex Ring State (Settling with Power)": { total: 2, correct: 1 },
+        "Mast Bumping & Ground Resonance": { total: 2, correct: 1 },
+      },
+    },
+    {
+      session_id: "MOCK-PD-03",
+      user_id: "usr_student_04",
+      mode: "MOCK",
+      subject_code: "ATG_H",
+      started_at: "2026-11-10T10:00:00Z",
+      completed_at: "2026-11-10T10:40:00Z",
+      time_limit_seconds: 2700,
+      total_questions: 5,
+      score_percentage: 76.0,
+      passed: true,
+      answers: [],
+      sub_topic_breakdown: {
+        "Drivetrain, Gearboxes & Clutches": { total: 2, correct: 2 },
+        "Piston Powerplants (Lycoming O-320/O-360)": { total: 3, correct: 2 },
+      },
+    },
+    {
+      session_id: "MOCK-PD-04",
+      user_id: "usr_student_04",
+      mode: "MOCK",
+      subject_code: "FPP_H",
+      started_at: "2026-11-09T11:00:00Z",
+      completed_at: "2026-11-09T11:42:00Z",
+      time_limit_seconds: 2700,
+      total_questions: 5,
+      score_percentage: 70.0,
+      passed: false,
+      answers: [],
+      sub_topic_breakdown: {
+        "Height-Velocity Diagram (Dead Man's Curve)": { total: 3, correct: 2 },
+        "Lateral Weight & Balance & Fuel Burn": { total: 2, correct: 1 },
+      },
+    },
+    {
+      session_id: "MOCK-PD-05",
+      user_id: "usr_student_04",
+      mode: "MOCK",
+      subject_code: "ALW_H",
+      started_at: "2026-11-12T09:00:00Z",
+      completed_at: "2026-11-12T09:38:00Z",
+      time_limit_seconds: 2700,
+      total_questions: 6,
+      score_percentage: 80.0,
+      passed: true,
+      answers: [],
+      sub_topic_breakdown: {
+        "General Operating Rules (CAR Part 91)": { total: 3, correct: 2 },
+        "Helicopter Specific Operations & Helipads": { total: 3, correct: 3 },
+      },
+    },
+    {
+      session_id: "MOCK-PD-06",
+      user_id: "usr_student_04",
+      mode: "MOCK",
+      subject_code: "MET_H",
+      started_at: "2026-11-11T16:00:00Z",
+      completed_at: "2026-11-11T16:35:00Z",
+      time_limit_seconds: 2400,
+      total_questions: 5,
+      score_percentage: 74.0,
+      passed: false,
+      answers: [],
+      sub_topic_breakdown: {
+        "Fog Classification & Rotor Blade Icing": { total: 3, correct: 2 },
+        "Wind Systems, Microbursts & Mountain Waves": { total: 2, correct: 1 },
+      },
+    },
+    {
+      session_id: "MOCK-PD-07",
+      user_id: "usr_student_04",
+      mode: "MOCK",
+      subject_code: "HP_H",
+      started_at: "2026-11-10T14:30:00Z",
+      completed_at: "2026-11-10T15:00:00Z",
+      time_limit_seconds: 2400,
+      total_questions: 5,
+      score_percentage: 78.0,
+      passed: true,
+      answers: [],
+      sub_topic_breakdown: {
+        "Vestibular & Visual Illusions": { total: 3, correct: 2 },
+        "Aviation Hypoxia & Hyperventilation": { total: 2, correct: 2 },
+      },
+    },
+    {
+      session_id: "MOCK-PD-08",
+      user_id: "usr_student_04",
+      mode: "MOCK",
+      subject_code: "NAV_H",
+      started_at: "2026-11-09T08:00:00Z",
+      completed_at: "2026-11-09T08:44:00Z",
+      time_limit_seconds: 3000,
+      total_questions: 6,
+      score_percentage: 71.0,
+      passed: false,
+      answers: [],
+      sub_topic_breakdown: {
+        "Magnetism, Variation & Compass Errors": { total: 3, correct: 2 },
+        "Dead Reckoning & E6B Computer Navigation": { total: 3, correct: 2 },
+      },
+    },
+    {
+      session_id: "MOCK-PD-09",
+      user_id: "usr_student_04",
+      mode: "MOCK",
+      subject_code: "COM_H",
+      started_at: "2026-11-12T11:00:00Z",
+      completed_at: "2026-11-12T11:22:00Z",
+      time_limit_seconds: 2100,
+      total_questions: 5,
+      score_percentage: 82.0,
+      passed: true,
+      answers: [],
+      sub_topic_breakdown: {
+        "Helicopter Aerodrome & Off-Field Callouts": { total: 3, correct: 3 },
+        "Emergency Distress & Urgency Phraseology": { total: 2, correct: 1 },
+      },
+    },
+  ],
+};
+
+const SEEDED_STUDENT_SUBJECT_SCORES: Record<string, Record<SubjectCode, SubjectScoreTelemetry>> = {
+  usr_student_01: DEFAULT_SUBJECT_SCORES,
+  usr_student_02: {
+    POF_H: { code: "POF_H", score: 84, hours: 16.0, totalAnswered: 52 },
+    ATG_H: { code: "ATG_H", score: 85, hours: 10.5, totalAnswered: 44 },
+    FPP_H: { code: "FPP_H", score: 78, hours: 7.2, totalAnswered: 35 },
+    ALW_H: { code: "ALW_H", score: 88, hours: 6.0, totalAnswered: 30 },
+    MET_H: { code: "MET_H", score: 80, hours: 6.8, totalAnswered: 32 },
+    HP_H: { code: "HP_H", score: 86, hours: 4.5, totalAnswered: 22 },
+    NAV_H: { code: "NAV_H", score: 79, hours: 9.0, totalAnswered: 38 },
+    COM_H: { code: "COM_H", score: 92, hours: 3.5, totalAnswered: 18 },
+  },
+  usr_student_03: {
+    POF_H: { code: "POF_H", score: 64, hours: 6.0, totalAnswered: 22 },
+    ATG_H: { code: "ATG_H", score: 70, hours: 4.5, totalAnswered: 18 },
+    FPP_H: { code: "FPP_H", score: 62, hours: 3.8, totalAnswered: 15 },
+    ALW_H: { code: "ALW_H", score: 74, hours: 3.2, totalAnswered: 16 },
+    MET_H: { code: "MET_H", score: 66, hours: 3.5, totalAnswered: 14 },
+    HP_H: { code: "HP_H", score: 75, hours: 2.2, totalAnswered: 12 },
+    NAV_H: { code: "NAV_H", score: 60, hours: 4.0, totalAnswered: 16 },
+    COM_H: { code: "COM_H", score: 76, hours: 2.0, totalAnswered: 10 },
+  },
+  usr_student_04: {
+    POF_H: { code: "POF_H", score: 72, hours: 11.0, totalAnswered: 36 },
+    ATG_H: { code: "ATG_H", score: 76, hours: 7.5, totalAnswered: 28 },
+    FPP_H: { code: "FPP_H", score: 70, hours: 5.5, totalAnswered: 24 },
+    ALW_H: { code: "ALW_H", score: 80, hours: 4.2, totalAnswered: 20 },
+    MET_H: { code: "MET_H", score: 74, hours: 4.8, totalAnswered: 22 },
+    HP_H: { code: "HP_H", score: 78, hours: 3.0, totalAnswered: 16 },
+    NAV_H: { code: "NAV_H", score: 71, hours: 6.5, totalAnswered: 26 },
+    COM_H: { code: "COM_H", score: 82, hours: 2.5, totalAnswered: 14 },
+  },
+};
+
 export class TelemetryManager {
   private static isBrowser(): boolean {
     return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
@@ -513,12 +1023,19 @@ export class TelemetryManager {
   public static getSubjectScores(userId?: string): Record<SubjectCode, SubjectScoreTelemetry> {
     const uid = userId || this.getActiveUserId();
     if (!this.isBrowser()) {
+      if (SEEDED_STUDENT_SUBJECT_SCORES[uid]) {
+        return { ...SEEDED_STUDENT_SUBJECT_SCORES[uid] };
+      }
       return uid === "usr_student_01" ? { ...DEFAULT_SUBJECT_SCORES } : { ...EMPTY_SUBJECT_SCORES };
     }
     try {
       const key = this.getUserKey(STORAGE_KEYS.SUBJECT_SCORES, uid);
       const raw = localStorage.getItem(key);
       if (raw) return JSON.parse(raw);
+
+      if (SEEDED_STUDENT_SUBJECT_SCORES[uid]) {
+        return { ...SEEDED_STUDENT_SUBJECT_SCORES[uid] };
+      }
 
       if (uid === "usr_student_01") {
         const legacy = localStorage.getItem(STORAGE_KEYS.SUBJECT_SCORES);
@@ -529,6 +1046,9 @@ export class TelemetryManager {
       // New users have strictly 0 baseline for all subjects until tests are taken
       return { ...EMPTY_SUBJECT_SCORES };
     } catch {
+      if (SEEDED_STUDENT_SUBJECT_SCORES[uid]) {
+        return { ...SEEDED_STUDENT_SUBJECT_SCORES[uid] };
+      }
       return uid === "usr_student_01" ? { ...DEFAULT_SUBJECT_SCORES } : { ...EMPTY_SUBJECT_SCORES };
     }
   }
@@ -562,12 +1082,19 @@ export class TelemetryManager {
   public static getTestSessions(userId?: string): TestSession[] {
     const uid = userId || this.getActiveUserId();
     if (!this.isBrowser()) {
+      if (CADET_SEEDED_SESSIONS[uid]) {
+        return CADET_SEEDED_SESSIONS[uid];
+      }
       return uid === "usr_student_01" ? DEFAULT_TEST_SESSIONS : [];
     }
     try {
       const key = this.getUserKey(STORAGE_KEYS.TEST_SESSIONS, uid);
       const raw = localStorage.getItem(key);
       if (raw) return JSON.parse(raw);
+
+      if (CADET_SEEDED_SESSIONS[uid]) {
+        return CADET_SEEDED_SESSIONS[uid];
+      }
 
       if (uid === "usr_student_01") {
         const legacy = localStorage.getItem(STORAGE_KEYS.TEST_SESSIONS);
@@ -577,6 +1104,9 @@ export class TelemetryManager {
 
       return [];
     } catch {
+      if (CADET_SEEDED_SESSIONS[uid]) {
+        return CADET_SEEDED_SESSIONS[uid];
+      }
       return uid === "usr_student_01" ? DEFAULT_TEST_SESSIONS : [];
     }
   }
@@ -591,9 +1121,11 @@ export class TelemetryManager {
     const all = this.getTestSessions(uid);
     let matching = all.filter((s) => s.subject_code === subjectCode);
 
-    // If none found in storage for this subject and usr_student_01, fall back to baseline seeded sessions
+    // If none found in storage for this subject, fall back to seeded sessions if available
     if (matching.length === 0) {
-      if (uid === "usr_student_01") {
+      if (CADET_SEEDED_SESSIONS[uid]) {
+        matching = CADET_SEEDED_SESSIONS[uid].filter((s) => s.subject_code === subjectCode);
+      } else if (uid === "usr_student_01") {
         matching = DEFAULT_TEST_SESSIONS.filter((s) => s.subject_code === subjectCode);
       } else {
         return [];
