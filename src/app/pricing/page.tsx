@@ -429,8 +429,8 @@ export default function PricingPage() {
 
       {/* CHECKOUT MODAL (Screen-Centered via ModalPortal) */}
       {activePlanForCheckout && (
-        <ModalPortal>
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-lg w-full p-6 sm:p-7 max-h-[92vh] overflow-y-auto animate-fadeIn">
+        <ModalPortal isOpen={!!activePlanForCheckout} onClose={() => setActivePlanForCheckout(null)} maxWidth="max-w-lg">
+          <div className="relative p-6 sm:p-7">
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-4 mb-4 border-b border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-2.5">
@@ -608,8 +608,8 @@ export default function PricingPage() {
 
       {/* PURCHASE RECEIPT MODAL (Screen-Centered via ModalPortal) */}
       {purchaseReceipt && (
-        <ModalPortal>
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-xl w-full p-6 sm:p-7 max-h-[92vh] overflow-y-auto animate-fadeIn">
+        <ModalPortal isOpen={!!purchaseReceipt} onClose={() => setPurchaseReceipt(null)} maxWidth="max-w-xl">
+          <div className="relative p-6 sm:p-7">
             <div className="flex items-center gap-3 pb-4 mb-4 border-b border-slate-200 dark:border-slate-800">
               <div className="w-12 h-12 rounded-xl bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold">
                 <CheckCircle2 className="w-7 h-7" />

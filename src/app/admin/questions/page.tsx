@@ -8,6 +8,7 @@ import { Question, SubjectCode, QuestionOption, UserProfile } from "@/types";
 import { QuestionBankManager } from "@/lib/questionBank";
 import { UserManager } from "@/lib/userManager";
 import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
+import { ModalPortal } from "@/components/ui/ModalPortal";
 import { 
   Database, 
   Plus, 
@@ -1229,8 +1230,8 @@ export default function AdminQuestionsPage() {
 
       {/* Manual Question Creator & Bulk Upload Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-indigo-950/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col animate-fadeIn">
+        <ModalPortal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} maxWidth="max-w-3xl">
+          <div className="relative flex flex-col">
             {/* Modal Header */}
             <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <div>
@@ -1817,13 +1818,13 @@ export default function AdminQuestionsPage() {
               )}
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       {/* Deactivate / Remove Question Reason Logging Modal */}
       {isDeactivateModalOpen && questionToDeactivate && (
-        <div className="fixed inset-0 z-50 bg-indigo-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-2xl max-w-lg w-full overflow-hidden animate-fadeIn">
+        <ModalPortal isOpen={isDeactivateModalOpen} onClose={() => setIsDeactivateModalOpen(false)} maxWidth="max-w-lg">
+          <div className="relative overflow-hidden">
             {/* Header */}
             <div className="p-5 border-b border-canvas-border dark:border-slate-800 flex items-center justify-between bg-rose-50/60 dark:bg-rose-950/30">
               <div className="flex items-center gap-2.5">
@@ -1950,7 +1951,7 @@ export default function AdminQuestionsPage() {
               </div>
             </form>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );

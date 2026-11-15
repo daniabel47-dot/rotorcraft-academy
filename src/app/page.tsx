@@ -433,8 +433,8 @@ export default function HomePage() {
 
       {/* POPUP SIMULATOR MODAL (Screen-Centered via ModalPortal, Resets Completely, Non-Persistent) */}
       {simulatorMode && (
-        <ModalPortal>
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-2xl w-full p-6 sm:p-7 max-h-[92vh] overflow-y-auto animate-fadeIn">
+        <ModalPortal isOpen={!!simulatorMode} onClose={handleCloseSimulator} maxWidth="max-w-2xl">
+          <div className="relative p-6 sm:p-7">
             {/* Header */}
             <div className="flex items-center justify-between pb-4 mb-4 border-b border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-2.5">

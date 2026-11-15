@@ -21,7 +21,8 @@ import {
   Sparkles,
   TrendingUp,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Check
 } from "lucide-react";
 import { formatScoreBg, shuffleQuestionsWithOptions } from "@/lib/utils";
 
@@ -97,6 +98,9 @@ export default function WeakAreaDrillPage() {
   };
 
   const handleRequestComplete = () => {
+    if (currentIndex !== drillQuestions.length - 1) {
+      return;
+    }
     const unanswered = drillQuestions.filter((q) => !submittedAnswers[q.question_id]).length;
     if (unanswered > 0) {
       setShowUnansweredWarning(true);
@@ -328,9 +332,19 @@ export default function WeakAreaDrillPage() {
 
         <button
           onClick={handleRequestComplete}
-          className="px-4 py-2 rounded-lg bg-indigo-900 text-cyan-400 font-bold text-xs hover:bg-indigo-800 transition-colors"
+          disabled={currentIndex !== drillQuestions.length - 1}
+          title={
+            currentIndex === drillQuestions.length - 1
+              ? "Complete and grade this drill session"
+              : `Submit & Grade is available on the final question (Question ${drillQuestions.length})`
+          }
+          className={`px-4 py-2 rounded-lg font-bold text-xs transition-colors ${
+            currentIndex === drillQuestions.length - 1
+              ? "bg-indigo-900 text-cyan-400 hover:bg-indigo-800 cursor-pointer shadow-glow ring-2 ring-cyan-400"
+              : "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed opacity-40"
+          }`}
         >
-          Complete Drill Session
+          Submit & Grade Drill
         </button>
       </div>
 
@@ -361,14 +375,34 @@ export default function WeakAreaDrillPage() {
               <span>Previous</span>
             </button>
 
-            <button
-              onClick={handleNextQuestion}
-              disabled={currentIndex === drillQuestions.length - 1}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 disabled:opacity-40 text-cyan-400 text-xs font-bold transition-colors shadow-xs"
-            >
-              <span>Next</span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={handleRequestComplete}
+                disabled={currentIndex !== drillQuestions.length - 1}
+                title={
+                  currentIndex === drillQuestions.length - 1
+                    ? "Complete and grade this drill session"
+                    : `Submit & Grade is available on the final question (Question ${drillQuestions.length})`
+                }
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-sm ${
+                  currentIndex === drillQuestions.length - 1
+                    ? "bg-indigo-900 text-cyan-400 hover:bg-indigo-800 cursor-pointer shadow-glow ring-2 ring-cyan-400"
+                    : "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed opacity-40"
+                }`}
+              >
+                <Check className="w-4 h-4" />
+                <span>Submit & Grade Drill</span>
+              </button>
+
+              <button
+                onClick={handleNextQuestion}
+                disabled={currentIndex === drillQuestions.length - 1}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 disabled:opacity-40 text-cyan-400 text-xs font-bold transition-colors shadow-xs"
+              >
+                <span>Next</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
       )}

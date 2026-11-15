@@ -53,12 +53,12 @@ export function ExamResultModal({
 
   return (
     <ModalPortal isOpen={true} onClose={handleDismiss} maxWidth="max-w-2xl">
-      <div className="relative p-6 sm:p-8 max-h-[90vh] overflow-y-auto">
+      <div className="relative p-6 sm:p-8">
         {/* Top-Right Dismiss Button */}
         <button
           type="button"
           onClick={handleDismiss}
-          className="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-slate-800 dark:hover:text-white bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition-colors z-20 cursor-pointer shadow-xs"
+          className="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-slate-800 dark:hover:text-white bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition-colors z-30 cursor-pointer shadow-xs"
           title="Close Exam Results (Esc)"
           aria-label="Close Exam Results"
         >

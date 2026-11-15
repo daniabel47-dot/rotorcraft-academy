@@ -30,6 +30,7 @@ import {
   BookOpenCheck
 } from "lucide-react";
 import { formatScoreBg } from "@/lib/utils";
+import { ModalPortal } from "@/components/ui/ModalPortal";
 
 export default function StudentDashboardPage() {
   const router = useRouter();
@@ -380,8 +381,12 @@ export default function StudentDashboardPage() {
 
       {/* Subject Test Attempts & Score Progression Modal */}
       {selectedSubjectCode && selectedSubjectObj && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-canvas-pure rounded-2xl border border-canvas-border shadow-2xl max-w-3xl w-full p-6 sm:p-7 max-h-[90vh] overflow-y-auto">
+        <ModalPortal
+          isOpen={!!(selectedSubjectCode && selectedSubjectObj)}
+          onClose={() => setSelectedSubjectCode(null)}
+          maxWidth="max-w-3xl"
+        >
+          <div className="relative p-6 sm:p-7">
             {/* Modal Top Header */}
             <div className="flex items-start justify-between pb-4 mb-5 border-b border-canvas-border">
               <div>
@@ -644,7 +649,7 @@ export default function StudentDashboardPage() {
               </button>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );

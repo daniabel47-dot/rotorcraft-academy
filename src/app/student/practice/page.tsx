@@ -278,8 +278,11 @@ function PracticeModeContent() {
     setIsPracticeSubmitted(true);
   };
 
-  // Check for unanswered questions before submitting
+  // Check for unanswered questions before submitting (Strictly restricted to the final question)
   const handleRequestFinishPracticeTest = () => {
+    if (currentIndex !== filteredQuestions.length - 1) {
+      return;
+    }
     const unanswered = filteredQuestions.filter((q) => !answers[q.question_id]).length;
     if (unanswered > 0) {
       setShowUnansweredWarning(true);
@@ -404,14 +407,23 @@ function PracticeModeContent() {
             </div>
           )}
 
-          {/* Finish & Submit Practice Test Button */}
+          {/* Submit & Grade Practice Test Button (Only clickable on last question) */}
           <button
             onClick={handleRequestFinishPracticeTest}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
-            title="Submit all practice answers and record test session results for analytics tracking"
+            disabled={currentIndex !== filteredQuestions.length - 1}
+            title={
+              currentIndex === filteredQuestions.length - 1
+                ? "Submit and grade this practice session"
+                : `Submit & Grade Test is available on the final question (Question ${filteredQuestions.length})`
+            }
+            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all shadow-sm ${
+              currentIndex === filteredQuestions.length - 1
+                ? "bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-glow ring-2 ring-emerald-400"
+                : "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed opacity-40"
+            }`}
           >
-            <Send className="w-3.5 h-3.5" />
-            <span>Finish & Submit Test</span>
+            <Check className="w-3.5 h-3.5" />
+            <span>Submit & Grade Test</span>
           </button>
 
           <button

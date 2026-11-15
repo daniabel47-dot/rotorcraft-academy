@@ -26,7 +26,8 @@ import {
   RotateCcw,
   BookOpen,
   Award,
-  Zap
+  Zap,
+  Check
 } from "lucide-react";
 
 interface FinalResults {
@@ -212,6 +213,9 @@ function MockExamContent() {
   }, [selectedSubject, activeSubjectObj, profile.id]);
 
   const handleRequestSubmitExam = useCallback(() => {
+    if (currentIndex !== examQuestionsRef.current.length - 1) {
+      return;
+    }
     const total = examQuestionsRef.current.length;
     const answered = Object.keys(userAnswersRef.current).length;
     const unanswered = Math.max(0, total - answered);
@@ -220,7 +224,7 @@ function MockExamContent() {
     } else {
       handleSubmitExam(false);
     }
-  }, [handleSubmitExam]);
+  }, [handleSubmitExam, currentIndex]);
 
   const handleReviewUnanswered = useCallback(() => {
     setShowUnansweredWarning(false);
@@ -382,13 +386,23 @@ function MockExamContent() {
             />
           )}
 
-          {/* Finish & Submit Button */}
+          {/* Submit & Grade Exam Button (Only clickable on last question) */}
           {!reviewMode && !examSubmitted && (
             <button
               onClick={handleRequestSubmitExam}
-              className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition-colors cursor-pointer"
+              disabled={currentIndex !== examQuestions.length - 1}
+              title={
+                currentIndex === examQuestions.length - 1
+                  ? "Submit and grade this examination"
+                  : `Submit & Grade Test is available on the final question (Question ${examQuestions.length})`
+              }
+              className={`px-4 py-2 rounded-lg font-bold text-xs shadow-sm transition-colors ${
+                currentIndex === examQuestions.length - 1
+                  ? "bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-glow ring-2 ring-emerald-400"
+                  : "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed opacity-40"
+              }`}
             >
-              Finish & Submit Exam
+              Submit & Grade Exam
             </button>
           )}
 
@@ -474,14 +488,36 @@ function MockExamContent() {
               <span>Previous</span>
             </button>
 
-            <button
-              onClick={() => setCurrentIndex((prev) => Math.min(examQuestions.length - 1, prev + 1))}
-              disabled={currentIndex === examQuestions.length - 1}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 disabled:opacity-40 text-cyan-400 text-xs font-bold transition-colors shadow-xs cursor-pointer"
-            >
-              <span>Next</span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-2">
+              {!reviewMode && !examSubmitted && (
+                <button
+                  onClick={handleRequestSubmitExam}
+                  disabled={currentIndex !== examQuestions.length - 1}
+                  title={
+                    currentIndex === examQuestions.length - 1
+                      ? "Submit and grade this examination"
+                      : `Submit & Grade Exam is available on the final question (Question ${examQuestions.length})`
+                  }
+                  className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-sm ${
+                    currentIndex === examQuestions.length - 1
+                      ? "bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-glow ring-2 ring-emerald-400"
+                      : "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed opacity-40"
+                  }`}
+                >
+                  <Check className="w-4 h-4" />
+                  <span>Submit & Grade Exam</span>
+                </button>
+              )}
+
+              <button
+                onClick={() => setCurrentIndex((prev) => Math.min(examQuestions.length - 1, prev + 1))}
+                disabled={currentIndex === examQuestions.length - 1}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 disabled:opacity-40 text-cyan-400 text-xs font-bold transition-colors shadow-xs cursor-pointer"
+              >
+                <span>Next</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
 

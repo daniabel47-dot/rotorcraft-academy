@@ -77,7 +77,7 @@ export function ModalPortal({
       }}
     >
       <div
-        className={`relative my-auto w-full ${maxWidth} bg-canvas-pure dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-2xl transition-all duration-200 transform scale-100 max-h-[92vh] overflow-y-auto ${className}`}
+        className={`relative mx-auto w-full ${maxWidth} bg-canvas-pure dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-2xl transition-all duration-200 transform scale-100 max-h-[92vh] overflow-y-auto ${className}`}
         onClick={(e) => e.stopPropagation()}
       >
         {children}

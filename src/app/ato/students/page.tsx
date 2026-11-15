@@ -494,8 +494,8 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
 
       {/* Dispatched Email Preview Modal */}
       {dispatchedEmail && (
-        <div className="fixed inset-0 z-50 bg-indigo-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-2xl max-w-xl w-full overflow-hidden animate-fadeIn">
+        <ModalPortal isOpen={!!dispatchedEmail} onClose={() => setDispatchedEmail(null)} maxWidth="max-w-xl">
+          <div className="relative overflow-hidden">
             {/* Header */}
             <div className="p-5 border-b border-canvas-border dark:border-slate-800 flex items-center justify-between bg-cyan-50/60 dark:bg-cyan-950/30">
               <div className="flex items-center gap-2.5">
@@ -616,7 +616,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
               </button>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       {/* Roster Cards List */}
