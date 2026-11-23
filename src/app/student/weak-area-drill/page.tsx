@@ -32,6 +32,7 @@ import { formatScoreBg, shuffleQuestionsWithOptions } from "@/lib/utils";
 export default function WeakAreaDrillPage() {
   const [drillActive, setDrillActive] = useState(false);
   const [drillCompleted, setDrillCompleted] = useState(false);
+  const [showResultModal, setShowResultModal] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, 'A' | 'B' | 'C' | 'D'>>({});
   const [submittedAnswers, setSubmittedAnswers] = useState<Record<string, boolean>>({});
@@ -124,6 +125,7 @@ export default function WeakAreaDrillPage() {
 
   const handleCompleteDrill = () => {
     setDrillCompleted(true);
+    setShowResultModal(true);
 
     // Save drill session record
     const sessionRecord: TestSession = {
@@ -418,28 +420,53 @@ export default function WeakAreaDrillPage() {
   return (
     <div className="space-y-6 animate-fadeIn pb-12 max-w-4xl mx-auto">
       {/* Top Drill Bar */}
-      <div className="bg-white rounded-2xl border border-canvas-border p-4 shadow-sm flex items-center justify-between gap-4">
+      <div className="bg-white rounded-2xl border border-canvas-border p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <span className="font-mono text-xs font-bold px-2.5 py-1 rounded bg-amber-500 text-white">
             WEAK AREA DRILL
           </span>
           <div>
             <div className="text-xs font-bold text-slate-900">
-              Focusing on &lt;75% Subtopics
+              {drillCompleted ? "Drill Completed & Logged to Telemetry" : "Focusing on <75% Subtopics"}
             </div>
             <div className="text-[11px] font-mono text-slate-500">
-              Question {currentIndex + 1} of {drillQuestions.length}
+              Question {currentIndex + 1} of {drillQuestions.length} {drillCompleted && `• Score: ${scoreResults.percentage.toFixed(0)}%`}
             </div>
           </div>
         </div>
 
-        <button
-          onClick={handleRequestComplete}
-          title="Complete and grade this drill session"
-          className="px-4 py-2 rounded-lg font-bold text-xs transition-colors bg-indigo-900 text-cyan-400 hover:bg-indigo-800 cursor-pointer shadow-glow ring-2 ring-cyan-400"
-        >
-          Submit & Grade Drill
-        </button>
+        <div className="flex items-center gap-2">
+          {drillCompleted ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowResultModal(true)}
+                className="px-3.5 py-2 rounded-lg font-bold text-xs bg-indigo-900 hover:bg-indigo-800 text-cyan-400 cursor-pointer shadow-glow"
+              >
+                View Score Breakdown
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowResultModal(false);
+                  setDrillCompleted(false);
+                  setDrillActive(false);
+                }}
+                className="px-3.5 py-2 rounded-lg font-bold text-xs border border-slate-300 hover:bg-slate-100 text-slate-700 cursor-pointer"
+              >
+                Exit Drill
+              </button>
+            </>
+          ) : (
+            <button
+              onClick={handleRequestComplete}
+              title="Complete and grade this drill session"
+              className="px-4 py-2 rounded-lg font-bold text-xs transition-colors bg-indigo-900 text-cyan-400 hover:bg-indigo-800 cursor-pointer shadow-glow ring-2 ring-cyan-400"
+            >
+              Submit & Grade Drill
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Question Card with Free Selection & Submit Answer Button */}
@@ -510,8 +537,9 @@ export default function WeakAreaDrillPage() {
       />
 
       {/* Drill Results Modal */}
-      {drillCompleted && (
+      {showResultModal && (
         <ExamResultModal
+          isOpen={showResultModal}
           scorePercentage={scoreResults.percentage}
           totalQuestions={scoreResults.total}
           correctCount={scoreResults.correct}
@@ -523,12 +551,18 @@ export default function WeakAreaDrillPage() {
             setSubmittedAnswers({});
             setCurrentIndex(0);
             setDrillCompleted(false);
+            setShowResultModal(false);
           }}
           onReviewAnswers={() => {
-            setDrillCompleted(false);
+            setShowResultModal(false);
           }}
           onClose={() => {
+            setShowResultModal(false);
+          }}
+          onExit={() => {
+            setShowResultModal(false);
             setDrillCompleted(false);
+            setDrillActive(false);
           }}
         />
       )}

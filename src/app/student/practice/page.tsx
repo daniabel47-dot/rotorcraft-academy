@@ -56,6 +56,7 @@ function PracticeModeContent() {
   // Practice Test Submission & Grading State
   const [isPracticeSubmitted, setIsPracticeSubmitted] = useState(false);
   const [isReviewMode, setIsReviewMode] = useState(false);
+  const [showResultModal, setShowResultModal] = useState(false);
   const [showUnansweredWarning, setShowUnansweredWarning] = useState(false);
   const [practiceResults, setPracticeResults] = useState<{
     percentage: number;
@@ -179,6 +180,7 @@ function PracticeModeContent() {
     setCurrentIndex(0);
     setIsReviewMode(false);
     setIsPracticeSubmitted(false);
+    setShowResultModal(false);
     setPracticeResults(null);
     sessionStartTimeRef.current = Date.now();
     setShuffledQuestions(shuffleQuestionsWithOptions(baseQuestions));
@@ -254,6 +256,8 @@ function PracticeModeContent() {
       breakdown,
     });
     setIsPracticeSubmitted(true);
+    setIsReviewMode(true);
+    setShowResultModal(true);
   };
 
   // Check for unanswered questions before submitting
@@ -454,7 +458,7 @@ function PracticeModeContent() {
 
           <div className="flex items-center gap-2 self-end sm:self-auto">
             <button
-              onClick={() => setIsPracticeSubmitted(true)}
+              onClick={() => setShowResultModal(true)}
               className="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 hover:bg-white dark:hover:bg-slate-700 font-bold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
             >
               View Score Breakdown
@@ -579,8 +583,9 @@ function PracticeModeContent() {
       />
 
       {/* Results Modal for Submitted Practice Test */}
-      {isPracticeSubmitted && practiceResults && (
+      {showResultModal && practiceResults && (
         <ExamResultModal
+          isOpen={showResultModal}
           scorePercentage={practiceResults.percentage}
           totalQuestions={practiceResults.total}
           correctCount={practiceResults.correct}
@@ -590,12 +595,13 @@ function PracticeModeContent() {
           subTopicBreakdown={practiceResults.breakdown}
           onRetake={handleResetSession}
           onReviewAnswers={() => {
-            setIsPracticeSubmitted(false);
+            setShowResultModal(false);
             setIsReviewMode(true);
           }}
           onClose={() => {
-            setIsPracticeSubmitted(false);
+            setShowResultModal(false);
           }}
+          onExit={handleResetSession}
         />
       )}
     </div>

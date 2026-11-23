@@ -38,6 +38,12 @@ export function StudentPerformanceDossierModal({
 }: StudentPerformanceDossierModalProps) {
   const [selectedSubjectCode, setSelectedSubjectCode] = useState<SubjectCode | null>(null);
 
+  React.useEffect(() => {
+    if (!isOpen) {
+      setSelectedSubjectCode(null);
+    }
+  }, [isOpen]);
+
   if (!student) return null;
 
   const studentId = student.id;
@@ -89,7 +95,7 @@ export function StudentPerformanceDossierModal({
     <ModalPortal isOpen={isOpen} onClose={onClose} maxWidth="max-w-4xl">
       <div className="p-6 sm:p-8 max-h-[88vh] overflow-y-auto">
         {/* Header */}
-        <div className="flex items-start justify-between pb-6 mb-6 border-b border-canvas-border dark:border-slate-800">
+        <div className="sticky -top-6 sm:-top-8 bg-canvas-pure dark:bg-slate-900 z-30 pt-1 pb-4 mb-5 border-b border-canvas-border dark:border-slate-800 flex items-start justify-between shadow-xs">
           <div className="flex items-center gap-4">
             <div className="w-14 h-14 rounded-2xl bg-indigo-900 border-2 border-cyan-500/40 text-cyan-400 flex items-center justify-center font-bold text-lg font-mono shadow-inner flex-shrink-0">
               {initials}
@@ -353,6 +359,27 @@ export function StudentPerformanceDossierModal({
                 })
               )}
             </div>
+
+            {/* Bottom Actions for Subject Detailed Test Records */}
+            <div className="mt-6 pt-4 border-t border-canvas-border dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setSelectedSubjectCode(null)}
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer flex items-center gap-1.5"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                <span>Back to 8-Subject Overview</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer flex items-center gap-1.5"
+              >
+                <X className="w-4 h-4" />
+                <span>Close Dossier</span>
+              </button>
+            </div>
           </div>
         ) : (
           <div>
@@ -473,6 +500,18 @@ export function StudentPerformanceDossierModal({
                   </button>
                 );
               })}
+            </div>
+
+            {/* Bottom Actions for Dossier Overview */}
+            <div className="mt-6 pt-4 border-t border-canvas-border dark:border-slate-800 flex justify-end">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer flex items-center gap-1.5"
+              >
+                <X className="w-4 h-4" />
+                <span>Close Dossier</span>
+              </button>
             </div>
           </div>
         )}

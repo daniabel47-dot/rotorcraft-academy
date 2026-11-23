@@ -20,6 +20,7 @@ import { formatScoreBg } from "@/lib/utils";
 import { ModalPortal } from "@/components/ui/ModalPortal";
 
 interface ExamResultProps {
+  isOpen?: boolean;
   scorePercentage: number;
   totalQuestions: number;
   correctCount: number;
@@ -29,11 +30,13 @@ interface ExamResultProps {
   onRetake: () => void;
   onReviewAnswers: () => void;
   onClose?: () => void;
+  onExit?: () => void;
   isTimeExpired?: boolean;
   answeredCount?: number;
 }
 
 export function ExamResultModal({
+  isOpen = true,
   scorePercentage,
   totalQuestions,
   correctCount,
@@ -43,16 +46,25 @@ export function ExamResultModal({
   onRetake,
   onReviewAnswers,
   onClose,
+  onExit,
   isTimeExpired = false,
   answeredCount,
 }: ExamResultProps) {
+  if (!isOpen) return null;
+
   const passed = scorePercentage >= 75;
   const actualAnswered = answeredCount !== undefined ? answeredCount : correctCount;
   const unansweredCount = Math.max(0, totalQuestions - actualAnswered);
-  const handleDismiss = onClose || onReviewAnswers;
+  const handleDismiss = () => {
+    if (onClose) {
+      onClose();
+    } else if (onReviewAnswers) {
+      onReviewAnswers();
+    }
+  };
 
   return (
-    <ModalPortal isOpen={true} onClose={handleDismiss} maxWidth="max-w-2xl">
+    <ModalPortal isOpen={isOpen} onClose={handleDismiss} maxWidth="max-w-2xl">
       <div className="relative p-6 sm:p-8">
         {/* Top-Right Dismiss Button */}
         <button
@@ -211,10 +223,22 @@ export function ExamResultModal({
           <button
             type="button"
             onClick={handleDismiss}
-            className="py-2.5 px-4 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 font-semibold text-xs transition-colors cursor-pointer"
+            className="py-2.5 px-4 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5"
           >
-            Close
+            <X className="w-4 h-4" />
+            <span>Close Results</span>
           </button>
+
+          {onExit && (
+            <button
+              type="button"
+              onClick={onExit}
+              className="py-2.5 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+            >
+              <Home className="w-4 h-4 text-slate-500" />
+              <span>Exit to Menu</span>
+            </button>
+          )}
         </div>
       </div>
     </ModalPortal>

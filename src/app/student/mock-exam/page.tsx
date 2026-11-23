@@ -48,6 +48,7 @@ function MockExamContent() {
   const [selectedSubject, setSelectedSubject] = useState<SubjectCode>(initialSubject);
   const [examStarted, setExamStarted] = useState(false);
   const [examSubmitted, setExamSubmitted] = useState(false);
+  const [showResultModal, setShowResultModal] = useState(false);
   const [isTimeExpired, setIsTimeExpired] = useState(false);
   const [showUnansweredWarning, setShowUnansweredWarning] = useState(false);
   const [reviewMode, setReviewMode] = useState(false);
@@ -104,6 +105,7 @@ function MockExamContent() {
     setExamStarted(true);
     setExamSubmitted(false);
     setReviewMode(false);
+    setShowResultModal(false);
   };
 
   const currentQuestion = examQuestions[currentIndex] || examQuestions[0] || INITIAL_QUESTIONS[0];
@@ -191,6 +193,7 @@ function MockExamContent() {
     setFinalResults(results);
     setIsTimeExpired(isTimeOut);
     setExamSubmitted(true);
+    setShowResultModal(true);
 
     const sessionRecord: TestSession = {
       session_id: `MOCK-${Date.now().toString().slice(-6)}`,
@@ -432,7 +435,9 @@ function MockExamContent() {
             <button
               onClick={() => {
                 setExamStarted(false);
+                setExamSubmitted(false);
                 setReviewMode(false);
+                setShowResultModal(false);
               }}
               className="px-4 py-2 rounded-lg bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs transition-colors cursor-pointer"
             >
@@ -467,7 +472,7 @@ function MockExamContent() {
 
           <div className="flex items-center gap-2 self-end sm:self-auto">
             <button
-              onClick={() => setExamSubmitted(true)}
+              onClick={() => setShowResultModal(true)}
               className="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 hover:bg-white dark:hover:bg-slate-700 font-bold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
             >
               View Score Breakdown
@@ -559,8 +564,9 @@ function MockExamContent() {
       />
 
       {/* Results Modal */}
-      {examSubmitted && !reviewMode && (
+      {showResultModal && (
         <ExamResultModal
+          isOpen={showResultModal}
           scorePercentage={scoreResults.percentage}
           totalQuestions={scoreResults.total}
           correctCount={scoreResults.correct}
@@ -571,10 +577,17 @@ function MockExamContent() {
           isTimeExpired={isTimeExpired}
           onRetake={handleStartExam}
           onReviewAnswers={() => {
+            setShowResultModal(false);
             setReviewMode(true);
           }}
           onClose={() => {
-            setReviewMode(true);
+            setShowResultModal(false);
+          }}
+          onExit={() => {
+            setShowResultModal(false);
+            setExamStarted(false);
+            setExamSubmitted(false);
+            setReviewMode(false);
           }}
         />
       )}
