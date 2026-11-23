@@ -79,7 +79,7 @@ export function UnansweredWarningModal({
             className="w-full py-2.5 px-4 rounded-xl border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
             <Send className="w-3.5 h-3.5" />
-            <span>Submit Anyway with {unansweredCount} Unanswered</span>
+            <span>Submit with Unanswered Questions ({unansweredCount})</span>
           </button>
         </div>
       </div>

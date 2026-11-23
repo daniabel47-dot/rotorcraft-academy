@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { Navbar } from "@/components/navigation/Navbar";
 import { ModalPortal } from "@/components/ui/ModalPortal";
+import { UnansweredWarningModal } from "@/components/exam/UnansweredWarningModal";
 import { SUBJECTS } from "@/lib/data/subjects";
 import { 
   RotateCw, 
@@ -213,6 +214,7 @@ export default function HomePage() {
   const [isAnswerSubmitted, setIsAnswerSubmitted] = useState<Record<number, boolean>>({});
   const [mockTimeRemaining, setMockTimeRemaining] = useState(900); // 15 mins
   const [isCompleted, setIsCompleted] = useState(false);
+  const [showUnansweredWarning, setShowUnansweredWarning] = useState(false);
 
   // Countdown timer for Mock Mode
   useEffect(() => {
@@ -239,6 +241,7 @@ export default function HomePage() {
     setIsAnswerSubmitted({});
     setMockTimeRemaining(900);
     setIsCompleted(false);
+    setShowUnansweredWarning(false);
   };
 
   const handleCloseSimulator = () => {
@@ -250,6 +253,7 @@ export default function HomePage() {
     setIsAnswerSubmitted({});
     setMockTimeRemaining(900);
     setIsCompleted(false);
+    setShowUnansweredWarning(false);
   };
 
   const handleSelectOption = (optionId: string) => {
@@ -269,6 +273,28 @@ export default function HomePage() {
 
   const handleFinishSimulator = () => {
     setIsCompleted(true);
+  };
+
+  const handleRequestFinishSimulator = () => {
+    const unanswered = activeQuestions.filter((_, idx) => !selectedOptions[idx]).length;
+    if (unanswered > 0) {
+      setShowUnansweredWarning(true);
+    } else {
+      handleFinishSimulator();
+    }
+  };
+
+  const handleReviewUnanswered = () => {
+    setShowUnansweredWarning(false);
+    const firstUnansweredIndex = activeQuestions.findIndex((_, idx) => !selectedOptions[idx]);
+    if (firstUnansweredIndex !== -1) {
+      setCurrentQIndex(firstUnansweredIndex);
+    }
+  };
+
+  const handleSubmitAnyway = () => {
+    setShowUnansweredWarning(false);
+    handleFinishSimulator();
   };
 
   const currentQ = activeQuestions[currentQIndex] || activeQuestions[0];
@@ -766,7 +792,7 @@ export default function HomePage() {
                     ) : (
                       <button
                         type="button"
-                        onClick={handleFinishSimulator}
+                        onClick={handleRequestFinishSimulator}
                         className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer shadow-glow"
                       >
                         {simulatorMode === "MOCK" ? "Submit & Grade Exam" : "Finish & Grade Demo"}
@@ -778,6 +804,18 @@ export default function HomePage() {
             )}
           </div>
         </ModalPortal>
+      )}
+
+      {/* Unanswered Questions Submission Warning Modal */}
+      {simulatorMode && (
+        <UnansweredWarningModal
+          isOpen={showUnansweredWarning}
+          unansweredCount={activeQuestions.filter((_, idx) => !selectedOptions[idx]).length}
+          totalQuestions={activeQuestions.length}
+          onReviewUnanswered={handleReviewUnanswered}
+          onSubmitAnyway={handleSubmitAnyway}
+          onClose={() => setShowUnansweredWarning(false)}
+        />
       )}
     </div>
   );

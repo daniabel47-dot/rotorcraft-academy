@@ -256,11 +256,8 @@ function PracticeModeContent() {
     setIsPracticeSubmitted(true);
   };
 
-  // Check for unanswered questions before submitting (Strictly restricted to the final question)
+  // Check for unanswered questions before submitting
   const handleRequestFinishPracticeTest = () => {
-    if (currentIndex !== filteredQuestions.length - 1) {
-      return;
-    }
     const unanswered = filteredQuestions.filter((q) => !answers[q.question_id]).length;
     if (unanswered > 0) {
       setShowUnansweredWarning(true);
@@ -415,20 +412,11 @@ function PracticeModeContent() {
             </div>
           )}
 
-          {/* Submit & Grade Practice Test Button (Only clickable on last question) */}
+          {/* Submit & Grade Practice Test Button */}
           <button
             onClick={handleRequestFinishPracticeTest}
-            disabled={currentIndex !== filteredQuestions.length - 1}
-            title={
-              currentIndex === filteredQuestions.length - 1
-                ? "Submit and grade this practice session"
-                : `Submit & Grade Test is available on the final question (Question ${filteredQuestions.length})`
-            }
-            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all shadow-sm ${
-              currentIndex === filteredQuestions.length - 1
-                ? "bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-glow ring-2 ring-emerald-400"
-                : "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed opacity-40"
-            }`}
+            title="Submit and grade this practice session"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all shadow-sm bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-glow ring-2 ring-emerald-400"
           >
             <Check className="w-3.5 h-3.5" />
             <span>Submit & Grade Test</span>
@@ -533,20 +521,11 @@ function PracticeModeContent() {
                 Question {currentIndex + 1} of {filteredQuestions.length} • {answeredCount} Answered
               </div>
 
-              {/* In-Line Submit Practice Test Button (Clickable only on last question) */}
+              {/* In-Line Submit Practice Test Button */}
               <button
                 onClick={handleRequestFinishPracticeTest}
-                disabled={currentIndex !== filteredQuestions.length - 1}
-                title={
-                  currentIndex === filteredQuestions.length - 1
-                    ? "Submit and grade this practice session"
-                    : `Submit & Grade Test is available on the final question (Question ${filteredQuestions.length})`
-                }
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-sm ${
-                  currentIndex === filteredQuestions.length - 1
-                    ? "bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-glow ring-2 ring-emerald-400"
-                    : "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed opacity-50"
-                }`}
+                title="Submit and grade this practice session"
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-sm bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-glow ring-2 ring-emerald-400"
               >
                 <Check className="w-4 h-4" />
                 <span>Submit & Grade Test</span>

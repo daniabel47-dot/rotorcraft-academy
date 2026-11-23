@@ -216,18 +216,15 @@ function MockExamContent() {
   }, [selectedSubject, activeSubjectObj, profile.id]);
 
   const handleRequestSubmitExam = useCallback(() => {
-    if (currentIndex !== examQuestionsRef.current.length - 1) {
-      return;
-    }
     const total = examQuestionsRef.current.length;
-    const answered = Object.keys(userAnswersRef.current).length;
-    const unanswered = Math.max(0, total - answered);
+    const currentAnswers = userAnswersRef.current;
+    const unanswered = examQuestionsRef.current.filter((_, idx) => !currentAnswers[idx]).length;
     if (unanswered > 0) {
       setShowUnansweredWarning(true);
     } else {
       handleSubmitExam(false);
     }
-  }, [handleSubmitExam, currentIndex]);
+  }, [handleSubmitExam]);
 
   const handleReviewUnanswered = useCallback(() => {
     setShowUnansweredWarning(false);
@@ -420,21 +417,12 @@ function MockExamContent() {
             />
           )}
 
-          {/* Submit & Grade Exam Button (Only clickable on last question) */}
+          {/* Submit & Grade Exam Button */}
           {!reviewMode && !examSubmitted && (
             <button
               onClick={handleRequestSubmitExam}
-              disabled={currentIndex !== examQuestions.length - 1}
-              title={
-                currentIndex === examQuestions.length - 1
-                  ? "Submit and grade this examination"
-                  : `Submit & Grade Test is available on the final question (Question ${examQuestions.length})`
-              }
-              className={`px-4 py-2 rounded-lg font-bold text-xs shadow-sm transition-colors ${
-                currentIndex === examQuestions.length - 1
-                  ? "bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-glow ring-2 ring-emerald-400"
-                  : "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed opacity-40"
-              }`}
+              title="Submit and grade this examination"
+              className="px-4 py-2 rounded-lg font-bold text-xs shadow-sm transition-colors bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-glow ring-2 ring-emerald-400"
             >
               Submit & Grade Exam
             </button>
@@ -526,17 +514,8 @@ function MockExamContent() {
               {!reviewMode && !examSubmitted && (
                 <button
                   onClick={handleRequestSubmitExam}
-                  disabled={currentIndex !== examQuestions.length - 1}
-                  title={
-                    currentIndex === examQuestions.length - 1
-                      ? "Submit and grade this examination"
-                      : `Submit & Grade Exam is available on the final question (Question ${examQuestions.length})`
-                  }
-                  className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-sm ${
-                    currentIndex === examQuestions.length - 1
-                      ? "bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-glow ring-2 ring-emerald-400"
-                      : "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed opacity-40"
-                  }`}
+                  title="Submit and grade this examination"
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-sm bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-glow ring-2 ring-emerald-400"
                 >
                   <Check className="w-4 h-4" />
                   <span>Submit & Grade Exam</span>
@@ -572,7 +551,7 @@ function MockExamContent() {
       {/* Unanswered Questions Submission Warning Modal */}
       <UnansweredWarningModal
         isOpen={showUnansweredWarning}
-        unansweredCount={Math.max(0, examQuestions.length - Object.keys(userAnswers).length)}
+        unansweredCount={examQuestions.filter((_, idx) => !userAnswers[idx]).length}
         totalQuestions={examQuestions.length}
         onReviewUnanswered={handleReviewUnanswered}
         onSubmitAnyway={handleSubmitAnyway}

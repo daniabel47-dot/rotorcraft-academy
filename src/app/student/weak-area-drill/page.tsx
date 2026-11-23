@@ -101,10 +101,7 @@ export default function WeakAreaDrillPage() {
   };
 
   const handleRequestComplete = () => {
-    if (currentIndex !== drillQuestions.length - 1) {
-      return;
-    }
-    const unanswered = drillQuestions.filter((q) => !submittedAnswers[q.question_id]).length;
+    const unanswered = drillQuestions.filter((q) => !answers[q.question_id]).length;
     if (unanswered > 0) {
       setShowUnansweredWarning(true);
     } else {
@@ -114,7 +111,7 @@ export default function WeakAreaDrillPage() {
 
   const handleReviewUnanswered = () => {
     setShowUnansweredWarning(false);
-    const firstUnansweredIndex = drillQuestions.findIndex((q) => !submittedAnswers[q.question_id]);
+    const firstUnansweredIndex = drillQuestions.findIndex((q) => !answers[q.question_id]);
     if (firstUnansweredIndex !== -1) {
       setCurrentIndex(firstUnansweredIndex);
     }
@@ -438,17 +435,8 @@ export default function WeakAreaDrillPage() {
 
         <button
           onClick={handleRequestComplete}
-          disabled={currentIndex !== drillQuestions.length - 1}
-          title={
-            currentIndex === drillQuestions.length - 1
-              ? "Complete and grade this drill session"
-              : `Submit & Grade is available on the final question (Question ${drillQuestions.length})`
-          }
-          className={`px-4 py-2 rounded-lg font-bold text-xs transition-colors ${
-            currentIndex === drillQuestions.length - 1
-              ? "bg-indigo-900 text-cyan-400 hover:bg-indigo-800 cursor-pointer shadow-glow ring-2 ring-cyan-400"
-              : "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed opacity-40"
-          }`}
+          title="Complete and grade this drill session"
+          className="px-4 py-2 rounded-lg font-bold text-xs transition-colors bg-indigo-900 text-cyan-400 hover:bg-indigo-800 cursor-pointer shadow-glow ring-2 ring-cyan-400"
         >
           Submit & Grade Drill
         </button>
@@ -484,17 +472,8 @@ export default function WeakAreaDrillPage() {
             <div className="flex items-center gap-2">
               <button
                 onClick={handleRequestComplete}
-                disabled={currentIndex !== drillQuestions.length - 1}
-                title={
-                  currentIndex === drillQuestions.length - 1
-                    ? "Complete and grade this drill session"
-                    : `Submit & Grade is available on the final question (Question ${drillQuestions.length})`
-                }
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-sm ${
-                  currentIndex === drillQuestions.length - 1
-                    ? "bg-indigo-900 text-cyan-400 hover:bg-indigo-800 cursor-pointer shadow-glow ring-2 ring-cyan-400"
-                    : "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed opacity-40"
-                }`}
+                title="Complete and grade this drill session"
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-sm bg-indigo-900 text-cyan-400 hover:bg-indigo-800 cursor-pointer shadow-glow ring-2 ring-cyan-400"
               >
                 <Check className="w-4 h-4" />
                 <span>Submit & Grade Drill</span>
@@ -516,7 +495,7 @@ export default function WeakAreaDrillPage() {
       {/* Unanswered Questions Submission Warning Modal */}
       <UnansweredWarningModal
         isOpen={showUnansweredWarning}
-        unansweredCount={drillQuestions.filter((q) => !submittedAnswers[q.question_id]).length}
+        unansweredCount={drillQuestions.filter((q) => !answers[q.question_id]).length}
         totalQuestions={drillQuestions.length}
         onReviewUnanswered={handleReviewUnanswered}
         onSubmitAnyway={handleConfirmSubmitAnyway}
