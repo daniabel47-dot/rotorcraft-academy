@@ -140,6 +140,8 @@ export interface UserProfile {
   assignedSubjects?: SubjectCode[]; // PPL(H) subjects assigned to this cadet (defaults to all 8 if undefined)
   student_flight_hours?: number;
   readiness_status?: 'NOT_READY' | 'APPROACHING' | 'EXAM_READY';
+  isDemo?: boolean;
+  createdBy?: string;
 }
 
 export interface AtoStudentSummary {
@@ -157,6 +159,7 @@ export interface AtoStudentSummary {
   assignedSubjects?: SubjectCode[];
   status?: UserAccessStatus;
   statusReason?: string;
+  isDemo?: boolean;
 }
 
 export interface FlaggedQuestionRecord {
@@ -176,5 +179,6 @@ export interface FlaggedQuestionRecord {
   resolved_by?: string;
   resolution_note?: string;
   is_read_by_admin?: boolean;
+  isDemo?: boolean;
 }
 

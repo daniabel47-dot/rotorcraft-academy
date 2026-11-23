@@ -1,5 +1,6 @@
 import { FlaggedQuestionRecord, Question, SubjectCode } from "@/types";
 import { ProfileManager } from "@/lib/profileManager";
+import { UserManager, DEMO_STUDENT_OR_ATO_IDS } from "@/lib/userManager";
 
 const FLAGGED_QUESTIONS_STORAGE_KEY = "rotorcraft_flagged_questions";
 
@@ -73,7 +74,7 @@ export const INITIAL_FLAGGED_QUESTIONS: FlaggedQuestionRecord[] = [
 ];
 
 export class FlaggedQuestionManager {
-  public static getAllFlags(): FlaggedQuestionRecord[] {
+  public static getAllStoredFlags(): FlaggedQuestionRecord[] {
     if (typeof window === "undefined") return INITIAL_FLAGGED_QUESTIONS;
     try {
       const raw = localStorage.getItem(FLAGGED_QUESTIONS_STORAGE_KEY);
@@ -85,6 +86,23 @@ export class FlaggedQuestionManager {
     } catch {
       return INITIAL_FLAGGED_QUESTIONS;
     }
+  }
+
+  public static getAllFlags(options?: { includeDemo?: boolean }): FlaggedQuestionRecord[] {
+    const stored = this.getAllStoredFlags();
+    if (options?.includeDemo !== undefined) {
+      if (options.includeDemo) return stored;
+      return stored.filter((f) => !f.id.includes("_demo") && !DEMO_STUDENT_OR_ATO_IDS.has(f.flagged_by_id));
+    }
+
+    // If an active admin is non-demo (i.e. a newly created admin), strictly exclude all demo flags!
+    if (typeof window !== "undefined") {
+      const isDemo = UserManager.isDemoAdminActive();
+      if (!isDemo) {
+        return stored.filter((f) => !f.id.includes("_demo") && !DEMO_STUDENT_OR_ATO_IDS.has(f.flagged_by_id));
+      }
+    }
+    return stored;
   }
 
   public static getPendingFlags(): FlaggedQuestionRecord[] {
@@ -125,15 +143,15 @@ export class FlaggedQuestionManager {
     }
 
     const currentProfile = params.user || ProfileManager.getProfile();
-    const flags = this.getAllFlags();
+    const storedFlags = this.getAllStoredFlags();
 
     // Check if an existing pending flag exists for this question
-    const existingIndex = flags.findIndex(
+    const existingIndex = storedFlags.findIndex(
       (f) => f.question_id === params.question.question_id && f.status === "PENDING"
     );
 
     if (existingIndex >= 0) {
-      return flags[existingIndex];
+      return storedFlags[existingIndex];
     }
 
     const newRecord: FlaggedQuestionRecord = {
@@ -152,7 +170,7 @@ export class FlaggedQuestionManager {
       is_read_by_admin: false,
     };
 
-    const updated = [newRecord, ...flags];
+    const updated = [newRecord, ...storedFlags];
     localStorage.setItem(FLAGGED_QUESTIONS_STORAGE_KEY, JSON.stringify(updated));
     window.dispatchEvent(new Event("rotorcraft_flagged_questions_updated"));
 
@@ -161,7 +179,7 @@ export class FlaggedQuestionManager {
 
   public static unflagQuestion(questionId: string) {
     if (typeof window === "undefined") return;
-    const flags = this.getAllFlags();
+    const flags = this.getAllStoredFlags();
     const updated = flags.filter((f) => !(f.question_id === questionId && f.status === "PENDING"));
     localStorage.setItem(FLAGGED_QUESTIONS_STORAGE_KEY, JSON.stringify(updated));
     window.dispatchEvent(new Event("rotorcraft_flagged_questions_updated"));
@@ -169,7 +187,7 @@ export class FlaggedQuestionManager {
 
   public static resolveFlag(flagId: string, resolvedBy: string, resolutionNote?: string) {
     if (typeof window === "undefined") return;
-    const flags = this.getAllFlags();
+    const flags = this.getAllStoredFlags();
     const updated = flags.map((f) =>
       f.id === flagId
         ? {
@@ -188,7 +206,7 @@ export class FlaggedQuestionManager {
 
   public static markFlagAsDeactivated(questionId: string, deactivationReason: string, adminName: string) {
     if (typeof window === "undefined") return;
-    const flags = this.getAllFlags();
+    const flags = this.getAllStoredFlags();
     const updated = flags.map((f) =>
       f.question_id === questionId
         ? {
@@ -207,7 +225,7 @@ export class FlaggedQuestionManager {
 
   public static markAllAsRead() {
     if (typeof window === "undefined") return;
-    const flags = this.getAllFlags();
+    const flags = this.getAllStoredFlags();
     const updated = flags.map((f) => ({ ...f, is_read_by_admin: true }));
     localStorage.setItem(FLAGGED_QUESTIONS_STORAGE_KEY, JSON.stringify(updated));
     window.dispatchEvent(new Event("rotorcraft_flagged_questions_updated"));
@@ -215,7 +233,7 @@ export class FlaggedQuestionManager {
 
   public static markAsRead(flagId: string) {
     if (typeof window === "undefined") return;
-    const flags = this.getAllFlags();
+    const flags = this.getAllStoredFlags();
     const updated = flags.map((f) => (f.id === flagId ? { ...f, is_read_by_admin: true } : f));
     localStorage.setItem(FLAGGED_QUESTIONS_STORAGE_KEY, JSON.stringify(updated));
     window.dispatchEvent(new Event("rotorcraft_flagged_questions_updated"));

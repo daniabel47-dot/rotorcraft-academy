@@ -222,8 +222,8 @@ export default function AdminUsersPage() {
       alert("Contact Phone is required.");
       return;
     }
-    if (!cleanSpl) {
-      alert("Student Pilot License (SPL) # is required.");
+    if (!cleanSpl && editingUser.role === "STUDENT") {
+      alert("Student Pilot License (SPL) # is required for students.");
       return;
     }
 
@@ -233,10 +233,13 @@ export default function AdminUsersPage() {
     }
 
     const assigned = editingUser.assignedSubjects || [];
-    if (assigned.length === 0) {
+    if (editingUser.role === "STUDENT" && assigned.length === 0) {
       setFormSubjectError("Please select at least one syllabus subject for this student.");
       return;
     }
+
+    const finalSpl = cleanSpl || (editingUser.role === "STUDENT" ? "SACAA-SPL-PENDING" : "N/A (Staff)");
+    const defaultSchool = editingUser.role === "ADMIN" ? "Rotorcraft Academy Operations HQ" : ATO_OPTIONS[0];
 
     if (isCreatingNew) {
       if (!canAdminAdd) {
@@ -259,9 +262,9 @@ export default function AdminUsersPage() {
           canAddUsers: editingUser.role === "STUDENT" ? false : (editingUser.canAddUsers !== undefined ? editingUser.canAddUsers : true),
           status: editingUser.status || "ACTIVE",
           phone: cleanPhone,
-          splNumber: cleanSpl,
-          flightSchool: editingUser.flightSchool || ATO_OPTIONS[0],
-          ato_name: editingUser.flightSchool || ATO_OPTIONS[0],
+          splNumber: finalSpl,
+          flightSchool: editingUser.flightSchool || defaultSchool,
+          ato_name: editingUser.flightSchool || defaultSchool,
           primaryHelicopter: editingUser.primaryHelicopter || HELICOPTER_OPTIONS[0],
           targetExamDate: editingUser.targetExamDate || "2027-01-15",
           access_expires_at: new Date(Date.now() + 180 * 86400000).toISOString(),
@@ -270,7 +273,7 @@ export default function AdminUsersPage() {
           student_flight_hours: editingUser.student_flight_hours || 0,
           readiness_status: "NOT_READY",
           bio: editingUser.bio || "",
-          assignedSubjects: assigned,
+          assignedSubjects: assigned.length > 0 ? assigned : ALL_PPLH_SUBJECTS.map((s) => s.code),
         }, activeAdmin);
         showToast(`User ${cleanName} provisioned successfully with role ${editingUser.role}`);
       } catch (err: any) {
@@ -285,8 +288,8 @@ export default function AdminUsersPage() {
           email: cleanEmail,
           canAddUsers: editingUser.role === "STUDENT" ? false : editingUser.canAddUsers,
           phone: cleanPhone,
-          splNumber: cleanSpl,
-          assignedSubjects: assigned,
+          splNumber: finalSpl,
+          assignedSubjects: assigned.length > 0 ? assigned : ALL_PPLH_SUBJECTS.map((s) => s.code),
         });
         showToast(`User ${cleanName} profile updated`);
       } catch (err: any) {
@@ -527,37 +530,38 @@ export default function AdminUsersPage() {
           </div>
         </div>
 
-        {/* Demo Admin Persona Switcher */}
-        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs">
+        {/* Admin Persona Switcher */}
+        <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs">
           <span className="text-[10px] uppercase font-bold text-slate-400 px-2">Switch Admin:</span>
-          <button
-            type="button"
-            onClick={() => {
-              UserManager.setActiveAdminUser("usr_admin_01");
-              setActiveAdmin(UserManager.getActiveAdminUser());
-            }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              activeAdmin.id === "usr_admin_01"
-                ? "bg-indigo-900 text-cyan-300 shadow-sm"
-                : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-            }`}
-          >
-            Operations Admin (Can add users)
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              UserManager.setActiveAdminUser("usr_admin_02");
-              setActiveAdmin(UserManager.getActiveAdminUser());
-            }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              activeAdmin.id === "usr_admin_02"
-                ? "bg-indigo-900 text-cyan-300 shadow-sm"
-                : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-            }`}
-          >
-            Compliance Admin (Cant add users)
-          </button>
+          {UserManager.getAllStoredUsers()
+            .filter((u) => u.role === "ADMIN")
+            .map((adm) => {
+              const isSelected = activeAdmin.id === adm.id;
+              const label = adm.id === "usr_admin_01" 
+                ? "Operations Admin" 
+                : adm.id === "usr_admin_02" 
+                  ? "Compliance Admin" 
+                  : adm.name;
+              const subLabel = adm.canAddUsers === false ? " (Restricted)" : " (Can add users)";
+              return (
+                <button
+                  key={adm.id}
+                  type="button"
+                  onClick={() => {
+                    UserManager.setActiveAdminUser(adm.id);
+                    setActiveAdmin(adm);
+                    loadUsers();
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    isSelected
+                      ? "bg-indigo-900 text-cyan-300 shadow-sm"
+                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  {label}{subLabel}
+                </button>
+              );
+            })}
         </div>
       </div>
 
@@ -676,8 +680,24 @@ export default function AdminUsersPage() {
             <tbody className="divide-y divide-canvas-border text-xs">
               {filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-12 text-center text-slate-400 text-xs">
-                    No users found matching current filters.
+                  <td colSpan={5} className="py-14 text-center text-slate-400 text-xs">
+                    <Users className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
+                    <p className="font-semibold text-slate-700 dark:text-slate-300 text-sm">
+                      {roleFilter === "STUDENT"
+                        ? "No student cadets enrolled yet."
+                        : roleFilter === "ATO_MANAGER"
+                        ? "No ATO flight schools registered yet."
+                        : roleFilter === "ADMIN"
+                        ? "No administrators found matching criteria."
+                        : "No users found matching current filters."}
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-1 max-w-sm mx-auto">
+                      {roleFilter === "STUDENT"
+                        ? "Click '+ Add New User' or 'Batch Ingest Students' above to enroll flight school candidates."
+                        : roleFilter === "ATO_MANAGER"
+                        ? "Click '+ Add New User' above to provision an ATO flight academy manager."
+                        : "Use the action buttons above to provision users into the system directory."}
+                    </p>
                   </td>
                 </tr>
               ) : (

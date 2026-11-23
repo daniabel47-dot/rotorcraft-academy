@@ -72,9 +72,9 @@ export default function AtoDashboardPage() {
   }, []);
 
   const totalStudents = students.length;
-  const avgCohortScore = (
-    students.reduce((acc, s) => acc + s.overallScore, 0) / totalStudents
-  ).toFixed(1);
+  const avgCohortScore = totalStudents > 0
+    ? (students.reduce((acc, s) => acc + s.overallScore, 0) / totalStudents).toFixed(1)
+    : "0.0";
   const totalMocks = students.reduce((acc, s) => acc + s.completedMocks, 0);
   const clearedStudents = students.filter((s) => s.readiness_status === "EXAM_READY").length;
 

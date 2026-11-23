@@ -866,12 +866,19 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
         <div className="p-6 border-b border-canvas-border dark:border-slate-800 flex items-center justify-between">
           <h3 className="font-bold text-indigo-950 dark:text-white text-base">Active Enrolled Cadets ({students.length})</h3>
           <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
-            Pretoria Helicopter Training Academy Cohort
+            {activeAto.ato_name || activeAto.flightSchool || "Flight Academy Cohort"}
           </span>
         </div>
 
         <div className="divide-y divide-slate-100 dark:divide-slate-800">
-          {students.map((st) => {
+          {students.length === 0 ? (
+            <div className="p-12 text-center text-slate-400 text-xs">
+              <Users className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
+              <p className="font-semibold text-slate-700 dark:text-slate-300 text-sm">No student cadets enrolled yet.</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">Use the enrollment form above to register and invite flight school candidates.</p>
+            </div>
+          ) : (
+            students.map((st) => {
             const isCleared = st.overallScore >= 75;
             const isViewingPassword = viewingPasswordStudentId === st.id;
             const isRevoked = st.status === "REVOKED" || st.status === "SUSPENDED";
@@ -1040,9 +1047,10 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                 </div>
               </div>
             );
-          })}
-        </div>
+          })
+        )}
       </div>
+    </div>
 
       {/* Edit Cadet Assigned Subjects Modal */}
       {subjectModalStudent && (

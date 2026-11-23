@@ -2,6 +2,7 @@ import { Question, UserProfile, TestSession, SubTopicPerformance, AtoStudentSumm
 import { INITIAL_QUESTIONS } from "./initialQuestions";
 import { SUBJECTS } from "./subjects";
 import { ProfileManager } from "../profileManager";
+import { UserManager } from "../userManager";
 
 export const MOCK_USERS: Record<string, UserProfile> = {
   student: {
@@ -230,6 +231,17 @@ export function getAtoStudents(): AtoStudentSummary[] {
   try {
     const profile = ProfileManager.getProfile();
     const custom = getCustomAtoStudents();
+
+    // Check if the current context is a non-demo admin or non-demo ATO
+    const isDemo = UserManager.isDemoAdminActive();
+    const current = UserManager.getCurrentUser();
+    const isNonDemoAto = current && current.role === "ATO_MANAGER" && !UserManager.isDemoUser(current);
+
+    if (!isDemo || isNonDemoAto) {
+      // For a non-demo admin or non-demo ATO, do NOT return MOCK_ATO_STUDENTS!
+      return custom;
+    }
+
     const base = MOCK_ATO_STUDENTS.map((s, idx) =>
       idx === 0 || s.id === "usr_student_01"
         ? {

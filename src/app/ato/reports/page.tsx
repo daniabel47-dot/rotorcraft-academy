@@ -88,35 +88,60 @@ function AtoReportsContent() {
         </div>
 
         {/* Student Selector */}
-        <div className="flex items-center gap-3 w-full md:w-auto">
-          <select
-            value={selectedStudentId}
-            onChange={(e) => setSelectedStudentId(e.target.value)}
-            className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 bg-slate-50 focus:outline-none focus:border-cyan-500"
-          >
-            {students.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} ({s.overallScore.toFixed(1)}% - {s.overallScore >= 75 ? "CLEARED" : "IN PROGRESS"})
-              </option>
-            ))}
-          </select>
+        {students.length > 0 ? (
+          <div className="flex items-center gap-3 w-full md:w-auto">
+            <select
+              value={selectedStudentId}
+              onChange={(e) => setSelectedStudentId(e.target.value)}
+              className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 bg-slate-50 focus:outline-none focus:border-cyan-500"
+            >
+              {students.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({s.overallScore.toFixed(1)}% - {s.overallScore >= 75 ? "CLEARED" : "IN PROGRESS"})
+                </option>
+              ))}
+            </select>
 
-          <button
-            onClick={handlePrint}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold text-xs transition-colors shadow-glow"
-          >
-            <Printer className="w-4 h-4" />
-            <span>Print / Save PDF</span>
-          </button>
-        </div>
+            <button
+              onClick={handlePrint}
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold text-xs transition-colors shadow-glow"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Print / Save PDF</span>
+            </button>
+          </div>
+        ) : (
+          <div className="text-xs text-slate-400 font-mono italic">
+            0 Cadets Enrolled
+          </div>
+        )}
       </div>
 
       {/* Official Certificate Component */}
       <div className="py-4">
-        <SacaaClearanceCertificate
-          student={selectedStudent}
-          onPrint={handlePrint}
-        />
+        {selectedStudent ? (
+          <SacaaClearanceCertificate
+            student={selectedStudent}
+            onPrint={handlePrint}
+          />
+        ) : (
+          <div className="bg-white rounded-2xl border border-canvas-border p-12 text-center text-slate-500 shadow-card">
+            <FileCheck className="w-10 h-10 text-slate-300 mx-auto mb-3" />
+            <h3 className="text-base font-bold text-indigo-950">No Enrolled Cadets Found</h3>
+            <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+              There are currently no student cadets enrolled on this account. Once students complete ground school preparation and achieve ≥ 75%, clearance certificates will be generated here.
+            </p>
+            <div className="mt-4">
+              <Link
+                href="/ato/students"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-900 text-cyan-400 font-bold text-xs"
+              >
+                <span>Go to Students Directory</span>
+                <CheckCircle2 className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

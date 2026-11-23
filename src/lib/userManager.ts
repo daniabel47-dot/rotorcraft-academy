@@ -6,6 +6,34 @@ const USERS_STORAGE_KEY = "rotorcraft_all_users";
 const ACTIVE_ATO_ID_KEY = "rotorcraft_active_ato_id";
 const ACTIVE_ADMIN_ID_KEY = "rotorcraft_active_admin_id";
 
+export const DEMO_USER_IDS = new Set<string>([
+  "usr_student_01",
+  "usr_student_02",
+  "usr_student_03",
+  "usr_student_04",
+  "usr_student_05",
+  "usr_student_06",
+  "usr_student_07",
+  "usr_ato_01",
+  "usr_ato_02",
+  "usr_ato_03",
+  "usr_admin_01",
+  "usr_admin_02",
+]);
+
+export const DEMO_STUDENT_OR_ATO_IDS = new Set<string>([
+  "usr_student_01",
+  "usr_student_02",
+  "usr_student_03",
+  "usr_student_04",
+  "usr_student_05",
+  "usr_student_06",
+  "usr_student_07",
+  "usr_ato_01",
+  "usr_ato_02",
+  "usr_ato_03",
+]);
+
 export const INITIAL_SYSTEM_USERS: UserProfile[] = [
   {
     id: "usr_student_01",
@@ -13,6 +41,7 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     email: "c.vandermerwe@gmail.com",
     role: "STUDENT",
     status: "ACTIVE",
+    isDemo: true,
     phone: "+27 82 555 9182",
     splNumber: "SACAA-SPL-084920",
     ato_id: "ATO_0184",
@@ -40,6 +69,7 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     email: "nandi.k@aviation.co.za",
     role: "STUDENT",
     status: "ACTIVE",
+    isDemo: true,
     phone: "+27 71 444 8291",
     splNumber: "SACAA-SPL-091244",
     ato_id: "ATO_0192",
@@ -65,6 +95,7 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     email: "liam.oc@outlook.com",
     role: "STUDENT",
     status: "PAUSED",
+    isDemo: true,
     statusReason: "Cadet taking temporary medical leave during SPL renewal with SACAA aero-medical committee.",
     statusUpdatedAt: "2026-11-05T14:20:00Z",
     phone: "+27 83 222 1948",
@@ -92,6 +123,7 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     email: "p.duplessis@flyheli.co.za",
     role: "STUDENT",
     status: "ACTIVE",
+    isDemo: true,
     phone: "+27 82 890 3341",
     splNumber: "SACAA-SPL-083110",
     ato_id: "ATO_0184",
@@ -117,6 +149,7 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     email: "k.molefe@starlite.co.za",
     role: "STUDENT",
     status: "PAUSED",
+    isDemo: true,
     statusReason: "Pass expired (0 days remaining). Automatically paused. ATO renewal required.",
     statusUpdatedAt: "2026-11-13T10:00:00Z",
     phone: "+27 76 312 9081",
@@ -144,6 +177,7 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     email: "zandile.m@durbanheli.co.za",
     role: "STUDENT",
     status: "ACTIVE",
+    isDemo: true,
     phone: "+27 84 602 1199",
     splNumber: "SACAA-SPL-088734",
     ato_id: "ATO_0210",
@@ -169,6 +203,7 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     email: "willem.s@base4.co.za",
     role: "STUDENT",
     status: "ACTIVE",
+    isDemo: true,
     phone: "+27 82 109 4522",
     splNumber: "SACAA-SPL-095512",
     ato_id: "ATO_0098",
@@ -194,6 +229,7 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     email: "cfi@pretoriahelicopters.co.za",
     role: "ATO_MANAGER",
     status: "ACTIVE",
+    isDemo: true,
     phone: "+27 82 999 1100",
     ato_id: "ATO_0184",
     ato_name: "Pretoria Helicopter Training Academy",
@@ -215,6 +251,7 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     email: "training@cthelicopters.co.za",
     role: "ATO_MANAGER",
     status: "ACTIVE",
+    isDemo: true,
     phone: "+27 83 711 5020",
     ato_id: "ATO_0192",
     ato_name: "Cape Town Helicopters Flight Academy",
@@ -236,6 +273,7 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     email: "manager@hoverdynamics.co.za",
     role: "ATO_MANAGER",
     status: "PAUSED",
+    isDemo: true,
     statusReason: "ATO license renewal pending SACAA annual facility audit and accreditation sign-off.",
     statusUpdatedAt: "2026-11-01T09:00:00Z",
     phone: "+27 82 443 8912",
@@ -259,6 +297,7 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     email: "admin@rotorcraftacademy.com",
     role: "ADMIN",
     status: "ACTIVE",
+    isDemo: true,
     phone: "+27 11 800 2000",
     flightSchool: "Rotorcraft Academy Operations HQ",
     avatarInitials: "RO",
@@ -278,6 +317,7 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     email: "compliance@rotorcraftacademy.com",
     role: "ADMIN",
     status: "ACTIVE",
+    isDemo: true,
     phone: "+27 11 800 2001",
     flightSchool: "SACAA Regulatory Alignment Division",
     avatarInitials: "SC",
@@ -300,7 +340,30 @@ export class UserManager {
     return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
   }
 
-  public static getAllUsers(): UserProfile[] {
+  public static isDemoUser(userOrId?: UserProfile | string | null): boolean {
+    if (!userOrId) return false;
+    const id = typeof userOrId === "string" ? userOrId : userOrId.id;
+    if (id && DEMO_USER_IDS.has(id)) return true;
+    if (typeof userOrId !== "string" && userOrId.isDemo) return true;
+    return false;
+  }
+
+  public static isDemoStudentOrAto(userOrId?: UserProfile | string | null): boolean {
+    if (!userOrId) return false;
+    const id = typeof userOrId === "string" ? userOrId : userOrId.id;
+    if (id && DEMO_STUDENT_OR_ATO_IDS.has(id)) return true;
+    if (typeof userOrId !== "string" && userOrId.isDemo && (userOrId.role === "STUDENT" || userOrId.role === "ATO_MANAGER")) return true;
+    return false;
+  }
+
+  public static isDemoAdminActive(): boolean {
+    if (!this.isBrowser()) return false;
+    const activeAdmin = this.getActiveAdminUser();
+    if (!activeAdmin) return false;
+    return this.isDemoUser(activeAdmin);
+  }
+
+  public static getAllStoredUsers(): UserProfile[] {
     if (!this.isBrowser()) return INITIAL_SYSTEM_USERS;
 
     try {
@@ -312,8 +375,8 @@ export class UserManager {
 
       // Always guarantee usr_student_01 reflects ProfileManager data
       const activeProfile = ProfileManager.getProfile();
-      if (activeProfile && activeProfile.name) {
-        const studentId = activeProfile.id || "usr_student_01";
+      if (activeProfile && activeProfile.name && activeProfile.id === "usr_student_01") {
+        const studentId = "usr_student_01";
         const idx = users.findIndex((u) => u.id === studentId);
         if (idx !== -1) {
           users[idx] = {
@@ -340,8 +403,47 @@ export class UserManager {
     }
   }
 
+  public static getAllUsers(options?: { includeDemo?: boolean }): UserProfile[] {
+    const all = this.getAllStoredUsers();
+
+    if (options?.includeDemo !== undefined) {
+      if (options.includeDemo) return all;
+      return all.filter((u) => !this.isDemoStudentOrAto(u) && !this.isDemoUser(u));
+    }
+
+    if (this.isBrowser()) {
+      const activeAdmin = this.getActiveAdminUser();
+      const current = this.getCurrentUser();
+      const targetUser = (current && current.role === "ADMIN") ? current : activeAdmin;
+
+      // If active admin is non-demo (i.e. a newly created admin account):
+      if (targetUser && !this.isDemoUser(targetUser)) {
+        // A new user (admin) account: strictly exclude all demo students, demo ATOs, and demo admins
+        return all.filter((u) => {
+          if (u.id === targetUser.id) return true; // Always include the current admin
+          if (this.isDemoStudentOrAto(u)) return false; // Zero demo students or demo ATOs
+          if (this.isDemoUser(u)) return false; // Zero demo admins
+          return true;
+        });
+      }
+
+      // If current user is a non-demo ATO manager:
+      if (current && current.role === "ATO_MANAGER" && !this.isDemoUser(current)) {
+        return all.filter((u) => {
+          if (u.id === current.id) return true;
+          if (this.isDemoStudentOrAto(u)) return false;
+          if (this.isDemoUser(u)) return false;
+          return true;
+        });
+      }
+    }
+
+    // Default for demo persona (usr_admin_01)
+    return all;
+  }
+
   public static getUserById(id: string): UserProfile | undefined {
-    return this.getAllUsers().find((u) => u.id === id);
+    return this.getAllStoredUsers().find((u) => u.id === id);
   }
 
   public static getCurrentUser(): UserProfile | null {
@@ -354,7 +456,7 @@ export class UserManager {
   public static isEmailTaken(email: string, excludeUserId?: string): boolean {
     if (!email) return false;
     const clean = email.trim().toLowerCase();
-    const users = this.getAllUsers();
+    const users = this.getAllStoredUsers();
     return users.some((u) => u.email.trim().toLowerCase() === clean && u.id !== excludeUserId);
   }
 
@@ -374,7 +476,7 @@ export class UserManager {
     if (this.isEmailTaken(userData.email)) {
       throw new Error("A user with this email address already exists. Emails must be strictly unique.");
     }
-    const users = this.getAllUsers();
+    const users = this.getAllStoredUsers();
     const initials = userData.name
       ? userData.name.trim().split(/\s+/).map((n) => n[0]).slice(0, 2).join("").toUpperCase()
       : "XX";
@@ -398,6 +500,8 @@ export class UserManager {
       initialPassword: userData.initialPassword || userData.password || "Rotorcraft2026!",
       student_flight_hours: userData.student_flight_hours || 0,
       readiness_status: "NOT_READY",
+      isDemo: false,
+      createdBy: typeof actor === "string" ? actor : actor?.id,
     };
 
     const updated = [newUser, ...users];
@@ -422,7 +526,7 @@ export class UserManager {
     if (updates.email && this.isEmailTaken(updates.email, id)) {
       throw new Error("A user with this email address already exists. Emails must be strictly unique.");
     }
-    const users = this.getAllUsers();
+    const users = this.getAllStoredUsers();
     const idx = users.findIndex((u) => u.id === id);
     if (idx === -1) return null;
 
@@ -453,7 +557,7 @@ export class UserManager {
   }
 
   public static setUserStatus(id: string, status: UserAccessStatus, reason?: string): UserProfile | null {
-    const users = this.getAllUsers();
+    const users = this.getAllStoredUsers();
     const idx = users.findIndex((u) => u.id === id);
     if (idx === -1) return null;
 
@@ -468,7 +572,8 @@ export class UserManager {
     this.saveUsers(users);
 
     // If changing the active logged-in student, sync immediately to their local session
-    if (id === "usr_student_01") {
+    const active = ProfileManager.getProfile();
+    if (id === "usr_student_01" || active?.id === id) {
       ProfileManager.saveProfile({
         status,
         statusReason: updatedUser.statusReason,
@@ -480,7 +585,7 @@ export class UserManager {
   }
 
   public static extendAccess(id: string, additionalDays: number): UserProfile | null {
-    const users = this.getAllUsers();
+    const users = this.getAllStoredUsers();
     const idx = users.findIndex((u) => u.id === id);
     if (idx === -1) return null;
 
@@ -519,7 +624,7 @@ export class UserManager {
   }
 
   public static deleteUser(id: string): boolean {
-    const users = this.getAllUsers();
+    const users = this.getAllStoredUsers();
     const filtered = users.filter((u) => u.id !== id);
     if (filtered.length === users.length) return false;
 
@@ -528,9 +633,9 @@ export class UserManager {
   }
 
   public static getActiveAtoUser(): UserProfile {
-    const allUsers = this.getAllUsers();
+    const allUsers = this.getAllStoredUsers();
     if (!this.isBrowser()) {
-      return allUsers.find((u) => u.role === "ATO_MANAGER") || INITIAL_SYSTEM_USERS[6];
+      return allUsers.find((u) => u.role === "ATO_MANAGER") || INITIAL_SYSTEM_USERS[7];
     }
     const current = this.getCurrentUser();
     if (current && current.role === "ATO_MANAGER") {
@@ -542,7 +647,7 @@ export class UserManager {
       if (match) return match;
     }
     const firstAto = allUsers.find((u) => u.role === "ATO_MANAGER");
-    return firstAto || INITIAL_SYSTEM_USERS[6];
+    return firstAto || INITIAL_SYSTEM_USERS[7];
   }
 
   public static setActiveAtoUser(id: string): void {
@@ -557,9 +662,9 @@ export class UserManager {
   }
 
   public static getActiveAdminUser(): UserProfile {
-    const allUsers = this.getAllUsers();
+    const allUsers = this.getAllStoredUsers();
     if (!this.isBrowser()) {
-      return allUsers.find((u) => u.role === "ADMIN") || INITIAL_SYSTEM_USERS[9];
+      return allUsers.find((u) => u.role === "ADMIN") || INITIAL_SYSTEM_USERS[10];
     }
     const current = this.getCurrentUser();
     if (current && current.role === "ADMIN") {
@@ -571,7 +676,7 @@ export class UserManager {
       if (match) return match;
     }
     const firstAdmin = allUsers.find((u) => u.role === "ADMIN");
-    return firstAdmin || INITIAL_SYSTEM_USERS[9];
+    return firstAdmin || INITIAL_SYSTEM_USERS[10];
   }
 
   public static setActiveAdminUser(id: string): void {
