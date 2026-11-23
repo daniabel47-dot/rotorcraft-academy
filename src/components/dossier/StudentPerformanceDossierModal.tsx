@@ -71,9 +71,10 @@ export function StudentPerformanceDossierModal({
 
   // Calculate student overall score
   const scoresArray = Object.values(subjectScores) as SubjectScoreTelemetry[];
-  const overallAvg = scoresArray.length > 0 
+  const totalQuestionsAnswered = scoresArray.reduce((acc, s) => acc + (s.totalAnswered || 0), 0);
+  const overallAvg = totalQuestionsAnswered > 0 && scoresArray.length > 0 
     ? Math.round(scoresArray.reduce((acc, s) => acc + s.score, 0) / scoresArray.length) 
-    : (student.overallScore ? Math.round(student.overallScore) : 75);
+    : (student.overallScore !== undefined ? Math.round(student.overallScore) : 0);
 
   const selectedSubject = selectedSubjectCode 
     ? SUBJECTS.find((s) => s.code === selectedSubjectCode) 
@@ -403,9 +404,10 @@ export function StudentPerformanceDossierModal({
             {/* 8 Subjects Grid */}
             <div className="grid sm:grid-cols-2 gap-3.5">
               {SUBJECTS.map((sub) => {
-                const scoreData = subjectScores[sub.code] || { score: 0, hours: 0 };
-                const isPassing = scoreData.score >= 75;
+                const scoreData = subjectScores[sub.code] || { score: 0, hours: 0, totalAnswered: 0 };
                 const attemptsCount = allSessions.filter((s: TestSession) => s.subject_code === sub.code).length;
+                const hasStarted = attemptsCount > 0 || (scoreData.totalAnswered && scoreData.totalAnswered > 0) || scoreData.score > 0;
+                const isPassing = scoreData.score >= 75;
 
                 return (
                   <button
@@ -431,14 +433,22 @@ export function StudentPerformanceDossierModal({
 
                       <div className="text-right flex-shrink-0">
                         <span className={`font-mono text-xl font-black ${
-                          isPassing ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"
+                          !hasStarted
+                            ? "text-slate-400 dark:text-slate-500"
+                            : isPassing 
+                            ? "text-emerald-600 dark:text-emerald-400" 
+                            : "text-amber-600 dark:text-amber-400"
                         }`}>
                           {scoreData.score}%
                         </span>
                         <div className={`text-[10px] font-bold uppercase ${
-                          isPassing ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"
+                          !hasStarted
+                            ? "text-slate-400 dark:text-slate-500"
+                            : isPassing 
+                            ? "text-emerald-700 dark:text-emerald-400" 
+                            : "text-amber-700 dark:text-amber-400"
                         }`}>
-                          {isPassing ? "Exam Ready" : "Below 75%"}
+                          {!hasStarted ? "Not Started" : isPassing ? "Exam Ready" : "Below 75%"}
                         </div>
                       </div>
                     </div>
@@ -447,7 +457,7 @@ export function StudentPerformanceDossierModal({
                     <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1.5 mb-2.5 overflow-hidden">
                       <div
                         className={`h-full rounded-full transition-all duration-500 ${
-                          isPassing ? "bg-emerald-500" : "bg-amber-500"
+                          !hasStarted ? "bg-slate-300 dark:bg-slate-700" : isPassing ? "bg-emerald-500" : "bg-amber-500"
                         }`}
                         style={{ width: `${Math.min(100, scoreData.score)}%` }}
                       />

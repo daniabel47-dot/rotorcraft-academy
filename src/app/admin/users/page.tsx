@@ -38,7 +38,8 @@ import {
   Sparkles,
   Eye,
   EyeOff,
-  BookOpen
+  BookOpen,
+  UploadCloud
 } from "lucide-react";
 
 const ATO_OPTIONS = [
@@ -324,6 +325,91 @@ export default function AdminUsersPage() {
     document.body.removeChild(link);
   };
 
+  const handleCsvUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!canAdminAdd) {
+      alert("Access Denied: Your administrator account has 'Cant add users' permission and cannot upload or create users.");
+      e.target.value = "";
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const text = event.target?.result as string;
+        if (!text) return;
+
+        const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0);
+        if (lines.length <= 1) {
+          alert("CSV is empty or only contains headers.");
+          return;
+        }
+
+        const headerIndex = lines[0].toLowerCase().includes("email") ? 1 : 0;
+        let createdCount = 0;
+        let errorCount = 0;
+
+        for (let i = headerIndex; i < lines.length; i++) {
+          const row = lines[i].split(",").map((item) => item.replace(/^["']|["']$/g, "").trim());
+          if (row.length < 2) continue;
+
+          // Expected: Name, Email, Role, Password, FlightSchool, Phone, SPL
+          const userName = row[0];
+          const userEmail = row[1];
+          const rawRole = (row[2] || "STUDENT").toUpperCase();
+          const userRole: UserRole = (rawRole === "ADMIN" || rawRole === "ATO_MANAGER" || rawRole === "STUDENT") ? rawRole : "STUDENT";
+          const userPassword = row[3] || "Rotorcraft2026!";
+          const userSchool = row[4] || ATO_OPTIONS[0];
+          const userPhone = row[5] || "+27 82 000 0000";
+          const userSpl = row[6] || "SACAA-SPL-PENDING";
+
+          if (!userEmail || !userName || !userEmail.includes("@")) {
+            errorCount++;
+            continue;
+          }
+
+          if (UserManager.isEmailTaken(userEmail)) {
+            errorCount++;
+            continue;
+          }
+
+          UserManager.createUser({
+            name: userName,
+            email: userEmail,
+            role: userRole,
+            canAddUsers: userRole === "STUDENT" ? false : true,
+            status: "ACTIVE",
+            password: userPassword,
+            initialPassword: userPassword,
+            flightSchool: userSchool,
+            ato_name: userSchool,
+            phone: userPhone,
+            splNumber: userSpl,
+            primaryHelicopter: HELICOPTER_OPTIONS[0],
+            access_expires_at: new Date(Date.now() + 180 * 86400000).toISOString(),
+            access_until_revoked: false,
+            active_pass_type: userRole === "ADMIN" ? "ADMIN" : userRole === "ATO_MANAGER" ? "ATO_BUNDLE" : "FULL_ACCESS",
+            student_flight_hours: 0,
+            readiness_status: "NOT_READY",
+            assignedSubjects: ALL_PPLH_SUBJECTS.map((s) => s.code),
+          }, activeAdmin);
+
+          createdCount++;
+        }
+
+        loadUsers();
+        showToast(`CSV Upload Processed: ${createdCount} users provisioned (all stats set to 0, access to all subjects granted).`);
+      } catch (err: any) {
+        alert("Failed to process CSV file: " + (err.message || "Unknown error"));
+      } finally {
+        e.target.value = "";
+      }
+    };
+    reader.readAsText(file);
+  };
+
   return (
     <div className="space-y-8 animate-fadeIn pb-12">
       {/* Toast Notification */}
@@ -396,6 +482,19 @@ export default function AdminUsersPage() {
             <Download className="w-3.5 h-3.5" />
             <span>Export CSV</span>
           </button>
+
+          {canAdminAdd && (
+            <label className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-bold text-xs transition-colors cursor-pointer">
+              <UploadCloud className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+              <span>Upload CSV</span>
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                className="hidden"
+                onChange={handleCsvUpload}
+              />
+            </label>
+          )}
         </div>
       </div>
 

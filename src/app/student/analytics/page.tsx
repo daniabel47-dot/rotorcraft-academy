@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { SUBJECTS } from "@/lib/data/subjects";
 import { TelemetryManager } from "@/lib/telemetry";
+import { ProfileManager } from "@/lib/profileManager";
 import { SubTopicPerformance, TestSession, SubjectCode } from "@/types";
 import { 
   BarChart3, 
@@ -25,24 +26,32 @@ export default function StudentAnalyticsPage() {
   const [subjectScores, setSubjectScores] = useState<Record<SubjectCode, any>>({} as any);
   const [subtopics, setSubtopics] = useState<Record<string, SubTopicPerformance>>({});
   const [sessions, setSessions] = useState<TestSession[]>([]);
-  const [overallAvg, setOverallAvg] = useState<number>(80.8);
+  const [overallAvg, setOverallAvg] = useState<number>(() => {
+    const p = ProfileManager.getProfile();
+    return TelemetryManager.getOverallAverage(p?.id);
+  });
 
   useEffect(() => {
     const loadData = () => {
-      const scores = TelemetryManager.getSubjectScores();
-      const perfs = TelemetryManager.getSubTopicPerformance();
-      const sess = TelemetryManager.getTestSessions();
-      const avg = TelemetryManager.getOverallAverage();
+      const uid = ProfileManager.getProfile()?.id;
+      const scores = TelemetryManager.getSubjectScores(uid);
+      const perfs = TelemetryManager.getSubTopicPerformance(uid);
+      const sess = TelemetryManager.getTestSessions(uid);
+      const avg = TelemetryManager.getOverallAverage(uid);
 
       setSubjectScores(scores);
       setSubtopics(perfs);
       setSessions(sess);
-      if (avg > 0) setOverallAvg(avg);
+      setOverallAvg(avg);
     };
 
     loadData();
     window.addEventListener("rotorcraft_telemetry_updated", loadData);
-    return () => window.removeEventListener("rotorcraft_telemetry_updated", loadData);
+    window.addEventListener("rotorcraft_profile_updated", loadData);
+    return () => {
+      window.removeEventListener("rotorcraft_telemetry_updated", loadData);
+      window.removeEventListener("rotorcraft_profile_updated", loadData);
+    };
   }, []);
 
   return (
@@ -83,7 +92,8 @@ export default function StudentAnalyticsPage() {
 
         <div className="space-y-4">
           {SUBJECTS.map((s) => {
-            const data = subjectScores[s.code] || { score: 75, hours: 2.0 };
+            const data = subjectScores[s.code] || { score: 0, hours: 0, totalAnswered: 0 };
+            const hasStarted = (data.totalAnswered && data.totalAnswered > 0) || data.hours > 0 || data.score > 0;
             const isAbove = data.score >= 75;
             return (
               <div key={s.code} className="space-y-1.5 group">
@@ -99,8 +109,12 @@ export default function StudentAnalyticsPage() {
                     <ChevronRight className="w-3.5 h-3.5 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all text-cyan-600 dark:text-cyan-400" />
                   </Link>
                   <div className="flex items-center gap-2">
-                    <span className={`font-mono font-bold px-2 py-0.5 rounded text-[11px] ${formatScoreBg(data.score)}`}>
-                      {data.score}%
+                    <span className={`font-mono font-bold px-2 py-0.5 rounded text-[11px] ${
+                      !hasStarted 
+                        ? "bg-slate-100 dark:bg-slate-800 text-slate-500 border border-slate-200 dark:border-slate-700" 
+                        : formatScoreBg(data.score)
+                    }`}>
+                      {!hasStarted ? "0% (Not Started)" : `${data.score}%`}
                     </span>
                   </div>
                 </div>
@@ -112,7 +126,7 @@ export default function StudentAnalyticsPage() {
                   {/* Benchmark 75% vertical marker */}
                   <div className="absolute left-[75%] top-0 bottom-0 w-[2px] bg-slate-400 dark:bg-slate-500 z-10" title="75% SACAA Pass Mark"></div>
                   <div
-                    className={`h-3 rounded-full transition-all group-hover:brightness-110 ${isAbove ? "bg-cyan-500" : "bg-red-500"}`}
+                    className={`h-3 rounded-full transition-all group-hover:brightness-110 ${!hasStarted ? "bg-slate-300 dark:bg-slate-700" : isAbove ? "bg-cyan-500" : "bg-amber-500"}`}
                     style={{ width: `${data.score}%` }}
                   />
                 </Link>

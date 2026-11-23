@@ -908,6 +908,35 @@ export class TelemetryManager {
     return `${baseKey}_${uid}`;
   }
 
+  /**
+   * Explicitly initializes a new user's telemetry to strictly 0 across all 8 subjects.
+   * Access to all subjects is granted with 0% score and 0 study hours until they start practicing.
+   */
+  public static initZeroTelemetry(userId: string) {
+    if (!userId) return;
+    if (this.isBrowser()) {
+      try {
+        localStorage.setItem(this.getUserKey(STORAGE_KEYS.SUBJECT_SCORES, userId), JSON.stringify(EMPTY_SUBJECT_SCORES));
+        localStorage.setItem(this.getUserKey(STORAGE_KEYS.TEST_SESSIONS, userId), JSON.stringify([]));
+        localStorage.setItem(this.getUserKey(STORAGE_KEYS.SUBTOPIC_PERF, userId), JSON.stringify({}));
+        localStorage.setItem(this.getUserKey(STORAGE_KEYS.QUESTION_HISTORY, userId), JSON.stringify({}));
+        window.dispatchEvent(new Event("rotorcraft_telemetry_updated"));
+
+        fetch("/api/telemetry", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            userId,
+            sessions: [],
+            subjectScores: EMPTY_SUBJECT_SCORES,
+          }),
+        }).catch(() => {});
+      } catch (err) {
+        console.error("Failed to init zero telemetry:", err);
+      }
+    }
+  }
+
   // --- Sub-Topic Performance ---
   public static getSubTopicPerformance(userId?: string): Record<string, SubTopicPerformance> {
     const uid = userId || this.getActiveUserId();

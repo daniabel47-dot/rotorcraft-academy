@@ -74,7 +74,7 @@ export default function SubjectHistoryPage() {
     }
   };
 
-  const subjectData = subjectScores[currentSubject.code] || { score: 75, hours: 2.0 };
+  const subjectData = subjectScores[currentSubject.code] || { score: 0, hours: 0 };
   const isPassing = subjectData.score >= 75;
 
   const totalAttempts = attempts.length;
@@ -133,7 +133,7 @@ export default function SubjectHistoryPage() {
             <span>•</span>
             <span>Time Limit: <strong>{currentSubject.timeLimitMinutes} Minutes</strong></span>
             <span>•</span>
-            <span>Moving Mastery: <strong className={isPassing ? "text-emerald-600" : "text-amber-600"}>{subjectData.score}%</strong></span>
+            <span>Moving Mastery: <strong className={isPassing ? "text-emerald-600" : totalAttempts > 0 ? "text-amber-600" : "text-slate-500"}>{subjectData.score}% {totalAttempts === 0 && "(Not Started)"}</strong></span>
           </div>
         </div>
 
@@ -165,7 +165,7 @@ export default function SubjectHistoryPage() {
           </span>
           {SUBJECTS.map((s) => {
             const isSelected = s.code === currentSubject.code;
-            const score = subjectScores[s.code]?.score || 75;
+            const score = subjectScores[s.code]?.score ?? 0;
             return (
               <button
                 key={s.code}

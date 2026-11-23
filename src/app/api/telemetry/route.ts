@@ -6,6 +6,17 @@ import { TestSession } from "@/types";
 const DATA_DIR = path.join(process.cwd(), ".data");
 const TELEMETRY_DIR = path.join(DATA_DIR, "telemetry");
 
+const EMPTY_SUBJECT_SCORES = {
+  POF_H: { code: "POF_H", score: 0, hours: 0, totalAnswered: 0 },
+  ATG_H: { code: "ATG_H", score: 0, hours: 0, totalAnswered: 0 },
+  FPP_H: { code: "FPP_H", score: 0, hours: 0, totalAnswered: 0 },
+  ALW_H: { code: "ALW_H", score: 0, hours: 0, totalAnswered: 0 },
+  MET_H: { code: "MET_H", score: 0, hours: 0, totalAnswered: 0 },
+  HP_H: { code: "HP_H", score: 0, hours: 0, totalAnswered: 0 },
+  NAV_H: { code: "NAV_H", score: 0, hours: 0, totalAnswered: 0 },
+  COM_H: { code: "COM_H", score: 0, hours: 0, totalAnswered: 0 },
+};
+
 function ensureTelemetryDir() {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -28,14 +39,14 @@ export async function GET(request: Request) {
 
     const filePath = getTelemetryFile(userId);
     if (!fs.existsSync(filePath)) {
-      return NextResponse.json({ sessions: [], subjectScores: null });
+      return NextResponse.json({ sessions: [], subjectScores: EMPTY_SUBJECT_SCORES });
     }
 
     const content = fs.readFileSync(filePath, "utf-8");
     return NextResponse.json(JSON.parse(content));
   } catch (err) {
     console.error("GET /api/telemetry error:", err);
-    return NextResponse.json({ sessions: [], subjectScores: null });
+    return NextResponse.json({ sessions: [], subjectScores: EMPTY_SUBJECT_SCORES });
   }
 }
 

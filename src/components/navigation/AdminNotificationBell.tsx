@@ -27,12 +27,15 @@ export function AdminNotificationBell() {
   const [isOpen, setIsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"PASS_ALERTS" | "FLAGGED_QUESTIONS">("PASS_ALERTS");
   const [pendingFlags, setPendingFlags] = useState<FlaggedQuestionRecord[]>([]);
+  const [resolvedFlags, setResolvedFlags] = useState<FlaggedQuestionRecord[]>([]);
+  const [flagView, setFlagView] = useState<"PENDING" | "RESOLVED">("PENDING");
   const [adminNotifs, setAdminNotifs] = useState<AdminNotification[]>([]);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const sync = () => {
       setPendingFlags(FlaggedQuestionManager.getPendingFlags());
+      setResolvedFlags(FlaggedQuestionManager.getResolvedFlags());
       setAdminNotifs(AdminNotificationManager.getAll());
     };
 
@@ -239,70 +242,168 @@ export function AdminNotificationBell() {
 
           {/* TAB 2: FLAGGED QUESTIONS */}
           {activeTab === "FLAGGED_QUESTIONS" && (
-            <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-              {pendingFlags.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                  <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
-                  <p className="font-bold text-slate-700 dark:text-slate-200">All questions verified</p>
-                  <p className="text-[11px] mt-0.5">No questions currently flagged by students.</p>
-                </div>
-              ) : (
-                pendingFlags.map((flag) => (
-                  <div
-                    key={flag.id}
-                    className="p-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors text-xs space-y-2 group"
+            <div>
+              {/* Sub-view toggle */}
+              <div className="p-2 border-b border-canvas-border dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850/50 flex items-center justify-between gap-1 text-[11px]">
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setFlagView("PENDING")}
+                    className={`px-2 py-0.5 rounded font-bold transition-all cursor-pointer ${
+                      flagView === "PENDING"
+                        ? "bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700"
+                        : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                    }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-900 text-cyan-400">
-                          {flag.subject_code}
-                        </span>
-                        <span className="font-mono font-bold text-slate-900 dark:text-white">
-                          {flag.question_id}
-                        </span>
-                        <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 font-bold">
-                          {flag.exam_mode}
-                        </span>
-                      </div>
+                    Pending ({pendingFlags.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFlagView("RESOLVED")}
+                    className={`px-2 py-0.5 rounded font-bold transition-all cursor-pointer ${
+                      flagView === "RESOLVED"
+                        ? "bg-emerald-100 dark:bg-emerald-950 text-emerald-900 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700"
+                        : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                    }`}
+                  >
+                    Past Resolved ({resolvedFlags.length})
+                  </button>
+                </div>
+                <Link
+                  href="/admin/questions?status=FLAGGED_ALL"
+                  onClick={() => setIsOpen(false)}
+                  className="text-[10px] font-bold text-cyan-600 dark:text-cyan-400 hover:underline"
+                >
+                  View All
+                </Link>
+              </div>
 
-                      <span className="text-[10px] text-slate-400 font-mono">
-                        {formatDateTime(flag.flagged_at)}
-                      </span>
+              <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                {flagView === "PENDING" ? (
+                  pendingFlags.length === 0 ? (
+                    <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                      <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
+                      <p className="font-bold text-slate-700 dark:text-slate-200">All questions verified</p>
+                      <p className="text-[11px] mt-0.5">No questions currently awaiting review.</p>
                     </div>
+                  ) : (
+                    pendingFlags.map((flag) => (
+                      <div
+                        key={flag.id}
+                        className="p-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors text-xs space-y-2 group"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-900 text-cyan-400">
+                              {flag.subject_code}
+                            </span>
+                            <span className="font-mono font-bold text-slate-900 dark:text-white">
+                              {flag.question_id}
+                            </span>
+                            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 font-bold">
+                              {flag.exam_mode}
+                            </span>
+                          </div>
 
-                    <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
-                      {flag.question_text}
-                    </p>
+                          <span className="text-[10px] text-slate-400 font-mono">
+                            {formatDateTime(flag.flagged_at)}
+                          </span>
+                        </div>
 
-                    <div className="flex items-center justify-between pt-1">
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                        <User className="w-3 h-3 text-slate-400" />
-                        <span>{flag.flagged_by_name}</span>
-                      </span>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
+                          {flag.question_text}
+                        </p>
 
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={(e) => handleResolveFlag(flag.id, e)}
-                          className="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 hover:text-emerald-700 text-[10px] font-bold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer flex items-center gap-1"
-                          title="Mark flag as reviewed & resolved"
-                        >
-                          <Check className="w-3 h-3 text-emerald-600" />
-                          <span>Resolve</span>
-                        </button>
+                        <div className="flex items-center justify-between pt-1">
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                            <User className="w-3 h-3 text-slate-400" />
+                            <span>{flag.flagged_by_name}</span>
+                          </span>
 
-                        <Link
-                          href={`/admin/questions?search=${flag.question_id}`}
-                          onClick={() => setIsOpen(false)}
-                          className="px-2.5 py-1 rounded bg-indigo-900 hover:bg-indigo-800 text-cyan-400 text-[10px] font-bold transition-colors flex items-center gap-1"
-                        >
-                          <span>Review</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </Link>
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={(e) => handleResolveFlag(flag.id, e)}
+                              className="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 hover:text-emerald-700 text-[10px] font-bold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer flex items-center gap-1"
+                              title="Mark flag as reviewed & resolved"
+                            >
+                              <Check className="w-3 h-3 text-emerald-600" />
+                              <span>Resolve</span>
+                            </button>
+
+                            <Link
+                              href={`/admin/questions?search=${flag.question_id}`}
+                              onClick={() => setIsOpen(false)}
+                              className="px-2.5 py-1 rounded bg-indigo-900 hover:bg-indigo-800 text-cyan-400 text-[10px] font-bold transition-colors flex items-center gap-1"
+                            >
+                              <span>Review</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </Link>
+                          </div>
+                        </div>
                       </div>
+                    ))
+                  )
+                ) : (
+                  resolvedFlags.length === 0 ? (
+                    <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                      <p className="font-bold text-slate-700 dark:text-slate-200">No past resolved questions</p>
+                      <p className="text-[11px] mt-0.5">Historical records of resolved flags will be archived here.</p>
                     </div>
-                  </div>
-                ))
-              )}
+                  ) : (
+                    resolvedFlags.map((flag) => (
+                      <div
+                        key={flag.id}
+                        className="p-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors text-xs space-y-2 group"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-900 text-cyan-400">
+                              {flag.subject_code}
+                            </span>
+                            <span className="font-mono font-bold text-slate-900 dark:text-white">
+                              {flag.question_id}
+                            </span>
+                            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-bold flex items-center gap-1">
+                              <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
+                              <span>RESOLVED</span>
+                            </span>
+                          </div>
+
+                          <span className="text-[10px] text-slate-400 font-mono">
+                            {formatDateTime(flag.resolved_at)}
+                          </span>
+                        </div>
+
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
+                          {flag.question_text}
+                        </p>
+
+                        <div className="pt-1 border-t border-slate-100 dark:border-slate-800 text-[10px] text-slate-500 space-y-1">
+                          <div className="flex items-center justify-between">
+                            <span>Flagged by: <strong>{flag.flagged_by_name}</strong></span>
+                            <span className="font-mono">{formatDateTime(flag.flagged_at)}</span>
+                          </div>
+                          <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400">
+                            <span>Resolved by: <strong>{flag.resolved_by || "Admin"}</strong></span>
+                            <span className="font-mono">{formatDateTime(flag.resolved_at)}</span>
+                          </div>
+                        </div>
+
+                        <div className="pt-1 flex items-center justify-end">
+                          <Link
+                            href={`/admin/questions?search=${flag.question_id}`}
+                            onClick={() => setIsOpen(false)}
+                            className="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-bold transition-colors flex items-center gap-1"
+                          >
+                            <span>Inspect Question</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </Link>
+                        </div>
+                      </div>
+                    ))
+                  )
+                )}
+              </div>
             </div>
           )}
 

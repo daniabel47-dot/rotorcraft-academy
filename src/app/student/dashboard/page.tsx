@@ -448,10 +448,20 @@ export default function StudentDashboardPage() {
               <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
                 <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-0.5">Moving Average</span>
                 <span className="font-mono text-2xl font-black text-indigo-950 dark:text-white">
-                  {subjectScores[selectedSubjectCode]?.score || 75}%
+                  {subjectScores[selectedSubjectCode]?.score ?? 0}%
                 </span>
-                <div className={`text-[10px] font-bold mt-0.5 ${(subjectScores[selectedSubjectCode]?.score || 75) >= 75 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
-                  {(subjectScores[selectedSubjectCode]?.score || 75) >= 75 ? "Exam-Ready (≥ 75%)" : "Below 75% Benchmark"}
+                <div className={`text-[10px] font-bold mt-0.5 ${
+                  (subjectScores[selectedSubjectCode]?.score ?? 0) >= 75 
+                    ? "text-emerald-600 dark:text-emerald-400" 
+                    : (subjectAttempts.length > 0 || (subjectScores[selectedSubjectCode]?.totalAnswered ?? 0) > 0)
+                    ? "text-amber-600 dark:text-amber-400"
+                    : "text-slate-400 dark:text-slate-500"
+                }`}>
+                  {(subjectScores[selectedSubjectCode]?.score ?? 0) >= 75 
+                    ? "Exam-Ready (≥ 75%)" 
+                    : (subjectAttempts.length > 0 || (subjectScores[selectedSubjectCode]?.totalAnswered ?? 0) > 0)
+                    ? "Below 75% Benchmark"
+                    : "Not Started (0%)"}
                 </div>
               </div>
 
@@ -468,7 +478,7 @@ export default function StudentDashboardPage() {
               <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
                 <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-0.5">Study Duration</span>
                 <span className="font-mono text-2xl font-black text-cyan-600 dark:text-cyan-400">
-                  {subjectScores[selectedSubjectCode]?.hours || 2.0} hrs
+                  {subjectScores[selectedSubjectCode]?.hours ?? 0} hrs
                 </span>
                 <div className="text-[10px] text-slate-500 mt-0.5">
                   Logged ground time

@@ -1,5 +1,6 @@
 import { UserProfile, UserAccessStatus, UserRole, SubjectCode } from "@/types";
 import { ProfileManager } from "./profileManager";
+import { TelemetryManager } from "./telemetry";
 
 const USERS_STORAGE_KEY = "rotorcraft_all_users";
 const ACTIVE_ATO_ID_KEY = "rotorcraft_active_ato_id";
@@ -395,10 +396,15 @@ export class UserManager {
         : defaultSubjects,
       password: userData.password || userData.initialPassword || "Rotorcraft2026!",
       initialPassword: userData.initialPassword || userData.password || "Rotorcraft2026!",
+      student_flight_hours: userData.student_flight_hours || 0,
+      readiness_status: "NOT_READY",
     };
 
     const updated = [newUser, ...users];
     this.saveUsers(updated);
+
+    // Initialize telemetry stats to strictly 0 for this new user
+    TelemetryManager.initZeroTelemetry(newUser.id);
 
     // Sync individual profile file to server so it is ready across devices
     if (this.isBrowser()) {

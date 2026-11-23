@@ -5,6 +5,7 @@ import Link from "next/link";
 import { MOCK_ATO_STUDENTS } from "@/lib/data/mockStore";
 import { ProfileManager } from "@/lib/profileManager";
 import { UserManager } from "@/lib/userManager";
+import { TelemetryManager } from "@/lib/telemetry";
 import { AtoStudentSummary, UserProfile, SubjectCode } from "@/types";
 import { ModalPortal } from "@/components/ui/ModalPortal";
 import { StudentPerformanceDossierModal } from "@/components/dossier/StudentPerformanceDossierModal";
@@ -30,7 +31,9 @@ import {
   BookOpen,
   AlertTriangle,
   Edit3,
-  Ban
+  Ban,
+  UploadCloud,
+  FileSpreadsheet
 } from "lucide-react";
 import { formatScoreBg } from "@/lib/utils";
 
@@ -93,6 +96,42 @@ export default function AtoStudentsPage() {
       const diff = expiry - Date.now();
       const daysRemaining = diff <= 0 ? 0 : Math.ceil(diff / (1000 * 60 * 60 * 24));
 
+      // Query real telemetry for this specific user
+      const telScores = TelemetryManager.getSubjectScores(u.id);
+      const telSessions = TelemetryManager.getTestSessions(u.id);
+      const hasRealTelData = telSessions.length > 0 || Object.values(telScores).some((s) => (s.totalAnswered || 0) > 0);
+
+      // Only seed demo cadets retain initial mock scores if they have no real tests yet
+      const isDemoSeed = u.id.startsWith("usr_student_0") && existingSummary;
+
+      let overallScore = 0;
+      let completedMocks = 0;
+      let totalStudyHours = 0;
+      let subjectScoresMap: Record<string, number> = {
+        POF_H: 0,
+        ATG_H: 0,
+        FPP_H: 0,
+        ALW_H: 0,
+        MET_H: 0,
+        HP_H: 0,
+        NAV_H: 0,
+        COM_H: 0,
+      };
+
+      if (hasRealTelData) {
+        overallScore = TelemetryManager.getOverallAverage(u.id);
+        completedMocks = telSessions.filter((s) => s.mode === "MOCK").length;
+        totalStudyHours = TelemetryManager.getTotalActualStudyHours(u.id);
+        Object.entries(telScores).forEach(([code, data]) => {
+          subjectScoresMap[code] = data.score;
+        });
+      } else if (isDemoSeed) {
+        overallScore = existingSummary.overallScore;
+        completedMocks = existingSummary.completedMocks;
+        totalStudyHours = existingSummary.totalStudyHours;
+        subjectScoresMap = existingSummary.subject_scores;
+      }
+
       return {
         id: u.id,
         name: u.name,
@@ -100,23 +139,12 @@ export default function AtoStudentsPage() {
         password: u.password || u.initialPassword,
         enrolledDate: u.createdAt ? u.createdAt.split("T")[0] : "2026-11-13",
         daysRemaining,
-        overallScore: existingSummary ? existingSummary.overallScore : 0,
-        completedMocks: existingSummary ? existingSummary.completedMocks : 0,
-        totalStudyHours: existingSummary ? existingSummary.totalStudyHours : (u.student_flight_hours || 0),
-        readiness_status: u.readiness_status || (existingSummary ? existingSummary.readiness_status : "NOT_READY"),
-        subject_scores: existingSummary
-          ? existingSummary.subject_scores
-          : {
-              POF_H: 0,
-              ATG_H: 0,
-              FPP_H: 0,
-              ALW_H: 0,
-              MET_H: 0,
-              HP_H: 0,
-              NAV_H: 0,
-              COM_H: 0,
-            },
-        assignedSubjects: u.assignedSubjects || ALL_PPLH_SUBJECTS.map((s) => s.code),
+        overallScore,
+        completedMocks,
+        totalStudyHours,
+        readiness_status: u.readiness_status || (hasRealTelData ? (overallScore >= 75 ? "EXAM_READY" : "APPROACHING") : isDemoSeed ? existingSummary.readiness_status : "NOT_READY"),
+        subject_scores: subjectScoresMap,
+        assignedSubjects: u.assignedSubjects && u.assignedSubjects.length > 0 ? u.assignedSubjects : ALL_PPLH_SUBJECTS.map((s) => s.code),
         status: u.status || "ACTIVE",
         statusReason: u.statusReason,
       };
@@ -237,6 +265,89 @@ export default function AtoStudentsPage() {
     setInviteSuccess(true);
     setInviteSubjects(ALL_PPLH_SUBJECTS.map((s) => s.code));
     setTimeout(() => setInviteSuccess(false), 5000);
+  };
+
+  const handleCsvUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!canAddUsers) {
+      alert("Access Denied: Your ATO account has 'Cant add users' permission and cannot upload or add students/cadets.");
+      e.target.value = "";
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const text = event.target?.result as string;
+        if (!text) return;
+
+        const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0);
+        if (lines.length <= 1) {
+          alert("CSV is empty or only contains headers.");
+          return;
+        }
+
+        const headerIndex = lines[0].toLowerCase().includes("email") ? 1 : 0;
+        let createdCount = 0;
+        let errorCount = 0;
+
+        for (let i = headerIndex; i < lines.length; i++) {
+          const row = lines[i].split(",").map((item) => item.replace(/^["']|["']$/g, "").trim());
+          if (row.length < 2) continue;
+
+          // Expected format: Name, Email, Password, Phone, SPL Number, Helicopter
+          const cadetName = row[0];
+          const cadetEmail = row[1];
+          const cadetPassword = row[2] || "Rotorcraft2026!";
+          const cadetPhone = row[3] || "+27 82 000 0000";
+          const cadetSpl = row[4] || "SACAA-SPL-PENDING";
+          const cadetHeli = row[5] || "Robinson R44 Raven II";
+
+          if (!cadetEmail || !cadetName || !cadetEmail.includes("@")) {
+            errorCount++;
+            continue;
+          }
+
+          if (UserManager.isEmailTaken(cadetEmail)) {
+            errorCount++;
+            continue;
+          }
+
+          UserManager.createUser({
+            name: cadetName,
+            email: cadetEmail,
+            password: cadetPassword,
+            initialPassword: cadetPassword,
+            role: "STUDENT",
+            status: "ACTIVE",
+            phone: cadetPhone,
+            splNumber: cadetSpl,
+            flightSchool: activeAto.flightSchool || "Pretoria Helicopter Training Academy [ATO 0184]",
+            ato_id: activeAto.ato_id || "ATO_0184",
+            ato_name: activeAto.ato_name || "Pretoria Helicopter Training Academy",
+            primaryHelicopter: cadetHeli,
+            access_expires_at: new Date(Date.now() + 180 * 86400000).toISOString(),
+            access_until_revoked: false,
+            active_pass_type: "ATO_BUNDLE",
+            student_flight_hours: 0,
+            readiness_status: "NOT_READY",
+            assignedSubjects: ALL_PPLH_SUBJECTS.map((s) => s.code),
+          }, activeAto);
+
+          createdCount++;
+        }
+
+        loadStudents();
+        alert(`CSV Upload Processed:\n• ${createdCount} new cadets provisioned with all stats set to 0 and full access to all 8 subjects.\n• ${errorCount > 0 ? `${errorCount} entries skipped (invalid or already registered).` : "All entries imported successfully."}`);
+      } catch (err: any) {
+        alert("Failed to process CSV file: " + (err.message || "Unknown error"));
+      } finally {
+        e.target.value = "";
+      }
+    };
+    reader.readAsText(file);
   };
 
   const handleOpenSubjectModal = (student: AtoStudentSummary) => {
@@ -410,9 +521,21 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
               <UserPlus className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
               Assign Flight School Seat & Provision Cadet Credentials
             </h3>
-            <span className="text-[11px] font-mono text-cyan-700 dark:text-cyan-400 font-semibold hidden sm:inline">
-              180-Day Access Pass • Email Automated
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-mono text-cyan-700 dark:text-cyan-400 font-semibold hidden sm:inline">
+                180-Day Access Pass • Email Automated
+              </span>
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer transition-colors shadow-2xs">
+                <UploadCloud className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                <span>Upload Cadets (CSV)</span>
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="hidden"
+                  onChange={handleCsvUpload}
+                />
+              </label>
+            </div>
           </div>
 
           {inviteSuccess && (
