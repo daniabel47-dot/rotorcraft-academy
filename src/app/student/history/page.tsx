@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
+import React, { useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { SUBJECTS } from "@/lib/data/subjects";
 
-export default function HistoryIndexPage() {
+function HistoryIndexContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -21,5 +21,22 @@ export default function HistoryIndexPage() {
         <p className="text-xs font-mono text-slate-500 dark:text-slate-400">Loading subject test attempt record...</p>
       </div>
     </div>
+  );
+}
+
+export default function HistoryIndexPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex items-center justify-center min-h-[50vh]">
+          <div className="text-center space-y-2">
+            <div className="w-8 h-8 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
+            <p className="text-xs font-mono text-slate-500 dark:text-slate-400">Loading subject test attempt record...</p>
+          </div>
+        </div>
+      }
+    >
+      <HistoryIndexContent />
+    </Suspense>
   );
 }
