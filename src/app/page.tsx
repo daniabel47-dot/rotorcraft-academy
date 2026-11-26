@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { Navbar } from "@/components/navigation/Navbar";
 import { ModalPortal } from "@/components/ui/ModalPortal";
+import { SignUpModal, openSignUpModal } from "@/components/auth/SignUpModal";
 import { UnansweredWarningModal } from "@/components/exam/UnansweredWarningModal";
 import { SUBJECTS } from "@/lib/data/subjects";
 import { 
@@ -337,11 +338,11 @@ export default function HomePage() {
 
             {/* Headline */}
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.1] text-white">
-              The Specialized <br />
+              <span className="text-white">The Specialized</span> <br />
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-cyan-300 to-sky-200">
                 PPL(H) Ground School
               </span>{" "}
-              Exam Platform.
+              <span className="text-white">Exam Platform.</span>
             </h1>
 
             {/* Subheading */}
@@ -653,13 +654,17 @@ export default function HomePage() {
                     <span>Done (Reset & Exit)</span>
                   </button>
 
-                  <Link
-                    href="/pricing"
-                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold text-xs shadow-glow transition-all"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleCloseSimulator();
+                      openSignUpModal({ planId: "student-6m", category: "STUDENT" });
+                    }}
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold text-xs shadow-glow transition-all cursor-pointer"
                   >
                     <span>Sign Up for Full 8-Subject Access</span>
                     <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
+                  </button>
                 </div>
               </div>
             ) : (

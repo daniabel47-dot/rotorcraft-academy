@@ -243,7 +243,7 @@ export function getAtoStudents(): AtoStudentSummary[] {
     }
 
     const base = MOCK_ATO_STUDENTS.map((s, idx) =>
-      idx === 0 || s.id === "usr_student_01"
+      (idx === 0 || s.id === "usr_student_01") && profile?.id === "usr_student_01"
         ? {
             ...s,
             name: profile.name || s.name,

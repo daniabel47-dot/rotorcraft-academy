@@ -29,7 +29,8 @@ import {
   User,
   Calendar,
   History,
-  FileText
+  FileText,
+  AlertTriangle
 } from "lucide-react";
 
 export default function AdminDashboardPage() {
@@ -382,6 +383,17 @@ export default function AdminDashboardPage() {
                           {isPending ? "Open" : formatDateTime(f.resolved_at)}
                         </span>
                       </div>
+                    </div>
+
+                    {/* Mandatory Cadet Reason Box */}
+                    <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-950 dark:text-amber-200 space-y-1">
+                      <div className="flex items-center gap-1 font-bold text-amber-900 dark:text-amber-300 text-[11px]">
+                        <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+                        <span>Cadet Flag Reason:</span>
+                      </div>
+                      <p className="italic text-[11px] font-medium leading-relaxed">
+                        &ldquo;{f.reason || f.flag_reason || "No explicit reason specified."}&rdquo;
+                      </p>
                     </div>
 
                     {/* Resolution Note if present */}

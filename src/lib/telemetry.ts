@@ -1330,6 +1330,72 @@ export class TelemetryManager {
     const scores = this.getSubjectScores(userId);
     return Object.values(scores).reduce((acc, s) => acc + s.hours, 0);
   }
+
+  // --- Bot / AI Ground Tutor Interaction Tracking ---
+  public static getBotInteractionCount(userId?: string): number {
+    const uid = userId || this.getActiveUserId();
+    if (!this.isBrowser()) return 0;
+    try {
+      const raw = localStorage.getItem(`rotorcraft_bot_queries_${uid}`);
+      return raw ? parseInt(raw, 10) || 0 : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  public static recordBotInteraction(userId?: string, secondsSpent: number = 60): void {
+    const uid = userId || this.getActiveUserId();
+    if (!this.isBrowser()) return;
+    try {
+      const current = this.getBotInteractionCount(uid);
+      localStorage.setItem(`rotorcraft_bot_queries_${uid}`, String(current + 1));
+
+      // Increment study hours for tutor time
+      const hoursKey = this.getUserKey(STORAGE_KEYS.STUDY_HOURS, uid);
+      const rawHours = localStorage.getItem(hoursKey);
+      const prevHours = rawHours ? parseFloat(rawHours) || 0 : 0;
+      localStorage.setItem(hoursKey, (prevHours + secondsSpent / 3600).toFixed(2));
+
+      window.dispatchEvent(new Event("rotorcraft_telemetry_updated"));
+    } catch {
+      // safe fallback
+    }
+  }
+
+  // Checks whether a student has completed any exercises or logged any practice, drill, mock, or bot time
+  public static hasStudentStarted(studentOrId: any): boolean {
+    const id = typeof studentOrId === "string" ? studentOrId : studentOrId?.id;
+    if (!id) return false;
+
+    // 1. Check summary object properties if provided
+    if (typeof studentOrId === "object" && studentOrId !== null) {
+      if ((studentOrId.completedMocks || 0) > 0) return true;
+      if ((studentOrId.totalStudyHours || 0) > 0) return true;
+      if ((studentOrId.overallScore || 0) > 0) return true;
+      if (studentOrId.subject_scores && Object.values(studentOrId.subject_scores).some((score: any) => Number(score) > 0)) {
+        return true;
+      }
+    }
+
+    // 2. Check Telemetry test sessions (Mock exams, practice tests, and weak-area drills)
+    const sessions = this.getTestSessions(id);
+    if (sessions && sessions.length > 0) return true;
+
+    // 3. Check Telemetry subject scores & answered questions
+    const scores = this.getSubjectScores(id);
+    const hasAnswered = Object.values(scores).some(
+      (s) => (s.totalAnswered || 0) > 0 || (s.hours || 0) > 0 || (s.score || 0) > 0
+    );
+    if (hasAnswered) return true;
+
+    // 4. Check actual study duration
+    if (this.getTotalActualStudyHours(id) > 0) return true;
+
+    // 5. Check AI Ground Tutor bot interactions
+    if (this.getBotInteractionCount(id) > 0) return true;
+
+    return false;
+  }
 }
 
 export const TelemetryStore = TelemetryManager;

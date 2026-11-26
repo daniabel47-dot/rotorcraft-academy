@@ -19,7 +19,8 @@ import {
   Check,
   PauseCircle,
   PlusCircle,
-  Calendar
+  Calendar,
+  ChevronDown
 } from "lucide-react";
 
 export function AdminNotificationBell() {
@@ -30,6 +31,8 @@ export function AdminNotificationBell() {
   const [resolvedFlags, setResolvedFlags] = useState<FlaggedQuestionRecord[]>([]);
   const [flagView, setFlagView] = useState<"PENDING" | "RESOLVED">("PENDING");
   const [adminNotifs, setAdminNotifs] = useState<AdminNotification[]>([]);
+  const [openExtendMenuId, setOpenExtendMenuId] = useState<string | null>(null);
+  const [toastNotification, setToastNotification] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -87,11 +90,29 @@ export function AdminNotificationBell() {
     FlaggedQuestionManager.resolveFlag(flagId, "Operations Admin", "Verified and approved by admin");
   };
 
-  const handleExtendPassQuick = (notif: AdminNotification, e: React.MouseEvent) => {
+  const handleApplyExtension = (
+    notif: AdminNotification,
+    days: number,
+    durationLabel: string,
+    e: React.MouseEvent
+  ) => {
     e.stopPropagation();
-    if (!notif.userId) return;
-    UserManager.extendAccess(notif.userId, 30);
-    AdminNotificationManager.markAsRead(notif.id);
+    const userIdentifier = notif.userId || notif.userEmail || notif.userName;
+    if (!userIdentifier) return;
+
+    // 1. Extend user pass in database / local storage and restore ACTIVE status
+    UserManager.extendAccess(userIdentifier, days);
+
+    // 2. Resolve / clear the pass expiration notification from admin panel
+    AdminNotificationManager.resolvePassExpiredNotification(userIdentifier);
+    AdminNotificationManager.removeNotification(notif.id);
+
+    // 3. Close the dropdown menu
+    setOpenExtendMenuId(null);
+
+    // 4. Show success feedback banner
+    setToastNotification(`Pass extended by ${durationLabel} (+${days}d) for ${notif.userName || "Cadet"}. Account status restored to ACTIVE.`);
+    setTimeout(() => setToastNotification(null), 4000);
   };
 
   const formatDateTime = (iso?: string) => {
@@ -173,6 +194,21 @@ export function AdminNotificationBell() {
             </button>
           </div>
 
+          {/* Toast Notification Alert */}
+          {toastNotification && (
+            <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/80 border-b border-emerald-200 dark:border-emerald-800 text-[11px] text-emerald-900 dark:text-emerald-200 font-semibold flex items-center gap-1.5 animate-fadeIn">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+              <span className="flex-1">{toastNotification}</span>
+              <button
+                type="button"
+                onClick={() => setToastNotification(null)}
+                className="text-emerald-700 hover:text-emerald-900 cursor-pointer p-0.5"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+
           {/* TAB 1: PASS ALERTS (Pass Reached 0 Days / Expired) */}
           {activeTab === "PASS_ALERTS" && (
             <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
@@ -190,8 +226,22 @@ export function AdminNotificationBell() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-[10px] font-bold px-1.5 py-0.2 rounded bg-red-100 dark:bg-red-950 text-red-800 dark:text-red-300">
-                          {notif.type === "PASS_EXPIRED" ? "PASS EXPIRED (0d)" : "EXPIRING"}
+                        <span className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                          notif.type === "SEAT_REQUEST"
+                            ? "bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300 border border-purple-300 dark:border-purple-700"
+                            : notif.type === "EXTENSION_REQUEST"
+                            ? "bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700"
+                            : notif.type === "PASS_EXPIRED"
+                            ? "bg-red-100 dark:bg-red-950 text-red-800 dark:text-red-300"
+                            : "bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300"
+                        }`}>
+                          {notif.type === "SEAT_REQUEST"
+                            ? "SEAT REQUEST"
+                            : notif.type === "EXTENSION_REQUEST"
+                            ? `REQUEST: ${notif.requestedPeriod || "+Days"}`
+                            : notif.type === "PASS_EXPIRED"
+                            ? "PASS EXPIRED (0d)"
+                            : "EXPIRING"}
                         </span>
                         <span className="font-bold text-slate-900 dark:text-white">
                           {notif.userName || notif.title}
@@ -206,6 +256,12 @@ export function AdminNotificationBell() {
                       {notif.message}
                     </p>
 
+                    {notif.reason && (
+                      <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[11px] text-amber-950 dark:text-amber-200 italic">
+                        Cadet Reason: &ldquo;{notif.reason}&rdquo;
+                      </div>
+                    )}
+
                     <div className="flex items-center justify-between pt-1">
                       <span className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1 font-mono">
                         <User className="w-3 h-3 text-slate-400" />
@@ -213,21 +269,99 @@ export function AdminNotificationBell() {
                       </span>
 
                       <div className="flex items-center gap-2">
-                        {notif.userId && (
-                          <button
-                            onClick={(e) => handleExtendPassQuick(notif, e)}
-                            className="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold transition-colors cursor-pointer flex items-center gap-1 shadow-xs"
-                            title="Quickly add 30 days and reactivate student access"
+                        {/* Review Seat Request in User Management */}
+                        {notif.type === "SEAT_REQUEST" && (
+                          <Link
+                            href="/admin/users"
+                            onClick={() => setIsOpen(false)}
+                            className="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-indigo-950 text-[10px] font-black transition-all flex items-center gap-1 shadow-xs cursor-pointer"
                           >
-                            <PlusCircle className="w-3 h-3" />
-                            <span>Extend (+30d)</span>
+                            <Check className="w-3 h-3 stroke-[3]" />
+                            <span>Review &amp; Allocate</span>
+                          </Link>
+                        )}
+
+                        {/* 1-Click Approve for Requested Period */}
+                        {notif.type === "EXTENSION_REQUEST" && notif.requestedDays && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleApplyExtension(notif, notif.requestedDays!, notif.requestedPeriod || `${notif.requestedDays}d`, e)}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold transition-all cursor-pointer flex items-center gap-1 shadow-xs"
+                            title={`Approve cadet request for ${notif.requestedPeriod || `+${notif.requestedDays} days`}`}
+                          >
+                            <Check className="w-3 h-3 stroke-[3]" />
+                            <span>Approve (+{notif.requestedDays}d)</span>
                           </button>
                         )}
 
+                        {/* Interactive Extend Pass Dropdown */}
+                        <div className="relative">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpenExtendMenuId((prev) => (prev === notif.id ? null : notif.id));
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold transition-all cursor-pointer flex items-center gap-1 shadow-xs"
+                            title="Choose pass extension duration to reactivate student access"
+                          >
+                            <PlusCircle className="w-3 h-3" />
+                            <span>Extend</span>
+                            <ChevronDown className={`w-3 h-3 transition-transform ${openExtendMenuId === notif.id ? "rotate-180" : ""}`} />
+                          </button>
+
+                          {openExtendMenuId === notif.id && (
+                            <div 
+                              className="absolute right-0 bottom-full mb-1 w-48 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl z-50 py-1 text-[11px] animate-fadeIn"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <div className="px-2.5 py-1 text-[9px] uppercase font-bold text-slate-400 border-b border-slate-100 dark:border-slate-800">
+                                Select Extension Period
+                              </div>
+                              <button
+                                type="button"
+                                onClick={(e) => handleApplyExtension(notif, 30, "1 Month", e)}
+                                className="w-full px-2.5 py-1.5 text-left hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-300 flex items-center justify-between cursor-pointer transition-colors"
+                              >
+                                <span className="font-semibold">1 Month</span>
+                                <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">+30 Days</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => handleApplyExtension(notif, 90, "3 Months", e)}
+                                className="w-full px-2.5 py-1.5 text-left hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-300 flex items-center justify-between cursor-pointer transition-colors"
+                              >
+                                <span className="font-semibold">3 Months</span>
+                                <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">+90 Days</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => handleApplyExtension(notif, 180, "6 Months", e)}
+                                className="w-full px-2.5 py-1.5 text-left hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-300 flex items-center justify-between cursor-pointer transition-colors"
+                              >
+                                <span className="font-semibold">6 Months</span>
+                                <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">+180 Days</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => handleApplyExtension(notif, 365, "12 Months", e)}
+                                className="w-full px-2.5 py-1.5 text-left hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-300 flex items-center justify-between cursor-pointer transition-colors border-t border-slate-100 dark:border-slate-800"
+                              >
+                                <span className="font-semibold">12 Months (1 Year)</span>
+                                <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">+365 Days</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
                         <Link
-                          href={`/admin/users?search=${encodeURIComponent(notif.userName || "")}`}
-                          onClick={() => setIsOpen(false)}
-                          className="px-2.5 py-1 rounded bg-indigo-900 hover:bg-indigo-800 text-cyan-400 text-[10px] font-bold transition-colors flex items-center gap-1"
+                          href={`/admin/users?manage=${encodeURIComponent(notif.userId || notif.userEmail || notif.userName || "")}&open=profile`}
+                          onClick={() => {
+                            setIsOpen(false);
+                            setOpenExtendMenuId(null);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-indigo-900 hover:bg-indigo-800 text-cyan-400 text-[10px] font-bold transition-colors flex items-center gap-1 cursor-pointer"
+                          title={`Manage ${notif.userName || "user"} profile and permissions`}
                         >
                           <span>Manage</span>
                           <ExternalLink className="w-3 h-3" />

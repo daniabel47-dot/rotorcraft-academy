@@ -1,9 +1,12 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { AdminSidebar } from "@/components/navigation/AdminSidebar";
 import { AdminNotificationBell } from "@/components/navigation/AdminNotificationBell";
 import { SidebarManager } from "@/lib/sidebarManager";
+import { UserManager } from "@/lib/userManager";
+import { ProfileManager } from "@/lib/profileManager";
 import { Menu } from "lucide-react";
 
 export default function AdminLayout({
@@ -11,6 +14,41 @@ export default function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const router = useRouter();
+  const [isAuthorized, setIsAuthorized] = useState(false);
+
+  useEffect(() => {
+    const checkAuth = () => {
+      const current = UserManager.getCurrentUser() || ProfileManager.getProfile();
+      const isAdmin = current && current.role === "ADMIN";
+
+      // Non-admins must NEVER access admin portal! Access strictly restricted to Admin profiles via /login.
+      if (!isAdmin) {
+        if (current && current.role === "ATO_MANAGER") {
+          router.replace("/ato/dashboard");
+        } else {
+          router.replace("/student/dashboard");
+        }
+        return;
+      }
+
+      setIsAuthorized(true);
+    };
+
+    checkAuth();
+
+    window.addEventListener("rotorcraft_users_updated", checkAuth);
+    window.addEventListener("rotorcraft_profile_updated", checkAuth);
+    return () => {
+      window.removeEventListener("rotorcraft_users_updated", checkAuth);
+      window.removeEventListener("rotorcraft_profile_updated", checkAuth);
+    };
+  }, [router]);
+
+  if (!isAuthorized) {
+    return null;
+  }
+
   return (
     <div className="h-screen w-screen overflow-hidden flex bg-canvas">
       {/* Pinned Left Navigation */}

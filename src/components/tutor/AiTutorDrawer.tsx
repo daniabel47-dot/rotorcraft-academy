@@ -14,6 +14,8 @@ import {
   ExternalLink
 } from "lucide-react";
 import { Question, AiTutorQueryResponse } from "@/types";
+import { TelemetryManager } from "@/lib/telemetry";
+import { ProfileManager } from "@/lib/profileManager";
 
 interface AiTutorDrawerProps {
   isOpen: boolean;
@@ -68,6 +70,13 @@ How can I help clarify this rotary aerodynamic concept?`,
     setMessages((prev) => [...prev, userMsg]);
     if (!customPrompt) setInputText("");
     setLoading(true);
+
+    try {
+      const p = ProfileManager.getProfile();
+      if (p?.id) TelemetryManager.recordBotInteraction(p.id);
+    } catch {
+      // safe fallback
+    }
 
     try {
       const res = await fetch("/api/ai-tutor", {

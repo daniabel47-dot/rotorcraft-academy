@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { UserManager } from "@/lib/userManager";
 import { ProfileManager } from "@/lib/profileManager";
+import { openSignUpModal } from "@/components/auth/SignUpModal";
 
 export default function AtoProgramPage() {
   const router = useRouter();
@@ -71,6 +72,21 @@ export default function AtoProgramPage() {
 
     setTimeout(() => {
       // Provision/update ATO profile with seat allocation
+      UserManager.createUser({
+        name: `CFI (${schoolName.split(" ")[0]})`,
+        email: cfiEmail.trim(),
+        flightSchool: schoolName.trim(),
+        ato_name: schoolName.trim(),
+        role: "ATO_MANAGER",
+        canAddUsers: true,
+        status: "ACTIVE",
+        active_pass_type: "ATO_BUNDLE",
+        access_expires_at: new Date(Date.now() + 365 * 86400000).toISOString(),
+        access_until_revoked: true,
+        student_seat_limit: adjustableSeats || 10,
+        ato_seat_limit: 20,
+      });
+
       ProfileManager.saveProfile({
         name: `CFI (${schoolName.split(" ")[0]})`,
         email: cfiEmail.trim(),
@@ -79,6 +95,9 @@ export default function AtoProgramPage() {
         role: "ATO_MANAGER",
         canAddUsers: true,
         status: "ACTIVE",
+        active_pass_type: "ATO_BUNDLE",
+        student_seat_limit: adjustableSeats || 10,
+        ato_seat_limit: 20,
       });
 
       setIsProcessingSeatCheckout(false);
@@ -239,16 +258,23 @@ export default function AtoProgramPage() {
                 </div>
 
                 {b.isQuote ? (
-                  <Link
-                    href="/contact"
-                    className="w-full py-2.5 px-4 rounded-xl text-center text-xs font-bold transition-all bg-indigo-900 text-white hover:bg-indigo-800"
+                  <button
+                    type="button"
+                    onClick={() => openSignUpModal({
+                      planId: "ato-enterprise",
+                      category: "ATO"
+                    })}
+                    className="w-full py-2.5 px-4 rounded-xl text-center text-xs font-bold transition-all bg-indigo-900 text-white hover:bg-indigo-800 cursor-pointer"
                   >
                     Custom ATO Quote
-                  </Link>
+                  </button>
                 ) : (
                   <button
                     type="button"
-                    onClick={() => handleOpenSeatCheckout(b.name, b.initialSeats, b.pricePerSeat)}
+                    onClick={() => openSignUpModal({
+                      planId: b.name.includes("Cohort") ? "ato-cohort" : "ato-pro",
+                      category: "ATO"
+                    })}
                     className={`w-full py-2.5 px-4 rounded-xl text-center text-xs font-bold transition-all cursor-pointer ${
                       b.popular
                         ? "bg-cyan-500 text-indigo-950 hover:bg-cyan-400 shadow-sm"
@@ -387,12 +413,16 @@ export default function AtoProgramPage() {
                 >
                   Close Demo
                 </button>
-                <Link
-                  href="/pricing"
-                  className="px-5 py-2 rounded-xl bg-cyan-500 text-indigo-950 font-bold text-xs shadow-glow hover:bg-cyan-400 transition-all"
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAtoMockupOpen(false);
+                    openSignUpModal({ category: "ATO" });
+                  }}
+                  className="px-5 py-2 rounded-xl bg-cyan-500 text-indigo-950 font-bold text-xs shadow-glow hover:bg-cyan-400 transition-all cursor-pointer"
                 >
                   Sign Up for Real ATO Portal
-                </Link>
+                </button>
               </div>
             </div>
           </div>

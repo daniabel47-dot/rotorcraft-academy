@@ -7,7 +7,8 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { SidebarManager } from "@/lib/sidebarManager";
 import { KnowledgeBaseManager } from "@/lib/ragKnowledgeStore";
 import { QuestionBankManager } from "@/lib/questionBank";
-import { UserManager } from "@/lib/userManager";
+import { UserManager, INITIAL_SYSTEM_USERS } from "@/lib/userManager";
+import { ProfileManager } from "@/lib/profileManager";
 import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
 import { RAG_KNOWLEDGE_BASE } from "@/lib/data/ragKnowledgeBase";
 import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
@@ -21,7 +22,9 @@ import {
   ArrowLeft,
   PanelLeftClose,
   PanelLeftOpen,
-  X
+  X,
+  LogOut,
+  User
 } from "lucide-react";
 
 export function AdminSidebar() {
@@ -32,6 +35,7 @@ export function AdminSidebar() {
   const [questionsCount, setQuestionsCount] = useState(INITIAL_QUESTIONS.length);
   const [usersCount, setUsersCount] = useState(12);
   const [pendingFlagsCount, setPendingFlagsCount] = useState(0);
+  const [activeAdmin, setActiveAdmin] = useState(() => UserManager.getActiveAdminUser());
 
   useEffect(() => {
     setIsCollapsed(SidebarManager.isCollapsed());
@@ -44,6 +48,7 @@ export function AdminSidebar() {
       setQuestionsCount(QuestionBankManager.getAllQuestions({ includeDeactivated: true }).length);
     };
     const syncUsers = () => {
+      setActiveAdmin(UserManager.getActiveAdminUser());
       setUsersCount(UserManager.getAllUsers().length);
     };
     const syncFlags = () => {
@@ -64,6 +69,7 @@ export function AdminSidebar() {
     window.addEventListener("rotorcraft_knowledge_updated", syncKnowledge);
     window.addEventListener("rotorcraft_questions_updated", syncQuestions);
     window.addEventListener("rotorcraft_users_updated", syncUsers);
+    window.addEventListener("rotorcraft_profile_updated", syncUsers);
     window.addEventListener("rotorcraft_flagged_questions_updated", syncFlags);
     window.addEventListener("rotorcraft_sidebar_toggled", handleSidebarToggle);
     window.addEventListener("rotorcraft_sidebar_mobile_toggled", handleMobileToggle);
@@ -71,6 +77,7 @@ export function AdminSidebar() {
       window.removeEventListener("rotorcraft_knowledge_updated", syncKnowledge);
       window.removeEventListener("rotorcraft_questions_updated", syncQuestions);
       window.removeEventListener("rotorcraft_users_updated", syncUsers);
+      window.removeEventListener("rotorcraft_profile_updated", syncUsers);
       window.removeEventListener("rotorcraft_flagged_questions_updated", syncFlags);
       window.removeEventListener("rotorcraft_sidebar_toggled", handleSidebarToggle);
       window.removeEventListener("rotorcraft_sidebar_mobile_toggled", handleMobileToggle);
@@ -86,6 +93,12 @@ export function AdminSidebar() {
     setIsCollapsed(next);
   };
 
+  const handleReturnToStudent = () => {
+    const cadet = INITIAL_SYSTEM_USERS.find((u) => u.role === "STUDENT") || INITIAL_SYSTEM_USERS[0];
+    ProfileManager.setActiveProfile(cadet);
+    closeMobile();
+  };
+
   const navItems = [
     { name: "Admin Dashboard", href: "/admin/dashboard", icon: ShieldCheck },
     { name: "User Management", href: "/admin/users", icon: Users, badge: `${usersCount} Users` },
@@ -99,6 +112,7 @@ export function AdminSidebar() {
     },
     { name: "AI Question Generator", href: "/admin/questions/generator", icon: Sparkles, badge: "Draft" },
     { name: "RAG Knowledge Store", href: "/admin/knowledge-base", icon: BookMarked, badge: `${chunksCount} Chunks` },
+    { name: "Admin Settings", href: "/admin/account", icon: User },
   ];
 
   return (
@@ -242,33 +256,92 @@ export function AdminSidebar() {
         })}
       </nav>
 
-      {/* Footer Switcher */}
+      {/* Footer Switcher & Profile Card */}
       <div className={`flex-shrink-0 mt-auto border-t border-indigo-800/60 bg-indigo-950/80 ${
-        isCollapsed ? "p-2.5 space-y-2 flex flex-col items-center" : "p-3 space-y-2"
+        isCollapsed ? "p-2.5 space-y-2 flex flex-col items-center" : "p-3 space-y-2.5"
       }`}>
         {isCollapsed ? (
           <>
             <ThemeToggle variant="icon-only" className="mx-auto" />
             <div className="w-8 h-px bg-indigo-800/60 my-1" />
             <Link
-              href="/student/dashboard"
-              title="Return to Student App"
-              aria-label="Return to Student App"
-              className="w-10 h-10 rounded-xl bg-indigo-900 hover:bg-indigo-800 flex items-center justify-center text-cyan-400 hover:scale-105 transition-all shadow-xs cursor-pointer"
+              href="/admin/account"
+              onClick={closeMobile}
+              title={`Admin Settings: ${activeAdmin.name}`}
+              aria-label="Admin Settings"
+              className="w-10 h-10 rounded-xl bg-indigo-900 hover:bg-indigo-800 flex items-center justify-center text-cyan-400 hover:scale-105 transition-all shadow-xs cursor-pointer border border-cyan-400/30"
             >
-              <ArrowLeft className="w-4 h-4" />
+              <User className="w-4 h-4" />
             </Link>
+            {UserManager.isDemoUser(activeAdmin) ? (
+              <Link
+                href="/student/dashboard"
+                onClick={handleReturnToStudent}
+                title="Return to Student App (Switches to Demo Cadet)"
+                aria-label="Return to Student App"
+                className="w-10 h-10 rounded-xl bg-indigo-900 hover:bg-indigo-800 flex items-center justify-center text-cyan-400 hover:scale-105 transition-all shadow-xs cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </Link>
+            ) : (
+              <Link
+                href="/login"
+                onClick={closeMobile}
+                title="Sign Out / Exit Portal"
+                aria-label="Sign Out / Exit Portal"
+                className="w-10 h-10 rounded-xl bg-indigo-900 hover:bg-indigo-800 flex items-center justify-center text-red-400 hover:scale-105 transition-all shadow-xs cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+              </Link>
+            )}
           </>
         ) : (
           <>
             <ThemeToggle className="w-full justify-center bg-indigo-900 border-indigo-700/80 text-cyan-300" />
+            
+            {/* Dedicated Admin Profile Card */}
             <Link
-              href="/student/dashboard"
-              className="flex items-center justify-center gap-1.5 w-full py-2 rounded-lg bg-indigo-800 hover:bg-indigo-700 text-xs font-medium text-slate-200 transition-colors"
+              href="/admin/account"
+              onClick={closeMobile}
+              className={`flex items-center gap-2.5 p-2 rounded-xl border transition-all ${
+                pathname === "/admin/account"
+                  ? "bg-cyan-500/10 border-cyan-500/50 text-cyan-300 shadow-sm"
+                  : "bg-indigo-900/60 border-indigo-800/80 hover:bg-indigo-800 text-slate-300 hover:text-white"
+              }`}
             >
-              <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Return to Student App</span>
+              <div className="w-8 h-8 rounded-lg bg-indigo-800 border border-cyan-400/30 text-cyan-400 font-bold text-xs flex items-center justify-center flex-shrink-0">
+                {activeAdmin.avatarInitials || "RO"}
+              </div>
+              <div className="truncate flex-1 min-w-0">
+                <div className="text-xs font-bold text-slate-100 truncate">
+                  {activeAdmin.name}
+                </div>
+                <div className="text-[10px] text-emerald-400 font-mono truncate flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                  <span>Super Admin Settings</span>
+                </div>
+              </div>
             </Link>
+
+            {UserManager.isDemoUser(activeAdmin) ? (
+              <Link
+                href="/student/dashboard"
+                onClick={handleReturnToStudent}
+                className="flex items-center justify-center gap-1.5 w-full py-2 rounded-lg bg-indigo-800 hover:bg-indigo-700 text-xs font-medium text-slate-200 transition-colors"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Return to Student App</span>
+              </Link>
+            ) : (
+              <Link
+                href="/login"
+                onClick={closeMobile}
+                className="flex items-center justify-center gap-1.5 w-full py-2 rounded-lg bg-indigo-900/80 hover:bg-indigo-800 text-xs font-medium text-red-300 hover:text-white transition-colors border border-indigo-700/40"
+              >
+                <LogOut className="w-3.5 h-3.5 text-red-400" />
+                <span>Sign Out of Console</span>
+              </Link>
+            )}
           </>
         )}
       </div>

@@ -33,9 +33,16 @@ import {
   Edit3,
   Ban,
   UploadCloud,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Download,
+  Lock,
+  RotateCcw,
+  Building2,
+  GraduationCap
 } from "lucide-react";
 import { formatScoreBg } from "@/lib/utils";
+import { UserTemplateGuideModal } from "@/components/admin/UserTemplateGuideModal";
+import { downloadUserImportTemplate, parseCSVToRows } from "@/lib/userTemplate";
 
 const ALL_PPLH_SUBJECTS: { code: SubjectCode; name: string; shortName: string }[] = [
   { code: "POF_H", name: "Principles of Flight — Helicopter", shortName: "Principles of Flight" },
@@ -76,16 +83,37 @@ export default function AtoStudentsPage() {
   const [editingStudentSubjects, setEditingStudentSubjects] = useState<SubjectCode[]>([]);
   const [subjectSuccessMsg, setSubjectSuccessMsg] = useState<string | null>(null);
 
+  // User Import Template & Role Keys Guide Modal State
+  const [isGuideModalOpen, setIsGuideModalOpen] = useState(false);
+
   // Check current logged in ATO instructor & permission
   const [activeAto, setActiveAto] = useState<UserProfile>(() => UserManager.getActiveAtoUser());
   const canAddUsers = activeAto ? activeAto.canAddUsers !== false : true;
-  const maxSeats = 10;
-  const isSeatLimitReached = students.length >= maxSeats;
+
+  // Seat Stats & Quota Management State
+  const [seatStats, setSeatStats] = useState(() => UserManager.getAtoSeatStats(activeAto));
+  const [activeRosterTab, setActiveRosterTab] = useState<"STUDENTS" | "ATO_STAFF">("STUDENTS");
+  const [inviteRole, setInviteRole] = useState<"STUDENT" | "ATO_MANAGER">("STUDENT");
+
+  // Seat Increase Request Modal States
+  const [isSeatIncreaseModalOpen, setIsSeatIncreaseModalOpen] = useState(false);
+  const [reqStudentSeats, setReqStudentSeats] = useState<number>(10);
+  const [reqAtoSeats, setReqAtoSeats] = useState<number>(5);
+  const [reqReason, setReqReason] = useState<string>("");
+  const [isSubmittingSeatReq, setIsSubmittingSeatReq] = useState(false);
+
+  // Cadet Seat Requests (Students who registered and asked to be added to school's seats)
+  const [seatRequests, setSeatRequests] = useState<UserProfile[]>([]);
+
+  // Affiliated Independent Students (Registered with school but pending access approval)
+  const [affiliatedStudents, setAffiliatedStudents] = useState<UserProfile[]>([]);
 
   const loadStudents = () => {
-    const allUsers = UserManager.getAllUsers();
-    // Filter for student cadets (affiliated with Pretoria ATO or general candidates)
-    const cadetUsers = allUsers.filter((u) => u.role === "STUDENT");
+    const currentAto = UserManager.getActiveAtoUser();
+    setActiveAto(currentAto);
+    setSeatStats(UserManager.getAtoSeatStats(currentAto));
+
+    const cadetUsers = UserManager.getStudentsForAto(currentAto);
 
     const mapped: AtoStudentSummary[] = cadetUsers.map((u) => {
       const existingSummary = MOCK_ATO_STUDENTS.find(
@@ -101,8 +129,9 @@ export default function AtoStudentsPage() {
       const telSessions = TelemetryManager.getTestSessions(u.id);
       const hasRealTelData = telSessions.length > 0 || Object.values(telScores).some((s) => (s.totalAnswered || 0) > 0);
 
-      // Only seed demo cadets retain initial mock scores if they have no real tests yet
-      const isDemoSeed = u.id.startsWith("usr_student_0") && existingSummary;
+      // Only genuine demo seed accounts retain initial mock scores if they have no real tests yet
+      const isDemoSeed = UserManager.isDemoUser(u) && MOCK_ATO_STUDENTS.some((s) => s.id === u.id);
+      const demoSummary = isDemoSeed ? MOCK_ATO_STUDENTS.find((s) => s.id === u.id) : undefined;
 
       let overallScore = 0;
       let completedMocks = 0;
@@ -125,12 +154,27 @@ export default function AtoStudentsPage() {
         Object.entries(telScores).forEach(([code, data]) => {
           subjectScoresMap[code] = data.score;
         });
-      } else if (isDemoSeed) {
-        overallScore = existingSummary.overallScore;
-        completedMocks = existingSummary.completedMocks;
-        totalStudyHours = existingSummary.totalStudyHours;
-        subjectScoresMap = existingSummary.subject_scores;
+      } else if (isDemoSeed && demoSummary) {
+        overallScore = demoSummary.overallScore;
+        completedMocks = demoSummary.completedMocks;
+        totalStudyHours = demoSummary.totalStudyHours;
+        subjectScoresMap = demoSummary.subject_scores;
       }
+
+      const hasStarted = TelemetryManager.hasStudentStarted({
+        id: u.id,
+        overallScore,
+        completedMocks,
+        totalStudyHours,
+        subject_scores: subjectScoresMap,
+      });
+
+      const computedReadiness: 'NOT_STARTED' | 'NOT_READY' | 'APPROACHING' | 'EXAM_READY' = 
+        !hasStarted 
+          ? "NOT_STARTED" 
+          : overallScore >= 75 
+          ? "EXAM_READY" 
+          : "APPROACHING";
 
       return {
         id: u.id,
@@ -142,15 +186,41 @@ export default function AtoStudentsPage() {
         overallScore,
         completedMocks,
         totalStudyHours,
-        readiness_status: u.readiness_status || (hasRealTelData ? (overallScore >= 75 ? "EXAM_READY" : "APPROACHING") : isDemoSeed ? existingSummary.readiness_status : "NOT_READY"),
+        readiness_status: !hasStarted ? "NOT_STARTED" : (u.readiness_status || computedReadiness),
         subject_scores: subjectScoresMap,
         assignedSubjects: u.assignedSubjects && u.assignedSubjects.length > 0 ? u.assignedSubjects : ALL_PPLH_SUBJECTS.map((s) => s.code),
         status: u.status || "ACTIVE",
         statusReason: u.statusReason,
+        flightSchool: u.flightSchool || u.ato_name,
+        ato_id: u.ato_id,
+        isIndependentStudent: u.isIndependentStudent,
+        ato_access_status: u.ato_access_status,
       };
     });
 
     setStudents(mapped);
+    setSeatRequests(UserManager.getPendingSeatRequests(activeAto));
+    setAffiliatedStudents(UserManager.getAffiliatedIndependentStudents(activeAto));
+  };
+
+  const handleAcceptSeat = (student: UserProfile) => {
+    UserManager.acceptSeatRequest(student.id, activeAto);
+    loadStudents();
+  };
+
+  const handleRejectSeat = (student: UserProfile) => {
+    const reason = prompt(
+      `Enter reason for rejecting seat request from ${student.name}:`,
+      "Flight school cadet cohort seat capacity reached"
+    );
+    if (reason === null) return;
+    UserManager.rejectSeatRequest(student.id, reason);
+    loadStudents();
+  };
+
+  const handleSendAccessRequest = (student: UserProfile) => {
+    UserManager.requestStudentSupervision(student.id, activeAto);
+    loadStudents();
   };
 
   useEffect(() => {
@@ -192,13 +262,39 @@ export default function AtoStudentsPage() {
     setShowPassword(true);
   };
 
+  const handleSubmitSeatIncrease = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reqReason.trim()) {
+      alert("Please provide an operational justification for the seat increase request.");
+      return;
+    }
+    setIsSubmittingSeatReq(true);
+    setTimeout(() => {
+      UserManager.requestSeatIncrease(activeAto.id, reqStudentSeats, reqAtoSeats, reqReason);
+      setIsSubmittingSeatReq(false);
+      setIsSeatIncreaseModalOpen(false);
+      loadStudents();
+      alert(`Seat increase request (+${reqStudentSeats} Student Seats, +${reqAtoSeats} ATO Staff Seats) submitted to Rotorcraft Superadmin.`);
+    }, 500);
+  };
+
   const handleInvite = (e: React.FormEvent) => {
     e.preventDefault();
     setInviteEmailError(null);
     setInviteSubjectError(null);
 
     if (!canAddUsers) {
-      alert("Access Denied: Your ATO account has 'Cant add users' permission and cannot add students/cadets.");
+      alert("Access Denied: Your ATO account has 'Cant add users' permission and cannot add students/cadets or staff.");
+      return;
+    }
+
+    if (inviteRole === "STUDENT" && seatStats.isStudentSeatLimitReached) {
+      alert(`Cadet Seat Limit Reached: Your flight school has utilized all ${seatStats.studentSeatsTotal} dedicated student cadet seats. Please request a seat increase from Rotorcraft Superadmin.`);
+      return;
+    }
+
+    if (inviteRole === "ATO_MANAGER" && seatStats.isAtoSeatLimitReached) {
+      alert(`ATO Staff Seat Limit Reached: Your flight school has utilized all ${seatStats.atoSeatsTotal} allocated ATO staff seats (max 20 default). Please request an ATO seat increase from Rotorcraft Superadmin.`);
       return;
     }
 
@@ -213,7 +309,7 @@ export default function AtoStudentsPage() {
       return;
     }
 
-    if (inviteSubjects.length === 0) {
+    if (inviteRole === "STUDENT" && inviteSubjects.length === 0) {
       setInviteSubjectError("Please select at least one syllabus subject for this cadet.");
       return;
     }
@@ -226,38 +322,70 @@ export default function AtoStudentsPage() {
     const enrolledDateStr = new Date().toISOString().split("T")[0];
 
     // 1. Create user in UserManager so credentials work across system and admin console
-    const createdUser = UserManager.createUser({
-      name: cleanName,
-      email: cleanEmail,
-      password: cleanPassword,
-      initialPassword: cleanPassword,
-      role: "STUDENT",
-      status: "ACTIVE",
-      phone: "+27 82 000 0000",
-      splNumber: "SACAA-SPL-PENDING",
-      flightSchool: activeAto.flightSchool || "Pretoria Helicopter Training Academy [ATO 0184]",
-      ato_id: activeAto.ato_id || "ATO_0184",
-      ato_name: activeAto.ato_name || "Pretoria Helicopter Training Academy",
-      primaryHelicopter: "Robinson R44 Raven II",
-      access_expires_at: new Date(Date.now() + 180 * 86400000).toISOString(),
-      access_until_revoked: false,
-      active_pass_type: "ATO_BUNDLE",
-      student_flight_hours: 0,
-      readiness_status: "NOT_READY",
-      assignedSubjects: inviteSubjects,
-    }, activeAto);
+    if (inviteRole === "ATO_MANAGER") {
+      UserManager.createUser({
+        name: cleanName,
+        email: cleanEmail,
+        password: cleanPassword,
+        initialPassword: cleanPassword,
+        role: "ATO_MANAGER",
+        status: "ACTIVE",
+        phone: "+27 82 000 0000",
+        flightSchool: activeAto.flightSchool || activeAto.ato_name || "Pretoria Helicopter Training Academy [ATO 0184]",
+        ato_id: activeAto.ato_id || "ATO_0184",
+        ato_name: activeAto.ato_name || activeAto.flightSchool || "Pretoria Helicopter Training Academy",
+        primaryHelicopter: "Robinson R44 Raven II",
+        access_expires_at: new Date(Date.now() + 365 * 86400000).toISOString(),
+        access_until_revoked: true,
+        active_pass_type: "ATO_BUNDLE",
+        canAddUsers: true,
+      }, activeAto);
 
-    loadStudents();
+      loadStudents();
 
-    // 2. Set dispatched email preview with credentials included
-    setDispatchedEmail({
-      studentName: cleanName,
-      studentEmail: cleanEmail,
-      password: cleanPassword,
-      enrolledDate: enrolledDateStr,
-      passType: "SACAA PPL(H) Ground School Pass (Access Until Revoked)",
-      atoName: "Pretoria Helicopter Training Academy (ATO 0184)",
-    });
+      // 2. Set dispatched email preview with credentials included
+      setDispatchedEmail({
+        studentName: cleanName,
+        studentEmail: cleanEmail,
+        password: cleanPassword,
+        enrolledDate: enrolledDateStr,
+        passType: "ATO Flight Instructor & Staff Console Access (Until Revoked)",
+        atoName: activeAto.flightSchool || activeAto.ato_name || "Pretoria Helicopter Training Academy",
+      });
+    } else {
+      UserManager.createUser({
+        name: cleanName,
+        email: cleanEmail,
+        password: cleanPassword,
+        initialPassword: cleanPassword,
+        role: "STUDENT",
+        status: "ACTIVE",
+        phone: "+27 82 000 0000",
+        splNumber: "SACAA-SPL-PENDING",
+        flightSchool: activeAto.flightSchool || "Pretoria Helicopter Training Academy [ATO 0184]",
+        ato_id: activeAto.ato_id || "ATO_0184",
+        ato_name: activeAto.ato_name || "Pretoria Helicopter Training Academy",
+        primaryHelicopter: "Robinson R44 Raven II",
+        access_expires_at: new Date(Date.now() + 180 * 86400000).toISOString(),
+        access_until_revoked: false,
+        active_pass_type: "ATO_BUNDLE",
+        student_flight_hours: 0,
+        readiness_status: "NOT_STARTED",
+        assignedSubjects: inviteSubjects,
+      }, activeAto);
+
+      loadStudents();
+
+      // 2. Set dispatched email preview with credentials included
+      setDispatchedEmail({
+        studentName: cleanName,
+        studentEmail: cleanEmail,
+        password: cleanPassword,
+        enrolledDate: enrolledDateStr,
+        passType: "SACAA PPL(H) Ground School Pass (180-Day Active Seat)",
+        atoName: activeAto.flightSchool || activeAto.ato_name || "Pretoria Helicopter Training Academy",
+      });
+    }
 
     setInviteEmail("");
     setInviteName("");
@@ -283,27 +411,78 @@ export default function AtoStudentsPage() {
         const text = event.target?.result as string;
         if (!text) return;
 
-        const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0);
-        if (lines.length <= 1) {
-          alert("CSV is empty or only contains headers.");
+        // Use RFC-4180 parser and filter out '#' comment lines
+        const rawRows: string[][] = parseCSVToRows(text);
+        const nonCommentRows: string[][] = rawRows.filter((r: string[]) => r.length > 0 && !r[0]?.startsWith("#"));
+
+        if (nonCommentRows.length <= 1) {
+          alert("CSV is empty or only contains headers/comments.");
           return;
         }
 
-        const headerIndex = lines[0].toLowerCase().includes("email") ? 1 : 0;
+        // Dynamically detect header row and column mapping
+        let headerRowIndex = -1;
+        const colMap: Record<string, number> = {};
+
+        for (let i = 0; i < nonCommentRows.length; i++) {
+          const rowLower = nonCommentRows[i].map((c: string) => c.toLowerCase());
+          if (rowLower.some((c: string) => c.includes("email") || c.includes("name"))) {
+            headerRowIndex = i;
+            rowLower.forEach((col: string, idx: number) => {
+              if (col.includes("name") && !col.includes("school") && !col.includes("ato")) colMap["name"] = idx;
+              else if (col.includes("email")) colMap["email"] = idx;
+              else if (col.includes("password")) colMap["password"] = idx;
+              else if (col.includes("phone")) colMap["phone"] = idx;
+              else if (col.includes("spl")) colMap["splNumber"] = idx;
+              else if (col.includes("heli") || col.includes("aircraft")) colMap["helicopter"] = idx;
+              else if (col.includes("subject")) colMap["assignedSubjects"] = idx;
+            });
+            break;
+          }
+        }
+
+        const dataStartIndex = headerRowIndex !== -1 ? headerRowIndex + 1 : 0;
         let createdCount = 0;
         let errorCount = 0;
 
-        for (let i = headerIndex; i < lines.length; i++) {
-          const row = lines[i].split(",").map((item) => item.replace(/^["']|["']$/g, "").trim());
+        for (let i = dataStartIndex; i < nonCommentRows.length; i++) {
+          const row = nonCommentRows[i];
           if (row.length < 2) continue;
 
-          // Expected format: Name, Email, Password, Phone, SPL Number, Helicopter
-          const cadetName = row[0];
-          const cadetEmail = row[1];
-          const cadetPassword = row[2] || "Rotorcraft2026!";
-          const cadetPhone = row[3] || "+27 82 000 0000";
-          const cadetSpl = row[4] || "SACAA-SPL-PENDING";
-          const cadetHeli = row[5] || "Robinson R44 Raven II";
+          let cadetName = "";
+          let cadetEmail = "";
+          let cadetPassword = "Rotorcraft2026!";
+          let cadetPhone = "+27 82 000 0000";
+          let cadetSpl = "SACAA-SPL-PENDING";
+          let cadetHeli = "Robinson R44 Raven II";
+          let cadetSubjects: SubjectCode[] = ALL_PPLH_SUBJECTS.map((s) => s.code);
+
+          if (headerRowIndex !== -1 && Object.keys(colMap).length >= 2) {
+            cadetName = colMap["name"] !== undefined ? row[colMap["name"]] : row[0];
+            cadetEmail = colMap["email"] !== undefined ? row[colMap["email"]] : row[1];
+            cadetPassword = colMap["password"] !== undefined ? (row[colMap["password"]] || "Rotorcraft2026!") : (row[2] || "Rotorcraft2026!");
+            cadetPhone = colMap["phone"] !== undefined ? (row[colMap["phone"]] || "+27 82 000 0000") : (row[3] || "+27 82 000 0000");
+            cadetSpl = colMap["splNumber"] !== undefined ? (row[colMap["splNumber"]] || "SACAA-SPL-PENDING") : (row[4] || "SACAA-SPL-PENDING");
+            cadetHeli = colMap["helicopter"] !== undefined ? (row[colMap["helicopter"]] || "Robinson R44 Raven II") : (row[5] || "Robinson R44 Raven II");
+
+            if (colMap["assignedSubjects"] !== undefined && row[colMap["assignedSubjects"]]) {
+              const subStr = row[colMap["assignedSubjects"]].trim();
+              if (subStr.toUpperCase() !== "ALL") {
+                const subCodes = subStr.split(/[;:]/).map((s: string) => s.trim().toUpperCase() as SubjectCode).filter((s: SubjectCode) => ALL_PPLH_SUBJECTS.some((sub) => sub.code === s));
+                if (subCodes.length > 0) {
+                  cadetSubjects = subCodes;
+                }
+              }
+            }
+          } else {
+            // Positional fallback for standard cadet row: Name, Email, Password, Phone, SPL Number, Helicopter
+            cadetName = row[0];
+            cadetEmail = row[1];
+            cadetPassword = row[2] || "Rotorcraft2026!";
+            cadetPhone = row[3] || "+27 82 000 0000";
+            cadetSpl = row[4] || "SACAA-SPL-PENDING";
+            cadetHeli = row[5] || "Robinson R44 Raven II";
+          }
 
           if (!cadetEmail || !cadetName || !cadetEmail.includes("@")) {
             errorCount++;
@@ -332,15 +511,15 @@ export default function AtoStudentsPage() {
             access_until_revoked: false,
             active_pass_type: "ATO_BUNDLE",
             student_flight_hours: 0,
-            readiness_status: "NOT_READY",
-            assignedSubjects: ALL_PPLH_SUBJECTS.map((s) => s.code),
+            readiness_status: "NOT_STARTED",
+            assignedSubjects: cadetSubjects,
           }, activeAto);
 
           createdCount++;
         }
 
         loadStudents();
-        alert(`CSV Upload Processed:\n• ${createdCount} new cadets provisioned with all stats set to 0 and full access to all 8 subjects.\n• ${errorCount > 0 ? `${errorCount} entries skipped (invalid or already registered).` : "All entries imported successfully."}`);
+        alert(`CSV Upload Processed:\n• ${createdCount} new cadets provisioned with all stats set to 0 and full access to assigned subjects.\n• ${errorCount > 0 ? `${errorCount} entries skipped (invalid or already registered).` : "All entries imported successfully."}`);
       } catch (err: any) {
         alert("Failed to process CSV file: " + (err.message || "Unknown error"));
       } finally {
@@ -424,31 +603,65 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
   return (
     <div className="space-y-8 animate-fadeIn pb-12">
       {/* Top Banner */}
-      <div className="bg-white rounded-2xl border border-canvas-border p-6 shadow-card flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 p-6 shadow-card flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
           <span className="font-mono text-xs font-bold text-cyan-600 uppercase tracking-wider block mb-1">
             Flight School Cohort
           </span>
-          <h1 className="text-2xl font-black text-indigo-950 tracking-tight">
-            Student Roster & License Seat Allocation
+          <h1 className="text-2xl font-black text-indigo-950 dark:text-white tracking-tight">
+            Student Roster &amp; License Seat Allocation
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
             Manage your enrolled cadets, monitor study validity windows, and issue bulk access passes.
           </p>
         </div>
 
-        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs flex items-center gap-4 font-mono">
-          <div>
-            <span className="text-slate-400 block text-[10px] uppercase">Active Seats</span>
-            <span className="font-bold text-indigo-950 text-base">{students.length} / 10 Used</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 text-xs flex items-center gap-4 font-mono">
+            <div>
+              <span className="text-slate-400 block text-[10px] uppercase">Cadet Seats</span>
+              <span className="font-bold text-indigo-950 dark:text-white text-base">
+                {seatStats.studentSeatsUsed} / {seatStats.studentSeatsTotal}
+              </span>
+            </div>
+            <div className="h-8 w-[1px] bg-slate-200 dark:bg-slate-700"></div>
+            <div>
+              <span className="text-slate-400 block text-[10px] uppercase">ATO Staff (Max 20)</span>
+              <span className="font-bold text-cyan-600 dark:text-cyan-400 text-base">
+                {seatStats.atoSeatsUsed} / {seatStats.atoSeatsTotal}
+              </span>
+            </div>
           </div>
-          <div className="h-8 w-[1px] bg-slate-200"></div>
-          <div>
-            <span className="text-slate-400 block text-[10px] uppercase">Seats Available</span>
-            <span className="font-bold text-cyan-600 text-base">{10 - students.length} Left</span>
-          </div>
+
+          <button
+            type="button"
+            onClick={() => setIsSeatIncreaseModalOpen(true)}
+            className="px-4 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-850 text-cyan-300 text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+            title="Request additional student or ATO staff seats from Rotorcraft Superadmin"
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Request Seats</span>
+          </button>
         </div>
       </div>
+
+      {/* Pending Seat Quota Increase Banner */}
+      {activeAto.seat_increase_status === "PENDING" && (
+        <div className="p-4 rounded-xl bg-amber-500/10 border-2 border-amber-500/40 text-amber-900 dark:text-amber-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fadeIn">
+          <div className="flex items-center gap-2.5">
+            <Clock className="w-5 h-5 text-amber-500 flex-shrink-0" />
+            <div>
+              <span className="font-bold text-sm">Seat Quota Increase Request Pending Superadmin Authorization</span>
+              <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                Requested: <strong>+{activeAto.seat_increase_student_seats || 0} Student Seats</strong> and <strong>+{activeAto.seat_increase_ato_seats || 0} ATO Staff Seats</strong>. Under review by Rotorcraft Superadmin.
+              </p>
+            </div>
+          </div>
+          <span className="text-[10px] font-mono font-bold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/40 uppercase whitespace-nowrap self-start sm:self-auto">
+            Pending Superadmin Review
+          </span>
+        </div>
+      )}
 
       {/* Active ATO Instructor Persona & Access Level Indicator */}
       <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-canvas-border dark:border-slate-800 shadow-sm">
@@ -479,53 +692,85 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
           </div>
         </div>
 
-        {/* Quick Demo Switcher between ATO with permission and ATO without permission */}
-        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs">
-          <span className="text-[10px] uppercase font-bold text-slate-400 px-2">Switch ATO:</span>
-          <button
-            type="button"
-            onClick={() => {
-              UserManager.setActiveAtoUser("usr_ato_01");
-              setActiveAto(UserManager.getActiveAtoUser());
-            }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              activeAto.id === "usr_ato_01"
-                ? "bg-indigo-900 text-cyan-300 shadow-sm"
-                : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-            }`}
-          >
-            Capt. Thorne (Can add users)
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              UserManager.setActiveAtoUser("usr_ato_03");
-              setActiveAto(UserManager.getActiveAtoUser());
-            }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              activeAto.id === "usr_ato_03"
-                ? "bg-indigo-900 text-cyan-300 shadow-sm"
-                : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-            }`}
-          >
-            Gerhard Botha (Cant add users)
-          </button>
-        </div>
+        {/* Quick Demo Switcher between ATO with permission and ATO without permission - ONLY for demo ATO */}
+        {UserManager.isDemoUser(activeAto) && (
+          <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs">
+            <span className="text-[10px] uppercase font-bold text-slate-400 px-2">Switch ATO:</span>
+            <button
+              type="button"
+              onClick={() => {
+                UserManager.setActiveAtoUser("usr_ato_01");
+                setActiveAto(UserManager.getActiveAtoUser());
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                activeAto.id === "usr_ato_01"
+                  ? "bg-indigo-900 text-cyan-300 shadow-sm"
+                  : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              Capt. Thorne (Can add users)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                UserManager.setActiveAtoUser("usr_ato_03");
+                setActiveAto(UserManager.getActiveAtoUser());
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                activeAto.id === "usr_ato_03"
+                  ? "bg-indigo-900 text-cyan-300 shadow-sm"
+                  : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              Gerhard Botha (Cant add users)
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Invite Cadet Box OR Inaccessible Locked Card */}
+      {/* Invite Cadet / ATO Staff Box OR Inaccessible Locked Card */}
       {canAddUsers ? (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 p-6 shadow-card">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-bold uppercase tracking-wider text-indigo-950 dark:text-white flex items-center gap-2">
-              <UserPlus className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
-              Assign Flight School Seat & Provision Cadet Credentials
-            </h3>
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-mono text-cyan-700 dark:text-cyan-400 font-semibold hidden sm:inline">
-                180-Day Access Pass • Email Automated
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 p-6 shadow-card space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
+            <div>
+              <h3 className="text-sm font-bold uppercase tracking-wider text-indigo-950 dark:text-white flex items-center gap-2">
+                <UserPlus className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+                <span>
+                  {inviteRole === "ATO_MANAGER"
+                    ? "Assign ATO Staff / Flight Instructor Console Credentials"
+                    : "Assign Flight School Seat & Provision Cadet Credentials"}
+                </span>
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {inviteRole === "ATO_MANAGER"
+                  ? "Flight instructors and ATO managers can supervise cadet progress and sign off reports (up to 20 seats)."
+                  : "Provision a dedicated student cadet ground school pass under your flight school's allocation."}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-mono text-cyan-700 dark:text-cyan-400 font-semibold hidden md:inline">
+                {inviteRole === "ATO_MANAGER" ? "ATO Staff Profile • Email Automated" : "180-Day Access Pass • Email Automated"}
               </span>
-              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer transition-colors shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setIsGuideModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-cyan-300 dark:border-cyan-800 bg-cyan-50 dark:bg-cyan-950/60 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 text-cyan-800 dark:text-cyan-300 text-xs font-bold cursor-pointer transition-colors shadow-2xs"
+                title="View User Keys (Role) and Template Column Documentation"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                <span>Template Guide</span>
+              </button>
+              <button
+                type="button"
+                onClick={downloadUserImportTemplate}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-850 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer transition-colors shadow-2xs"
+                title="Download rotorcraft_user_import_template.csv"
+              >
+                <Download className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
+                <span>Download Template</span>
+              </button>
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-850 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer transition-colors shadow-2xs">
                 <UploadCloud className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
                 <span>Upload Cadets (CSV)</span>
                 <input
@@ -538,10 +783,45 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
             </div>
           </div>
 
+          {/* Role Selector Pill Toggle */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
+            <span className="text-xs font-bold text-slate-700 dark:text-slate-300 px-1">
+              Select Profile Role to Provision:
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setInviteRole("STUDENT")}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  inviteRole === "STUDENT"
+                    ? "bg-indigo-900 text-cyan-300 shadow-xs"
+                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>Student Cadet ({seatStats.studentSeatsUsed} / {seatStats.studentSeatsTotal})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setInviteRole("ATO_MANAGER")}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  inviteRole === "ATO_MANAGER"
+                    ? "bg-indigo-900 text-cyan-300 shadow-xs"
+                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Other ATO Staff / Instructor ({seatStats.atoSeatsUsed} / {seatStats.atoSeatsTotal} — Max 20)</span>
+              </button>
+            </div>
+          </div>
+
           {inviteSuccess && (
             <div className="mb-4 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-2 font-semibold animate-fadeIn">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
-              <span>Cadet seat created and active! Onboarding email with credentials dispatched successfully.</span>
+              <span>
+                {inviteRole === "ATO_MANAGER" ? "ATO Staff member" : "Cadet seat"} created and active! Onboarding email with credentials dispatched successfully.
+              </span>
             </div>
           )}
 
@@ -556,21 +836,21 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
             <div className="grid sm:grid-cols-3 gap-3">
               <div>
                 <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block mb-1">
-                  Cadet Full Name <span className="text-rose-500">*</span>
+                  {inviteRole === "ATO_MANAGER" ? "Instructor / Staff Full Name" : "Cadet Full Name"} <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
                   required
                   value={inviteName}
                   onChange={(e) => setInviteName(e.target.value)}
-                  placeholder="e.g. Johan Botha"
+                  placeholder={inviteRole === "ATO_MANAGER" ? "e.g. Capt. Liam Botha" : "e.g. Johan Botha"}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
                 />
               </div>
 
               <div>
                 <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block mb-1">
-                  Cadet Email Address <span className="text-rose-500">*</span>
+                  {inviteRole === "ATO_MANAGER" ? "Instructor Aviation Email" : "Cadet Email Address"} <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="email"
@@ -580,7 +860,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                     setInviteEmailError(null);
                     setInviteEmail(e.target.value);
                   }}
-                  placeholder="cadet@aviation.co.za"
+                  placeholder={inviteRole === "ATO_MANAGER" ? "instructor@flyheli.co.za" : "cadet@aviation.co.za"}
                   className={`w-full px-3.5 py-2.5 rounded-xl border ${
                     inviteEmailError
                       ? "border-red-500 ring-1 ring-red-500 bg-red-50/20"
@@ -626,79 +906,88 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
               </div>
             </div>
 
-            {/* Subject Assignment Checkbox Grid for Cadet */}
-            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 space-y-2.5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                    <BookOpen className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-                    <span>Assigned Syllabus Subjects <span className="text-rose-500">*</span></span>
-                  </label>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Select which PPL(H) theoretical subjects apply to this cadet (ATO curriculum governance).
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setInviteSubjects(ALL_PPLH_SUBJECTS.map((s) => s.code))}
-                    className="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 text-slate-700 dark:text-slate-200 text-[10px] font-bold cursor-pointer transition-colors"
-                  >
-                    Select All (8)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setInviteSubjects([])}
-                    className="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 text-slate-700 dark:text-slate-200 text-[10px] font-bold cursor-pointer transition-colors"
-                  >
-                    Clear All
-                  </button>
-                </div>
-              </div>
-
-              {inviteSubjectError && (
-                <div className="p-2 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 text-[11px] font-semibold flex items-center gap-1.5 animate-fadeIn">
-                  <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
-                  <span>{inviteSubjectError}</span>
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-                {ALL_PPLH_SUBJECTS.map((sub) => {
-                  const isChecked = inviteSubjects.includes(sub.code);
-                  return (
-                    <label
-                      key={sub.code}
-                      className={`p-2 rounded-xl border text-xs flex items-center gap-2 transition-all cursor-pointer ${
-                        isChecked
-                          ? "border-cyan-500/60 bg-cyan-50/50 dark:bg-cyan-950/30 text-slate-900 dark:text-slate-100 font-semibold"
-                          : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-400 opacity-60"
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={isChecked}
-                        onChange={(e) => {
-                          setInviteSubjectError(null);
-                          const next = e.target.checked
-                            ? [...inviteSubjects, sub.code]
-                            : inviteSubjects.filter((c) => c !== sub.code);
-                          setInviteSubjects(next);
-                        }}
-                        className="w-3.5 h-3.5 rounded text-cyan-600 focus:ring-cyan-500 border-slate-300"
-                      />
-                      <span className="truncate text-[11px]">{sub.shortName}</span>
+            {/* Subject Assignment Checkbox Grid for Cadet ONLY */}
+            {inviteRole === "STUDENT" ? (
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 space-y-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                      <BookOpen className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                      <span>Assigned Syllabus Subjects <span className="text-rose-500">*</span></span>
                     </label>
-                  );
-                })}
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Select which PPL(H) theoretical subjects apply to this cadet (ATO curriculum governance).
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setInviteSubjects(ALL_PPLH_SUBJECTS.map((s) => s.code))}
+                      className="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 text-slate-700 dark:text-slate-200 text-[10px] font-bold cursor-pointer transition-colors"
+                    >
+                      Select All (8)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInviteSubjects([])}
+                      className="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 text-slate-700 dark:text-slate-200 text-[10px] font-bold cursor-pointer transition-colors"
+                    >
+                      Clear All
+                    </button>
+                  </div>
+                </div>
+
+                {inviteSubjectError && (
+                  <div className="p-2 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 text-[11px] font-semibold flex items-center gap-1.5 animate-fadeIn">
+                    <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+                    <span>{inviteSubjectError}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                  {ALL_PPLH_SUBJECTS.map((sub) => {
+                    const isChecked = inviteSubjects.includes(sub.code);
+                    return (
+                      <label
+                        key={sub.code}
+                        className={`p-2 rounded-xl border text-xs flex items-center gap-2 transition-all cursor-pointer ${
+                          isChecked
+                            ? "border-cyan-500/60 bg-cyan-50/50 dark:bg-cyan-950/30 text-slate-900 dark:text-slate-100 font-semibold"
+                            : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-400 opacity-60"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={(e) => {
+                            setInviteSubjectError(null);
+                            const next = e.target.checked
+                              ? [...inviteSubjects, sub.code]
+                              : inviteSubjects.filter((c) => c !== sub.code);
+                            setInviteSubjects(next);
+                          }}
+                          className="w-3.5 h-3.5 rounded text-cyan-600 focus:ring-cyan-500 border-slate-300"
+                        />
+                        <span className="truncate text-[11px]">{sub.shortName}</span>
+                      </label>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="p-3.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900 text-xs text-indigo-950 dark:text-indigo-200 flex items-start gap-2.5">
+                <ShieldCheck className="w-4 h-4 text-cyan-600 flex-shrink-0 mt-0.5" />
+                <p className="text-[11px] leading-relaxed">
+                  <strong>ATO Staff Authorization:</strong> This account receives Chief Flight Instructor &amp; Flight School supervisor privileges. They will be able to review cadet test metrics, audit study progress, and sign off SACAA clearance reports. (Consumes 1 of your 20 ATO seats).
+                </p>
+              </div>
+            )}
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
               <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                 <Mail className="w-4 h-4 text-cyan-600 dark:text-cyan-400 flex-shrink-0" />
                 <span>
-                  The created password will be <strong>included in the automated onboarding email</strong> dispatched to the cadet.
+                  The created password will be <strong>included in the automated onboarding email</strong> dispatched to the recipient.
                 </span>
               </div>
 
@@ -707,7 +996,11 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                 className="px-6 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs flex items-center justify-center gap-2 transition-colors shadow-sm self-start sm:self-auto cursor-pointer"
               >
                 <Send className="w-4 h-4" />
-                <span>Enroll Cadet & Send Credentials</span>
+                <span>
+                  {inviteRole === "ATO_MANAGER"
+                    ? "Enroll ATO Staff & Send Credentials"
+                    : "Enroll Cadet & Send Credentials"}
+                </span>
               </button>
             </div>
           </form>
@@ -861,23 +1154,245 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
         </ModalPortal>
       )}
 
+      {/* Cadet Seat Allocation Requests (Pending School Approval) */}
+      {seatRequests.length > 0 && (
+        <div className="bg-canvas-pure dark:bg-slate-900 rounded-2xl border-2 border-cyan-400 dark:border-cyan-600 p-5 sm:p-6 shadow-sm space-y-4 animate-fadeIn">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-cyan-100 dark:bg-cyan-950/80 text-cyan-800 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-700">
+                <GraduationCap className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                    Cadet Seat Allocation Requests ({seatRequests.length})
+                  </h3>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-cyan-100 dark:bg-cyan-900/60 text-cyan-800 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-700">
+                    AWAITING ATO APPROVAL
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  These enrolled cadets requested to join your flight school&apos;s active seat pool during sign-up. Accept to allocate an active ground school seat, or reject if they are not recognized.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid gap-3">
+            {seatRequests.map((req) => (
+              <div
+                key={req.id}
+                className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-cyan-50/30 dark:bg-slate-950/60 flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-indigo-900 text-cyan-300 font-bold text-xs flex items-center justify-center border border-indigo-700">
+                    {req.avatarInitials || "CD"}
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-xs text-slate-900 dark:text-white">{req.name}</span>
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 flex items-center gap-1">
+                        <Clock className="w-3 h-3 text-amber-600" />
+                        <span>Seat Requested</span>
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
+                      {req.email} • SPL: {req.splNumber || "SACAA-SPL-PENDING"} • {req.primaryHelicopter || "Robinson R44"} • Requested {req.seat_requested_at ? new Date(req.seat_requested_at).toLocaleDateString("en-ZA") : "Recently"}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleRejectSeat(req)}
+                    className="px-3.5 py-1.5 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                    title="Reject seat request"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Reject</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleAcceptSeat(req)}
+                    className="px-4 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-black text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
+                    title="Accept and allocate an active 180-day seat"
+                  >
+                    <Check className="w-3.5 h-3.5 stroke-[3]" />
+                    <span>Accept &amp; Allocate Seat</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Affiliated Independent Candidates (Pending Supervision Consent) */}
+      {affiliatedStudents.length > 0 && (
+        <div className="bg-canvas-pure dark:bg-slate-900 rounded-2xl border-2 border-amber-300 dark:border-amber-800/80 p-5 sm:p-6 shadow-sm space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
+                <Building2 className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                    Affiliated Independent Candidates ({affiliatedStudents.length})
+                  </h3>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
+                    SUPERVISION CONSENT REQUIRED
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  These candidates registered independently and selected your flight school as their training base. To respect candidate privacy, their study metrics remain private until they approve your access request.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid gap-3">
+            {affiliatedStudents.map((cand) => {
+              const status = cand.ato_access_status || "NONE";
+              const isRequested = status === "REQUESTED";
+              const isDenied = status === "DENIED";
+
+              return (
+                <div
+                  key={cand.id}
+                  className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300 font-bold text-xs flex items-center justify-center border border-cyan-300 dark:border-cyan-800">
+                      {cand.avatarInitials || "DH"}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-xs text-slate-900 dark:text-white">{cand.name}</span>
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300">
+                          STUDENT (INDEPENDENT)
+                        </span>
+                        {status === "NONE" && (
+                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center gap-1">
+                            <Lock className="w-3 h-3 text-slate-500" />
+                            Private / Unlinked
+                          </span>
+                        )}
+                        {isRequested && (
+                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 flex items-center gap-1">
+                            <Clock className="w-3 h-3 text-amber-600" />
+                            Request Pending Cadet Approval
+                          </span>
+                        )}
+                        {isDenied && (
+                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-700 flex items-center gap-1">
+                            <Lock className="w-3 h-3 text-rose-500" />
+                            Access Denied by Cadet (Private)
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
+                        {cand.email} • SPL: {cand.splNumber || "SACAA-SPL-PENDING"} • {cand.primaryHelicopter || "Robinson R44"}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {status === "NONE" && (
+                      <button
+                        type="button"
+                        onClick={() => handleSendAccessRequest(cand)}
+                        className="px-3.5 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        <span>Send Access Request</span>
+                      </button>
+                    )}
+                    {isRequested && (
+                      <button
+                        type="button"
+                        onClick={() => handleSendAccessRequest(cand)}
+                        className="px-3.5 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                        title="Resend access notification to candidate"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+                        <span>Resend Request</span>
+                      </button>
+                    )}
+                    {isDenied && (
+                      <button
+                        type="button"
+                        onClick={() => handleSendAccessRequest(cand)}
+                        className="px-3.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 dark:bg-amber-950 dark:hover:bg-amber-900 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                        title="Re-request candidate consent"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Re-request Access</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Roster Cards List */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-card overflow-hidden">
-        <div className="p-6 border-b border-canvas-border dark:border-slate-800 flex items-center justify-between">
-          <h3 className="font-bold text-indigo-950 dark:text-white text-base">Active Enrolled Cadets ({students.length})</h3>
-          <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
-            {activeAto.ato_name || activeAto.flightSchool || "Flight Academy Cohort"}
-          </span>
+        <div className="p-4 sm:p-6 border-b border-canvas-border dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveRosterTab("STUDENTS")}
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+                activeRosterTab === "STUDENTS"
+                  ? "bg-indigo-900 text-cyan-300 shadow-xs"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Enrolled Cadets ({students.length} / {seatStats.studentSeatsTotal})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveRosterTab("ATO_STAFF")}
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+                activeRosterTab === "ATO_STAFF"
+                  ? "bg-indigo-900 text-cyan-300 shadow-xs"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>ATO Instructors &amp; Staff ({seatStats.allAtoStaff.length} / {seatStats.atoSeatsTotal})</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-slate-500 dark:text-slate-400 font-mono hidden md:inline">
+              {activeAto.ato_name || activeAto.flightSchool || "Flight Academy Cohort"}
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsSeatIncreaseModalOpen(true)}
+              className="px-3.5 py-1.5 rounded-lg border border-cyan-400/40 bg-cyan-50 dark:bg-cyan-950/60 hover:bg-cyan-100 dark:hover:bg-cyan-900 text-cyan-800 dark:text-cyan-300 text-xs font-bold transition-colors cursor-pointer"
+            >
+              Request Quota Increase
+            </button>
+          </div>
         </div>
 
-        <div className="divide-y divide-slate-100 dark:divide-slate-800">
-          {students.length === 0 ? (
-            <div className="p-12 text-center text-slate-400 text-xs">
-              <Users className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
-              <p className="font-semibold text-slate-700 dark:text-slate-300 text-sm">No student cadets enrolled yet.</p>
-              <p className="text-[11px] text-slate-400 mt-0.5">Use the enrollment form above to register and invite flight school candidates.</p>
-            </div>
-          ) : (
+        {activeRosterTab === "STUDENTS" ? (
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {students.length === 0 ? (
+              <div className="p-12 text-center text-slate-400 text-xs">
+                <Users className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
+                <p className="font-semibold text-slate-700 dark:text-slate-300 text-sm">No student cadets enrolled yet.</p>
+                <p className="text-[11px] text-slate-400 mt-0.5">Use the enrollment form above to register and invite flight school candidates.</p>
+              </div>
+            ) : (
             students.map((st) => {
             const isCleared = st.overallScore >= 75;
             const isViewingPassword = viewingPasswordStudentId === st.id;
@@ -898,6 +1413,11 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                       <span className="group-hover:underline">{st.name}</span>
                       <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-cyan-500 opacity-60" />
                     </button>
+                    {st.isIndependentStudent && (
+                      <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded bg-purple-100 dark:bg-purple-950/80 text-purple-800 dark:text-purple-300 border border-purple-300 dark:border-purple-700">
+                        INDEPENDENT LINK
+                      </span>
+                    )}
                     {isRevoked ? (
                       <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded bg-red-100 dark:bg-red-950/80 text-red-800 dark:text-red-300">
                         REVOKED
@@ -915,9 +1435,17 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                         ACTIVE • {daysRemaining} DAYS REMAINING
                       </span>
                     )}
-                    {isCleared && (
+                    {isCleared ? (
                       <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300">
-                        CLEARED ≥ 75%
+                        EXAM READY (≥ 75%)
+                      </span>
+                    ) : (!TelemetryManager.hasStudentStarted(st) || st.readiness_status === "NOT_STARTED") ? (
+                      <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                        NOT STARTED
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
+                        IN TRAINING
                       </span>
                     )}
                   </div>
@@ -1050,7 +1578,64 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
           })
         )}
       </div>
-    </div>
+    ) : (
+      <div className="divide-y divide-slate-100 dark:divide-slate-800">
+        {seatStats.allAtoStaff.length === 0 ? (
+          <div className="p-12 text-center text-slate-400 text-xs">
+            <ShieldCheck className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
+            <p className="font-semibold text-slate-700 dark:text-slate-300 text-sm">No ATO instructors or staff registered.</p>
+            <p className="text-[11px] text-slate-400 mt-0.5">You can add up to {seatStats.atoSeatsTotal} ATO staff profiles (max 20 default) using the enrollment form above.</p>
+          </div>
+        ) : (
+          seatStats.allAtoStaff.map((staff) => {
+            const isCurrent = staff.id === activeAto.id;
+            return (
+              <div key={staff.id} className="p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-11 h-11 rounded-xl bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 font-bold text-sm flex items-center justify-center border border-indigo-200 dark:border-indigo-800">
+                    {staff.avatarInitials || staff.name?.slice(0, 2).toUpperCase() || "AT"}
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-slate-900 dark:text-white text-sm">{staff.name}</span>
+                      {isCurrent && (
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-800">
+                          Current Active Manager
+                        </span>
+                      )}
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                        ATO_MANAGER
+                      </span>
+                      <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
+                        staff.canAddUsers !== false
+                          ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800"
+                          : "bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800"
+                      }`}>
+                        {staff.canAddUsers !== false ? "Can add users" : "Cant add users"}
+                      </span>
+                    </div>
+                    <div className="text-xs text-slate-500 font-mono mt-1 flex flex-wrap items-center gap-3">
+                      <span>{staff.email}</span>
+                      <span>•</span>
+                      <span>{staff.cfiLicenseNumber || "SACAA-CPL-H-048911"}</span>
+                      <span>•</span>
+                      <span>{staff.operatingAirfield || "Wonderboom / Rand Airport"}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-lg border border-emerald-300 dark:border-emerald-800">
+                    Active Pass
+                  </span>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    )}
+  </div>
 
       {/* Edit Cadet Assigned Subjects Modal */}
       {subjectModalStudent && (
@@ -1172,6 +1757,115 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
         isOpen={!!dossierStudent}
         onClose={() => setDossierStudent(null)}
       />
+
+      {/* User Import Template & Role Keys Guide Modal */}
+      <UserTemplateGuideModal
+        isOpen={isGuideModalOpen}
+        onClose={() => setIsGuideModalOpen(false)}
+      />
+
+      {/* Seat Increase Request Modal (Superadmin) */}
+      <ModalPortal isOpen={isSeatIncreaseModalOpen} onClose={() => setIsSeatIncreaseModalOpen(false)} maxWidth="max-w-lg">
+        <div className="p-6 bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-2xl space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-cyan-100 dark:bg-cyan-950/80 text-cyan-700 dark:text-cyan-300 flex items-center justify-center font-bold">
+                <Users className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-bold text-sm text-slate-900 dark:text-white">
+                  Request Seat Quota Increase
+                </h3>
+                <p className="text-[11px] text-slate-500 font-mono">
+                  Submitted to Rotorcraft Academy Superadmin
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => setIsSeatIncreaseModalOpen(false)}
+              className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
+            <strong>Superadmin Policy:</strong> Flight schools cannot self-expand quotas. All seat increases for dedicated student passes or instructor profiles are reviewed and authorized by Rotorcraft Superadmin.
+          </div>
+
+          <form onSubmit={handleSubmitSeatIncrease} className="space-y-4 pt-1">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase block mb-1">
+                  Additional Student Seats
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={200}
+                  value={reqStudentSeats}
+                  onChange={(e) => setReqStudentSeats(Math.max(0, parseInt(e.target.value) || 0))}
+                  className="w-full text-xs font-mono px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                  required
+                />
+                <span className="text-[10px] text-slate-400 block mt-0.5">
+                  Current: {seatStats.studentSeatsTotal} (Used: {seatStats.studentSeatsUsed})
+                </span>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase block mb-1">
+                  Additional ATO Staff Seats
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={reqAtoSeats}
+                  onChange={(e) => setReqAtoSeats(Math.max(0, parseInt(e.target.value) || 0))}
+                  className="w-full text-xs font-mono px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                  required
+                />
+                <span className="text-[10px] text-slate-400 block mt-0.5">
+                  Current: {seatStats.atoSeatsTotal} (Max 20 default)
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase block mb-1">
+                Operational Reason &amp; Intake Details <span className="text-rose-500">*</span>
+              </label>
+              <textarea
+                rows={3}
+                required
+                value={reqReason}
+                onChange={(e) => setReqReason(e.target.value)}
+                placeholder="e.g. New cohort intake starting next month with 8 new cadets..."
+                className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsSeatIncreaseModalOpen(false)}
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmittingSeatReq || (reqStudentSeats === 0 && reqAtoSeats === 0)}
+                className="px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>{isSubmittingSeatReq ? "Submitting..." : "Submit to Superadmin"}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </ModalPortal>
     </div>
   );
 }

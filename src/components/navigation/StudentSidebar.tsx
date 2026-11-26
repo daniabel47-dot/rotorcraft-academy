@@ -16,13 +16,12 @@ import {
   BarChart3, 
   User, 
   LogOut,
-  Building2,
-  ShieldCheck,
   ChevronRight,
   Flame,
   PanelLeftClose,
   PanelLeftOpen,
-  X
+  X,
+  Lock
 } from "lucide-react";
 
 export function StudentSidebar() {
@@ -208,9 +207,18 @@ export function StudentSidebar() {
             )}
           </div>
           {isExpiringSoon && (
-            <div className="mt-2 pt-2 border-t border-indigo-800/60 text-[10px] text-amber-300 font-medium leading-tight">
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof window !== "undefined") {
+                  window.dispatchEvent(new CustomEvent("rotorcraft_open_contact_ato", { detail: { mode: "REQUEST" } }));
+                }
+              }}
+              className="w-full text-left mt-2 pt-2 border-t border-indigo-800/60 text-[10px] text-amber-300 hover:text-amber-200 font-medium leading-tight cursor-pointer transition-colors block"
+              title="Click to request pass extension from your ATO or extend directly"
+            >
               ⚠️ Contact your ATO for additional days
-            </div>
+            </button>
           )}
         </div>
       )}
@@ -282,114 +290,105 @@ export function StudentSidebar() {
                 />
                 <span className="truncate">{item.name}</span>
               </div>
-              {item.badge && (
-                <span
-                  className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold flex-shrink-0 ${
-                    isActive
-                      ? "bg-indigo-950 text-cyan-400"
-                      : "bg-indigo-950 text-slate-300"
-                  }`}
-                >
-                  {item.badge}
-                </span>
-              )}
-              {item.isAi && !isActive && (
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-300 font-mono flex-shrink-0">
-                  RAG
-                </span>
+              {profile.status === "REVOKED" || profile.status === "SUSPENDED" ? (
+                <Lock className="w-3.5 h-3.5 text-red-400 flex-shrink-0" />
+              ) : (
+                <>
+                  {item.badge && (
+                    <span
+                      className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold flex-shrink-0 ${
+                        isActive
+                          ? "bg-indigo-950 text-cyan-400"
+                          : "bg-indigo-950 text-slate-300"
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                  {item.isAi && !isActive && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-300 font-mono flex-shrink-0">
+                      RAG
+                    </span>
+                  )}
+                </>
               )}
             </Link>
           );
         })}
       </nav>
 
-      {/* Role Switcher & User Profile */}
-      <div className={`flex-shrink-0 mt-auto border-t border-indigo-800/60 bg-indigo-950/80 ${
-        isCollapsed ? "p-2.5 space-y-2 flex flex-col items-center" : "p-3 space-y-2.5"
-      }`}>
-        {/* Cockpit Theme Mode Switcher */}
-        {isCollapsed ? (
-          <ThemeToggle variant="icon-only" className="mx-auto" />
-        ) : (
-          <ThemeToggle className="w-full justify-center bg-indigo-900 border-indigo-700/80 text-cyan-300 hover:bg-indigo-850" />
-        )}
+        {/* User Profile & Navigation */}
+        {(() => {
+          const profileHref = profile.role === "ADMIN" 
+            ? "/admin/account" 
+            : profile.role === "ATO_MANAGER" 
+            ? "/ato/account" 
+            : "/student/account";
 
-        {isCollapsed ? (
-          <>
-            <div className="w-8 h-px bg-indigo-800/60 my-1" />
-            <Link
-              href="/ato/dashboard"
-              title="Switch to ATO Flight School Portal"
-              aria-label="Switch to ATO Flight School Portal"
-              className="w-10 h-10 rounded-xl bg-indigo-900 hover:bg-indigo-800 flex items-center justify-center text-cyan-400 hover:scale-105 transition-all shadow-xs cursor-pointer"
-            >
-              <Building2 className="w-4 h-4" />
-            </Link>
-            <Link
-              href="/admin/dashboard"
-              title="Switch to Super Admin Console"
-              aria-label="Switch to Super Admin Console"
-              className="w-10 h-10 rounded-xl bg-indigo-900 hover:bg-indigo-800 flex items-center justify-center text-emerald-400 hover:scale-105 transition-all shadow-xs cursor-pointer"
-            >
-              <ShieldCheck className="w-4 h-4" />
-            </Link>
-            <div className="w-8 h-px bg-indigo-800/60 my-1" />
-            <Link 
-              href="/student/account" 
-              title={`${profile.name} (PPL-H Candidate) - Access & Account`}
-              aria-label="Access & Account Profile"
-              className="w-10 h-10 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center font-bold text-xs hover:scale-105 transition-all cursor-pointer"
-            >
-              {profile.avatarInitials || "CM"}
-            </Link>
-            <Link 
-              href="/login" 
-              title="Exit / Switch User"
-              aria-label="Exit / Switch User"
-              className="w-10 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-400 hover:bg-indigo-800/60 transition-colors cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
-            </Link>
-          </>
-        ) : (
-          <>
-            <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider px-1 pt-1">
-              Switch Demo Persona
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              <Link
-                href="/ato/dashboard"
-                className="flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-indigo-900 hover:bg-indigo-800 text-[11px] font-medium text-slate-300 hover:text-white transition-colors"
-              >
-                <Building2 className="w-3 h-3 text-cyan-400" />
-                ATO Portal
-              </Link>
-              <Link
-                href="/admin/dashboard"
-                className="flex items-center justify-center gap-1 px-2 py-1.5 rounded bg-indigo-900 hover:bg-indigo-800 text-[11px] font-medium text-slate-300 hover:text-white transition-colors"
-              >
-                <ShieldCheck className="w-3 h-3 text-emerald-400" />
-                Admin
-              </Link>
-            </div>
+          const roleLabel = profile.role === "ADMIN" 
+            ? "Super Admin (Viewing)" 
+            : profile.role === "ATO_MANAGER" 
+            ? "ATO Manager (Viewing)" 
+            : "PPL(H) Candidate";
 
-            <div className="pt-1.5 flex items-center justify-between px-1 text-xs text-slate-400 border-t border-indigo-900/60">
-              <Link href="/student/account" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
-                <div className="w-7 h-7 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center font-bold text-xs flex-shrink-0">
-                  {profile.avatarInitials || "CM"}
-                </div>
-                <div className="truncate w-32">
-                  <div className="font-semibold text-slate-200 text-[11px] truncate">{profile.name}</div>
-                  <div className="text-[10px] text-slate-400 truncate">PPL(H) Candidate</div>
-                </div>
-              </Link>
-              <Link href="/login" title="Exit / Switch User">
-                <LogOut className="w-4 h-4 text-slate-400 hover:text-red-400 transition-colors" />
-              </Link>
+          const roleColor = profile.role === "ADMIN" 
+            ? "text-amber-400 font-semibold" 
+            : profile.role === "ATO_MANAGER" 
+            ? "text-cyan-400 font-semibold" 
+            : "text-slate-400";
+
+          return (
+            <div className={`flex-shrink-0 mt-auto border-t border-indigo-800/60 bg-indigo-950/80 ${
+              isCollapsed ? "p-2.5 space-y-2 flex flex-col items-center" : "p-3 space-y-2.5"
+            }`}>
+              {/* Cockpit Theme Mode Switcher */}
+              {isCollapsed ? (
+                <ThemeToggle variant="icon-only" className="mx-auto" />
+              ) : (
+                <ThemeToggle className="w-full justify-center bg-indigo-900 border-indigo-700/80 text-cyan-300 hover:bg-indigo-850" />
+              )}
+
+              {isCollapsed ? (
+                <>
+                  <div className="w-8 h-px bg-indigo-800/60 my-1" />
+                  <Link 
+                    href={profileHref} 
+                    title={`${profile.name} (${roleLabel}) - Account Settings`}
+                    aria-label="Access & Account Profile"
+                    className="w-10 h-10 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center font-bold text-xs hover:scale-105 transition-all cursor-pointer"
+                  >
+                    {profile.avatarInitials || "ST"}
+                  </Link>
+                  <Link 
+                    href="/login" 
+                    title="Sign Out / Switch Account"
+                    aria-label="Sign Out / Switch Account"
+                    className="w-10 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-400 hover:bg-indigo-800/60 transition-colors cursor-pointer"
+                  >
+                    <LogOut className="w-4 h-4" />
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <div className="pt-2 flex items-center justify-between px-1 text-xs text-slate-400 border-t border-indigo-900/60">
+                    <Link href={profileHref} className="flex items-center gap-2 hover:opacity-80 transition-opacity">
+                      <div className="w-7 h-7 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center font-bold text-xs flex-shrink-0">
+                        {profile.avatarInitials || "ST"}
+                      </div>
+                      <div className="truncate w-32">
+                        <div className="font-semibold text-slate-200 text-[11px] truncate">{profile.name}</div>
+                        <div className={`text-[10px] truncate ${roleColor}`}>{roleLabel}</div>
+                      </div>
+                    </Link>
+                    <Link href="/login" title="Sign Out / Switch Account">
+                      <LogOut className="w-4 h-4 text-slate-400 hover:text-red-400 transition-colors" />
+                    </Link>
+                  </div>
+                </>
+              )}
             </div>
-          </>
-        )}
-      </div>
+          );
+        })()}
     </aside>
   </>
   );

@@ -20,6 +20,16 @@ export const DEFAULT_STUDENT_PROFILE: UserProfile = {
   flightSchool: "Pretoria Helicopter Training Academy [ATO 0184]",
   primaryHelicopter: "Robinson R44 Raven II",
   targetExamDate: "2026-12-15",
+  subjectExamDates: {
+    POF_H: new Date(Date.now() + 8 * 86400000).toISOString().split("T")[0],
+    ATG_H: new Date(Date.now() + 13 * 86400000).toISOString().split("T")[0],
+    FPP_H: new Date(Date.now() + 24 * 86400000).toISOString().split("T")[0],
+    ALW_H: new Date(Date.now() + 35 * 86400000).toISOString().split("T")[0],
+    MET_H: new Date(Date.now() + 45 * 86400000).toISOString().split("T")[0],
+    HP_H: new Date(Date.now() + 60 * 86400000).toISOString().split("T")[0],
+    NAV_H: new Date(Date.now() + 75 * 86400000).toISOString().split("T")[0],
+    COM_H: new Date(Date.now() + 90 * 86400000).toISOString().split("T")[0],
+  },
   themePreference: "light",
   targetPassMark: 85,
   avatarInitials: "CM",
@@ -108,6 +118,21 @@ export class ProfileManager {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && parsed.id && parsed.name) {
+          // Safeguard: Never allow usr_student_01 to be loaded with non-Christiaan credentials
+          if (parsed.id === "usr_student_01" && parsed.email && parsed.email.trim().toLowerCase() !== "c.vandermerwe@gmail.com") {
+            localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(DEFAULT_STUDENT_PROFILE));
+            return DEFAULT_STUDENT_PROFILE;
+          }
+          if (parsed.role === "ADMIN") {
+            delete (parsed as any).assignedSubjects;
+            delete (parsed as any).splNumber;
+            delete (parsed as any).primaryHelicopter;
+            delete (parsed as any).student_flight_hours;
+            delete (parsed as any).targetExamDate;
+            delete (parsed as any).targetPassMark;
+            delete (parsed as any).readiness_status;
+            delete (parsed as any).cfiLicenseNumber;
+          }
           return parsed as UserProfile;
         }
       }
@@ -131,8 +156,15 @@ export class ProfileManager {
           : user.name.slice(0, 2).toUpperCase();
       }
 
+      // Safeguard: If a non-Christiaan user somehow has usr_student_01, reassign a clean unique ID
+      let assignedId = user.id;
+      if (assignedId === "usr_student_01" && user.email && user.email.trim().toLowerCase() !== "c.vandermerwe@gmail.com") {
+        assignedId = `usr_${Date.now()}`;
+      }
+
       const cleanProfile: UserProfile = {
         ...user,
+        id: assignedId,
         avatarInitials: initials || "ST",
       };
 
@@ -144,7 +176,7 @@ export class ProfileManager {
         const rawUsers = localStorage.getItem(USERS_STORAGE_KEY);
         if (rawUsers) {
           const users: UserProfile[] = JSON.parse(rawUsers);
-          const idx = users.findIndex((u) => u.id === cleanProfile.id || u.email.trim().toLowerCase() === cleanProfile.email.trim().toLowerCase());
+          const idx = users.findIndex((u) => u.id === cleanProfile.id);
           if (idx !== -1) {
             users[idx] = { ...users[idx], ...cleanProfile };
             localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
@@ -189,11 +221,37 @@ export class ProfileManager {
           : updated.name.slice(0, 2).toUpperCase();
       }
 
+      const studentId = current.id;
+      // Safeguard: Never let usr_student_01 be updated with a non-Christiaan email
+      const safeUpdatedEmail = (studentId === "usr_student_01" && updated.email && updated.email.trim().toLowerCase() !== "c.vandermerwe@gmail.com")
+        ? current.email
+        : (updated.email || current.email);
+
+      // Students cannot change their enrolled flight school - only Super Admin can reassign flight schools
+      const safeFlightSchool = current.role === "STUDENT" ? current.flightSchool : (updated.flightSchool || current.flightSchool);
+      const safeAtoName = current.role === "STUDENT" ? current.ato_name : (updated.ato_name || current.ato_name);
+      const safeAtoId = current.role === "STUDENT" ? current.ato_id : (updated.ato_id || current.ato_id);
+
       const merged: UserProfile = {
         ...current,
         ...updated,
+        email: safeUpdatedEmail,
+        flightSchool: safeFlightSchool,
+        ato_name: safeAtoName,
+        ato_id: safeAtoId,
         avatarInitials: initials || current.avatarInitials || "ST",
       };
+
+      if (current.role === "ADMIN") {
+        delete (merged as any).assignedSubjects;
+        delete (merged as any).splNumber;
+        delete (merged as any).primaryHelicopter;
+        delete (merged as any).student_flight_hours;
+        delete (merged as any).targetExamDate;
+        delete (merged as any).targetPassMark;
+        delete (merged as any).readiness_status;
+        delete (merged as any).cfiLicenseNumber;
+      }
 
       localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(merged));
 
@@ -202,8 +260,7 @@ export class ProfileManager {
         const rawUsers = localStorage.getItem(USERS_STORAGE_KEY);
         if (rawUsers) {
           const users: UserProfile[] = JSON.parse(rawUsers);
-          const studentId = merged.id;
-          const idx = users.findIndex((u) => u.id === studentId || u.email.trim().toLowerCase() === merged.email.trim().toLowerCase());
+          const idx = users.findIndex((u) => u.id === studentId);
           if (idx !== -1) {
             users[idx] = {
               ...users[idx],
@@ -263,6 +320,19 @@ export class ProfileManager {
       // ignore network errors
     }
     return null;
+  }
+
+  public static clearProfile(): void {
+    if (!this.isBrowser()) return;
+    try {
+      localStorage.removeItem(PROFILE_STORAGE_KEY);
+      localStorage.removeItem("rotorcraft_active_admin_id");
+      localStorage.removeItem("rotorcraft_active_ato_id");
+      window.dispatchEvent(new Event("rotorcraft_profile_updated"));
+      window.dispatchEvent(new Event("rotorcraft_users_updated"));
+    } catch (e) {
+      console.warn("Failed to clear profile:", e);
+    }
   }
 
   public static getTheme(): "light" | "dark" {

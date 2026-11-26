@@ -2,9 +2,10 @@
 
 import React from "react";
 import Link from "next/link";
-import { getAtoStudents } from "@/lib/data/mockStore";
+import { MOCK_ATO_STUDENTS } from "@/lib/data/mockStore";
 import { ProfileManager } from "@/lib/profileManager";
 import { UserManager } from "@/lib/userManager";
+import { AtoStudentSummary, SubjectCode } from "@/types";
 import { 
   Building2, 
   Users, 
@@ -13,63 +14,141 @@ import {
   TrendingUp, 
   CheckCircle2, 
   AlertCircle, 
-  ArrowRight,
-  ExternalLink,
-  Plus,
-  Ban
+  AlertTriangle,
+  ArrowRight, 
+  ExternalLink, 
+  Plus, 
+  Ban,
+  BookOpen,
+  ChevronRight
 } from "lucide-react";
 import { formatScoreBg } from "@/lib/utils";
 import { TelemetryManager } from "@/lib/telemetry";
+import { AdminNotificationManager, AdminNotification } from "@/lib/adminNotifications";
 import { StudentPerformanceDossierModal } from "@/components/dossier/StudentPerformanceDossierModal";
+import { AtoSubjectReportModal } from "@/components/ato/AtoSubjectReportModal";
+import { SUBJECTS } from "@/lib/data/subjects";
+import { Clock, Check } from "lucide-react";
 
 export default function AtoDashboardPage() {
-  const [students, setStudents] = React.useState(getAtoStudents);
+  const [students, setStudents] = React.useState<AtoStudentSummary[]>([]);
   const [activeAto, setActiveAto] = React.useState(() => UserManager.getActiveAtoUser());
+  const [seatStats, setSeatStats] = React.useState(() => UserManager.getAtoSeatStats());
   const [dossierStudent, setDossierStudent] = React.useState<any | null>(null);
+  const [selectedSubjectCode, setSelectedSubjectCode] = React.useState<SubjectCode | null>(null);
+  const [showAllSubjects, setShowAllSubjects] = React.useState(false);
+  const [pendingRequests, setPendingRequests] = React.useState<AdminNotification[]>([]);
+  const [toastMessage, setToastMessage] = React.useState<string | null>(null);
   const canAddStudents = activeAto ? activeAto.canAddUsers !== false : true;
 
   React.useEffect(() => {
     const sync = () => {
-      setActiveAto(UserManager.getActiveAtoUser());
-      const avg = TelemetryManager.getOverallAverage();
-      const sessions = TelemetryManager.getTestSessions();
-      const scores = TelemetryManager.getSubjectScores();
-      const hours = TelemetryManager.getTotalStudyHours();
-      const profile = ProfileManager.getProfile();
+      const ato = UserManager.getActiveAtoUser();
+      setActiveAto(ato);
+      setSeatStats(UserManager.getAtoSeatStats(ato));
+      setPendingRequests(AdminNotificationManager.getPendingExtensionRequests(ato?.flightSchool || ato?.ato_name));
 
-      setStudents((prev) =>
-        prev.map((s, idx) => {
-          if (idx === 0 || s.id === "usr_student_01") {
-            const subjectScoreMap: any = {};
-            Object.values(scores).forEach((item: any) => {
-              subjectScoreMap[item.code] = item.score;
-            });
-            return {
-              ...s,
-              name: profile.name || s.name,
-              email: profile.email || s.email,
-              overallScore: avg > 0 ? avg : s.overallScore,
-              completedMocks: s.completedMocks + sessions.filter((x) => x.mode === "MOCK").length,
-              totalStudyHours: parseFloat((s.totalStudyHours + hours).toFixed(1)),
-              readiness_status: avg >= 75 ? "EXAM_READY" : "APPROACHING",
-              subject_scores: { ...s.subject_scores, ...subjectScoreMap },
-            };
-          }
-          return s;
-        })
-      );
+      const cadetUsers = UserManager.getStudentsForAto(ato);
+
+      const mapped: AtoStudentSummary[] = cadetUsers.map((u) => {
+        const existingSummary = MOCK_ATO_STUDENTS.find(
+          (s) => s.id === u.id || s.email.toLowerCase() === u.email.toLowerCase()
+        );
+
+        const expiry = u.access_expires_at ? new Date(u.access_expires_at).getTime() : 0;
+        const diff = expiry - Date.now();
+        const daysRemaining = diff <= 0 ? 0 : Math.ceil(diff / (1000 * 60 * 60 * 24));
+
+        const telScores = TelemetryManager.getSubjectScores(u.id);
+        const telSessions = TelemetryManager.getTestSessions(u.id);
+        const hasRealTelData = telSessions.length > 0 || Object.values(telScores).some((s) => (s.totalAnswered || 0) > 0);
+
+        // Only genuine demo seed accounts retain initial mock scores if they have no real tests yet
+        const isDemoSeed = UserManager.isDemoUser(u) && MOCK_ATO_STUDENTS.some((s) => s.id === u.id);
+        const demoSummary = isDemoSeed ? MOCK_ATO_STUDENTS.find((s) => s.id === u.id) : undefined;
+
+        let overallScore = 0;
+        let completedMocks = 0;
+        let totalStudyHours = 0;
+        let subjectScoresMap: Record<string, number> = {
+          POF_H: 0, ATG_H: 0, FPP_H: 0, ALW_H: 0, MET_H: 0, HP_H: 0, NAV_H: 0, COM_H: 0,
+        };
+
+        if (hasRealTelData) {
+          overallScore = TelemetryManager.getOverallAverage(u.id);
+          completedMocks = telSessions.filter((s) => s.mode === "MOCK").length;
+          totalStudyHours = TelemetryManager.getTotalActualStudyHours(u.id);
+          Object.entries(telScores).forEach(([code, data]) => {
+            subjectScoresMap[code] = data.score;
+          });
+        } else if (isDemoSeed && demoSummary) {
+          overallScore = demoSummary.overallScore;
+          completedMocks = demoSummary.completedMocks;
+          totalStudyHours = demoSummary.totalStudyHours;
+          subjectScoresMap = demoSummary.subject_scores;
+        }
+
+        const hasStarted = TelemetryManager.hasStudentStarted({
+          id: u.id,
+          overallScore,
+          completedMocks,
+          totalStudyHours,
+          subject_scores: subjectScoresMap,
+        });
+
+        const computedReadiness: 'NOT_STARTED' | 'NOT_READY' | 'APPROACHING' | 'EXAM_READY' = 
+          !hasStarted 
+            ? "NOT_STARTED" 
+            : overallScore >= 75 
+            ? "EXAM_READY" 
+            : "APPROACHING";
+
+        return {
+          id: u.id,
+          name: u.name,
+          email: u.email,
+          password: u.password || u.initialPassword,
+          enrolledDate: u.createdAt ? u.createdAt.split("T")[0] : "2026-11-13",
+          daysRemaining,
+          overallScore,
+          completedMocks,
+          totalStudyHours,
+          readiness_status: !hasStarted ? "NOT_STARTED" : (u.readiness_status || computedReadiness),
+          subject_scores: subjectScoresMap,
+          assignedSubjects: u.assignedSubjects && u.assignedSubjects.length > 0 ? u.assignedSubjects : [],
+          status: u.status || "ACTIVE",
+          statusReason: u.statusReason,
+          flightSchool: u.flightSchool || u.ato_name,
+          ato_id: u.ato_id,
+        };
+      });
+
+      setStudents(mapped);
     };
 
     sync();
     window.addEventListener("rotorcraft_telemetry_updated", sync);
     window.addEventListener("rotorcraft_profile_updated", sync);
     window.addEventListener("rotorcraft_users_updated", sync);
+    window.addEventListener("rotorcraft_admin_notifications_updated", sync);
     return () => {
       window.removeEventListener("rotorcraft_telemetry_updated", sync);
       window.removeEventListener("rotorcraft_profile_updated", sync);
       window.removeEventListener("rotorcraft_users_updated", sync);
+      window.removeEventListener("rotorcraft_admin_notifications_updated", sync);
     };
   }, []);
+
+  const handleApproveExtension = (req: AdminNotification) => {
+    const userIdentifier = req.userId || req.userEmail || req.userName;
+    if (!userIdentifier) return;
+    const days = req.requestedDays || 30;
+    UserManager.extendAccess(userIdentifier, days);
+    AdminNotificationManager.resolveExtensionRequest(req.id);
+    AdminNotificationManager.resolvePassExpiredNotification(userIdentifier);
+    setToastMessage(`Approved! Added +${days} days (${req.requestedPeriod || `${days}d`}) to ${req.userName || "Cadet"}'s pass.`);
+    setTimeout(() => setToastMessage(null), 4000);
+  };
 
   const totalStudents = students.length;
   const avgCohortScore = totalStudents > 0
@@ -78,6 +157,39 @@ export default function AtoDashboardPage() {
   const totalMocks = students.reduce((acc, s) => acc + s.completedMocks, 0);
   const clearedStudents = students.filter((s) => s.readiness_status === "EXAM_READY").length;
 
+  const subjectDeficitAnalysis = React.useMemo(() => {
+    if (students.length === 0) return [];
+    return SUBJECTS.map((subj) => {
+      const studentPerformances = students.map((s) => ({
+        id: s.id,
+        name: s.name,
+        email: s.email,
+        score: s.subject_scores[subj.code] ?? 0,
+        isBelow: (s.subject_scores[subj.code] ?? 0) < 75,
+        studentRef: s,
+      }));
+      const failingStudents = studentPerformances.filter((sp) => sp.isBelow);
+      const totalScoreSum = studentPerformances.reduce((acc, sp) => acc + sp.score, 0);
+      const avgScore = students.length > 0 ? parseFloat((totalScoreSum / students.length).toFixed(1)) : 0;
+      return {
+        code: subj.code,
+        name: subj.name,
+        shortName: subj.shortName,
+        avgScore,
+        failingStudents,
+        failingCount: failingStudents.length,
+        totalStudents: students.length,
+        isDeficit: failingStudents.length > 0,
+      };
+    });
+  }, [students]);
+
+  const deficitSubjects = React.useMemo(() => {
+    return subjectDeficitAnalysis.filter((s) => s.isDeficit);
+  }, [subjectDeficitAnalysis]);
+
+  const displayedSubjects = showAllSubjects ? subjectDeficitAnalysis : deficitSubjects;
+
   return (
     <div className="space-y-8 animate-fadeIn pb-12">
       {/* Top Banner */}
@@ -85,12 +197,12 @@ export default function AtoDashboardPage() {
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-indigo-900 text-cyan-400">
-              ATO 0184
+              {activeAto.ato_id ? activeAto.ato_id.replace("_", " ") : "ATO"}
             </span>
             <span className="text-xs text-slate-500 font-semibold">Chief Flight Instructor Console</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black text-indigo-950 tracking-tight">
-            Pretoria Helicopter Training Academy
+            {activeAto.flightSchool || activeAto.ato_name || "Pretoria Helicopter Training Academy"}
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-1">
             SACAA PPL(H) Ground School Cadets Progress & Readiness Certification
@@ -127,6 +239,77 @@ export default function AtoDashboardPage() {
         </div>
       </div>
 
+      {/* Success Feedback Toast */}
+      {toastMessage && (
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-bold flex items-center gap-2 shadow-sm animate-fadeIn">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {/* Pending Cadet Pass Extension Requests Banner (Flagged by Cadets) */}
+      {pendingRequests.length > 0 && (
+        <div className="bg-amber-50 dark:bg-amber-950/40 rounded-2xl border-2 border-amber-400 dark:border-amber-700 p-5 shadow-sm space-y-3 animate-fadeIn">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-amber-500 text-indigo-950 font-bold">
+                <Clock className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-extrabold text-sm text-amber-950 dark:text-amber-200">
+                  {pendingRequests.length} Pending Cadet Pass Extension {pendingRequests.length === 1 ? "Request" : "Requests"}
+                </h3>
+                <p className="text-xs text-amber-800 dark:text-amber-300">
+                  Cadet ground theory access requires Chief Flight Instructor approval.
+                </p>
+              </div>
+            </div>
+            <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-amber-200 dark:bg-amber-900 text-amber-900 dark:text-amber-100">
+              Action Required
+            </span>
+          </div>
+
+          <div className="space-y-2">
+            {pendingRequests.map((req) => (
+              <div
+                key={req.id}
+                className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-bold text-slate-900 dark:text-white text-sm">
+                      {req.userName}
+                    </span>
+                    <span className="font-mono text-[11px] text-slate-400">
+                      ({req.userEmail})
+                    </span>
+                    <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
+                      Requested: {req.requestedPeriod || `+${req.requestedDays || 30} Days`}
+                    </span>
+                  </div>
+                  {req.reason && (
+                    <div className="text-slate-600 dark:text-slate-300 italic bg-amber-50/60 dark:bg-amber-950/20 p-2 rounded-lg border border-amber-100 dark:border-amber-900/40">
+                      Cadet Reason: &ldquo;{req.reason}&rdquo;
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 self-end sm:self-center flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleApproveExtension(req)}
+                    className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Approve &amp; Extend ({req.requestedPeriod || `+${req.requestedDays || 30}d`})</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Overview Analytics (PRD 9.5) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white p-5 rounded-xl border border-canvas-border shadow-xs">
@@ -134,8 +317,10 @@ export default function AtoDashboardPage() {
             <span>Enrolled Cadets</span>
             <Users className="w-4 h-4 text-cyan-600" />
           </div>
-          <div className="font-mono text-3xl font-black text-indigo-950">{totalStudents}</div>
-          <div className="text-[11px] text-slate-400 mt-1">4 of 10 seats allocated</div>
+          <div className="font-mono text-3xl font-black text-indigo-950">{seatStats.studentSeatsUsed}</div>
+          <div className="text-[11px] text-slate-400 mt-1">
+            {seatStats.studentSeatsUsed} of {seatStats.studentSeatsTotal} students • {seatStats.atoSeatsUsed} of {seatStats.atoSeatsTotal} ATOs
+          </div>
         </div>
 
         <div className="bg-white p-5 rounded-xl border border-canvas-border shadow-xs">
@@ -144,7 +329,12 @@ export default function AtoDashboardPage() {
             <TrendingUp className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="font-mono text-3xl font-black text-emerald-600">{avgCohortScore}%</div>
-          <div className="text-[11px] text-slate-400 mt-1">CAA Benchmark: ≥ 75.0%</div>
+          <div className="text-[11px] text-slate-400 mt-1 flex items-center justify-between">
+            <span>CAA Benchmark: ≥ 75.0%</span>
+            {deficitSubjects.length > 0 && (
+              <span className="text-amber-600 font-bold">({deficitSubjects.length} &lt; 75%)</span>
+            )}
+          </div>
         </div>
 
         <div className="bg-white p-5 rounded-xl border border-canvas-border shadow-xs">
@@ -165,6 +355,157 @@ export default function AtoDashboardPage() {
           <div className="text-[11px] text-emerald-600 font-semibold mt-1">Eligible for CFI clearance</div>
         </div>
       </div>
+
+      {/* Syllabus Deficit Focus Areas (< 75% Benchmark) */}
+      {students.length > 0 && (
+        <div className="bg-white rounded-2xl border border-canvas-border shadow-card overflow-hidden">
+          <div className="p-6 border-b border-canvas-border flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-50/50">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-600 border border-amber-200 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-base font-bold text-indigo-950">
+                    Syllabus Deficit Focus Areas
+                  </h2>
+                  <span className={`font-mono text-xs font-bold px-2 py-0.5 rounded border ${
+                    deficitSubjects.length > 0
+                      ? "bg-amber-100 text-amber-800 border-amber-200"
+                      : "bg-emerald-100 text-emerald-800 border-emerald-200"
+                  }`}>
+                    {deficitSubjects.length > 0 ? `${deficitSubjects.length} of 8 Subjects < 75%` : "All 8 Subjects ≥ 75%"}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  PPL(H) theoretical ground school subjects where cadets are currently scoring below the 75% SACAA exam benchmark.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 self-start sm:self-center">
+              <button
+                type="button"
+                onClick={() => setShowAllSubjects(false)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  !showAllSubjects
+                    ? "bg-indigo-900 text-cyan-400 shadow-xs"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                Deficits Only ({deficitSubjects.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAllSubjects(true)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  showAllSubjects
+                    ? "bg-indigo-900 text-cyan-400 shadow-xs"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                All 8 Subjects
+              </button>
+            </div>
+          </div>
+
+          {displayedSubjects.length === 0 ? (
+            <div className="p-8 text-center bg-emerald-50/20">
+              <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto mb-2" />
+              <p className="font-bold text-sm text-emerald-950">Zero Deficit Areas Identified</p>
+              <p className="text-xs text-emerald-700 mt-1 max-w-md mx-auto">
+                All enrolled student cadets are currently achieving or exceeding the mandatory 75% SACAA benchmark in all 8 PPL(H) subjects.
+              </p>
+            </div>
+          ) : (
+            <div className="p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              {displayedSubjects.map((subj) => (
+                <div
+                  key={subj.code}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setSelectedSubjectCode(subj.code)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedSubjectCode(subj.code);
+                    }
+                  }}
+                  className={`rounded-xl border p-4 flex flex-col justify-between transition-all cursor-pointer group hover:shadow-md hover:scale-[1.01] ${
+                    subj.failingCount > 0
+                      ? "bg-white border-amber-200/90 hover:border-amber-400 shadow-xs"
+                      : "bg-emerald-50/20 border-emerald-200 hover:border-emerald-400 shadow-xs"
+                  }`}
+                  title={`Click to open full ${subj.name} diagnostic report`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                        {subj.code}
+                      </span>
+                      <span
+                        className={`font-mono text-xs font-bold px-2 py-0.5 rounded border ${
+                          subj.avgScore >= 75
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-amber-50 text-amber-700 border-amber-200"
+                        }`}
+                      >
+                        {subj.avgScore.toFixed(1)}% Avg
+                      </span>
+                    </div>
+
+                    <h3 className="font-bold text-slate-900 text-xs leading-snug line-clamp-1 mb-2.5 group-hover:text-indigo-900 transition-colors" title={subj.name}>
+                      {subj.shortName || subj.name}
+                    </h3>
+
+                    {/* Progress Bar with 75% benchmark marker */}
+                    <div className="space-y-1 mb-3">
+                      <div className="relative w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            subj.avgScore >= 75 ? "bg-emerald-500" : "bg-amber-500"
+                          }`}
+                          style={{ width: `${Math.min(subj.avgScore, 100)}%` }}
+                        />
+                        <div
+                          className="absolute top-0 bottom-0 w-0.5 bg-rose-500 z-10"
+                          style={{ left: "75%" }}
+                          title="SACAA 75% Pass Benchmark"
+                        />
+                      </div>
+                      <div className="flex justify-between text-[10px] text-slate-400 font-mono">
+                        <span>0%</span>
+                        <span className="text-rose-500 font-bold">75% Benchmark</span>
+                        <span>100%</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Clean Status & Click Indicator (Individual cadet names and scores removed from blocks) */}
+                  <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px]">
+                    {subj.failingCount > 0 ? (
+                      <span className="flex items-center gap-1 font-semibold text-rose-700">
+                        <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                        <span>{subj.failingCount} of {subj.totalStudents} Cadets &lt; 75%</span>
+                      </span>
+                    ) : (
+                      <span className="flex items-center gap-1 font-semibold text-emerald-700">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span>All Cadets Cleared</span>
+                      </span>
+                    )}
+
+                    <span className="text-[10px] font-bold text-cyan-700 group-hover:text-indigo-900 inline-flex items-center gap-0.5 transition-colors">
+                      <span>Full Report</span>
+                      <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Student Roster Data Table (PRD 9.5) */}
       <div className="bg-white rounded-2xl border border-canvas-border shadow-card overflow-hidden">
@@ -194,13 +535,38 @@ export default function AtoDashboardPage() {
                 <th className="py-3.5 px-4 text-center">Mocks</th>
                 <th className="py-3.5 px-4 text-center">Study Time</th>
                 <th className="py-3.5 px-4 text-center">Overall Avg</th>
+                <th className="py-3.5 px-4 text-center">Subjects &lt; 75%</th>
                 <th className="py-3.5 px-4 text-center">CAA Status</th>
                 <th className="py-3.5 px-6 text-right">Clearance Sign-off</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {students.map((student) => {
+              {students.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="py-12 text-center text-slate-500">
+                    <Users className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+                    <p className="font-semibold text-sm text-slate-700">No Cadets Currently Enrolled</p>
+                    <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                      Cadets enrolled under {activeAto.flightSchool || activeAto.ato_name || "this ATO"} will appear here with real-time pass readiness, study hours, and exam clearance status.
+                    </p>
+                    {canAddStudents && (
+                      <Link
+                        href="/ato/students"
+                        className="inline-flex items-center gap-1.5 mt-4 px-3.5 py-1.5 rounded-lg bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs transition-colors"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Enroll First Cadet</span>
+                      </Link>
+                    )}
+                  </td>
+                </tr>
+              ) : (
+                students.map((student) => {
                 const isCleared = student.overallScore >= 75;
+                const hasStarted = student.readiness_status !== "NOT_STARTED" && TelemetryManager.hasStudentStarted(student);
+                const deficitList = SUBJECTS.filter(
+                  (subj) => (student.subject_scores[subj.code] ?? 0) < 75
+                );
                 return (
                   <tr key={student.id} className="hover:bg-slate-50/80 transition-colors">
                     <td className="py-4 px-6">
@@ -230,9 +596,47 @@ export default function AtoDashboardPage() {
                       </span>
                     </td>
                     <td className="py-4 px-4 text-center">
+                      {deficitList.length === 0 ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                          <CheckCircle2 className="w-3 h-3 text-emerald-600" /> All 8 ≥ 75%
+                        </span>
+                      ) : deficitList.length === 8 ? (
+                        <button
+                          type="button"
+                          onClick={() => setDossierStudent(student)}
+                          className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 px-2 py-0.5 rounded border border-rose-200 transition-colors cursor-pointer"
+                          title="Click to view dossier with all 8 subject scores"
+                        >
+                          <AlertTriangle className="w-3 h-3 text-rose-500" /> All 8 Subjects (&lt;75%)
+                        </button>
+                      ) : (
+                        <div className="flex flex-wrap items-center justify-center gap-1 max-w-[220px] mx-auto">
+                          {deficitList.map((d) => {
+                            const sc = student.subject_scores[d.code] ?? 0;
+                            return (
+                              <button
+                                key={d.code}
+                                type="button"
+                                onClick={() => setDossierStudent(student)}
+                                title={`${d.name}: ${sc}% (Click to view dossier)`}
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition-colors cursor-pointer"
+                              >
+                                <span>{d.code.replace("_H", "")}</span>
+                                <span className="text-amber-600">{sc}%</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-4 px-4 text-center">
                       {isCleared ? (
                         <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
                           <CheckCircle2 className="w-3 h-3" /> EXAM READY
+                        </span>
+                      ) : !hasStarted ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 bg-slate-100 dark:bg-slate-800 dark:text-slate-300 px-2.5 py-0.5 rounded-full border border-slate-200 dark:border-slate-700">
+                          <Clock className="w-3 h-3 text-slate-400" /> NOT STARTED
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
@@ -257,7 +661,7 @@ export default function AtoDashboardPage() {
                     </td>
                   </tr>
                 );
-              })}
+              }))}
             </tbody>
           </table>
         </div>
@@ -268,6 +672,16 @@ export default function AtoDashboardPage() {
         student={dossierStudent}
         isOpen={!!dossierStudent}
         onClose={() => setDossierStudent(null)}
+      />
+
+      {/* Full Subject Performance & Diagnostic Report Modal */}
+      <AtoSubjectReportModal
+        subjectCode={selectedSubjectCode}
+        isOpen={!!selectedSubjectCode}
+        onClose={() => setSelectedSubjectCode(null)}
+        students={students}
+        flightSchoolName={activeAto.flightSchool || activeAto.ato_name}
+        onOpenDossier={(st) => setDossierStudent(st)}
       />
     </div>
   );

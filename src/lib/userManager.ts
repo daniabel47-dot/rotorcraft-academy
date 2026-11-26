@@ -165,7 +165,7 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     access_until_revoked: false,
     active_pass_type: "FULL_ACCESS",
     student_flight_hours: 12.0,
-    readiness_status: "NOT_READY",
+    readiness_status: "NOT_STARTED",
     password: "Rotorcraft2026!",
     initialPassword: "Rotorcraft2026!",
     createdAt: "2026-09-01T14:30:00Z",
@@ -191,7 +191,7 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     access_until_revoked: true,
     active_pass_type: "FULL_ACCESS",
     student_flight_hours: 28.5,
-    readiness_status: "APPROACHING",
+    readiness_status: "NOT_STARTED",
     password: "Rotorcraft2026!",
     initialPassword: "Rotorcraft2026!",
     createdAt: "2026-07-20T08:30:00Z",
@@ -217,7 +217,7 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     access_until_revoked: true,
     active_pass_type: "FULL_ACCESS",
     student_flight_hours: 42.0,
-    readiness_status: "EXAM_READY",
+    readiness_status: "NOT_STARTED",
     password: "Rotorcraft2026!",
     initialPassword: "Rotorcraft2026!",
     createdAt: "2026-06-15T10:00:00Z",
@@ -230,15 +230,21 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     role: "ATO_MANAGER",
     status: "ACTIVE",
     isDemo: true,
+    isSuperAto: true,
     phone: "+27 82 999 1100",
     ato_id: "ATO_0184",
     ato_name: "Pretoria Helicopter Training Academy",
     flightSchool: "Pretoria Helicopter Training Academy [ATO 0184]",
+    operatingAirfield: "Wonderboom National Airport (FAWB)",
+    cfiLicenseNumber: "SACAA-CPL-H-048911",
+    primaryHelicopter: "Robinson R44 Raven II",
     avatarInitials: "MT",
     bio: "Chief Flight Instructor overseeing 14 PPL(H) rotary flight cadets.",
     access_expires_at: "2099-12-31T23:59:59Z",
     access_until_revoked: true,
     active_pass_type: "ATO_BUNDLE",
+    student_seat_limit: 10,
+    ato_seat_limit: 20,
     canAddUsers: true,
     password: "Rotorcraft2026!",
     initialPassword: "Rotorcraft2026!",
@@ -252,15 +258,21 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     role: "ATO_MANAGER",
     status: "ACTIVE",
     isDemo: true,
+    isSuperAto: false,
     phone: "+27 83 711 5020",
     ato_id: "ATO_0192",
     ato_name: "Cape Town Helicopters Flight Academy",
     flightSchool: "Cape Town Helicopters Flight Academy [ATO 0192]",
+    operatingAirfield: "Cape Town International Airport (FACT)",
+    cfiLicenseNumber: "SACAA-CPL-H-051182",
+    primaryHelicopter: "Bell 206B JetRanger",
     avatarInitials: "SB",
     bio: "Director of Ground Training, Cape Town coastal rotary academy.",
     access_expires_at: "2099-12-31T23:59:59Z",
     access_until_revoked: true,
     active_pass_type: "ATO_BUNDLE",
+    student_seat_limit: 10,
+    ato_seat_limit: 20,
     canAddUsers: true,
     password: "Rotorcraft2026!",
     initialPassword: "Rotorcraft2026!",
@@ -274,6 +286,7 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     role: "ATO_MANAGER",
     status: "PAUSED",
     isDemo: true,
+    isSuperAto: false,
     statusReason: "ATO license renewal pending SACAA annual facility audit and accreditation sign-off.",
     statusUpdatedAt: "2026-11-01T09:00:00Z",
     phone: "+27 82 443 8912",
@@ -285,6 +298,8 @@ export const INITIAL_SYSTEM_USERS: UserProfile[] = [
     access_expires_at: "2099-12-31T23:59:59Z",
     access_until_revoked: true,
     active_pass_type: "ATO_BUNDLE",
+    student_seat_limit: 10,
+    ato_seat_limit: 20,
     canAddUsers: false,
     password: "Rotorcraft2026!",
     initialPassword: "Rotorcraft2026!",
@@ -356,6 +371,32 @@ export class UserManager {
     return false;
   }
 
+  public static isSuperAto(userOrId?: UserProfile | string | null): boolean {
+    if (!userOrId) return false;
+    const user = typeof userOrId === "string" ? this.getUserById(userOrId) : userOrId;
+    if (!user) return false;
+    if (user.role === "ADMIN") return true;
+    return user.role === "ATO_MANAGER" && user.isSuperAto === true;
+  }
+
+  public static normalizeSchoolName(s?: string): string {
+    return (s || "")
+      .trim()
+      .toLowerCase()
+      .replace(/\s*\[ato\s*[\w\d]+\]/gi, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  public static isSchoolMatch(schoolA?: string, schoolB?: string): boolean {
+    const normA = this.normalizeSchoolName(schoolA);
+    const normB = this.normalizeSchoolName(schoolB);
+    if (!normA || !normB) return false;
+    if (normA === normB) return true;
+    if (normA.includes(normB) || normB.includes(normA)) return true;
+    return false;
+  }
+
   public static isDemoAdminActive(): boolean {
     if (!this.isBrowser()) return false;
     const activeAdmin = this.getActiveAdminUser();
@@ -373,29 +414,84 @@ export class UserManager {
       }
       let users: UserProfile[] = raw ? JSON.parse(raw) : [...INITIAL_SYSTEM_USERS];
 
-      // Always guarantee usr_student_01 reflects ProfileManager data
-      const activeProfile = ProfileManager.getProfile();
-      if (activeProfile && activeProfile.name && activeProfile.id === "usr_student_01") {
-        const studentId = "usr_student_01";
-        const idx = users.findIndex((u) => u.id === studentId);
-        if (idx !== -1) {
-          users[idx] = {
-            ...users[idx],
-            name: activeProfile.name,
-            email: activeProfile.email || users[idx].email,
-            phone: activeProfile.phone || users[idx].phone,
-            splNumber: activeProfile.splNumber || users[idx].splNumber,
-            flightSchool: activeProfile.flightSchool || users[idx].flightSchool,
-            ato_name: activeProfile.ato_name || users[idx].ato_name,
-            primaryHelicopter: activeProfile.primaryHelicopter || users[idx].primaryHelicopter,
-            targetExamDate: activeProfile.targetExamDate || users[idx].targetExamDate,
-            targetPassMark: activeProfile.targetPassMark || users[idx].targetPassMark,
-            avatarInitials: activeProfile.avatarInitials || users[idx].avatarInitials,
-            bio: activeProfile.bio || users[idx].bio,
-            status: activeProfile.status || users[idx].status,
+      // Always guarantee usr_student_01 is strictly Christiaan van der Merwe (demo cadet)
+      const student01Idx = users.findIndex((u) => u.id === "usr_student_01");
+      if (student01Idx !== -1) {
+        if (users[student01Idx].email.trim().toLowerCase() !== "c.vandermerwe@gmail.com") {
+          users[student01Idx] = { ...INITIAL_SYSTEM_USERS[0] };
+        }
+      } else {
+        users.unshift({ ...INITIAL_SYSTEM_USERS[0] });
+      }
+
+      // Deduplicate by email: If multiple users share an email, preserve the genuine admin or non-demo record
+      let hadDuplicates = false;
+      const emailMap = new Map<string, UserProfile>();
+      for (const u of users) {
+        const cleanEmail = (u.email || "").trim().toLowerCase();
+        if (!cleanEmail) continue;
+        if (emailMap.has(cleanEmail)) {
+          hadDuplicates = true;
+          const prev = emailMap.get(cleanEmail)!;
+          // Prefer non-demo over demo
+          if (!u.isDemo && prev.isDemo) {
+            emailMap.set(cleanEmail, u);
+          }
+          continue;
+        }
+        emailMap.set(cleanEmail, u);
+      }
+
+      if (hadDuplicates) {
+        users = Array.from(emailMap.values());
+        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+      }
+
+      // Sanitize admin users & ensure ATO seat defaults
+      users = users.map((u) => {
+        // Migration: Non-demo flight school registrants who were previously created as ADMIN get converted to ATO_MANAGER
+        if (
+          u.role === "ADMIN" &&
+          !this.isDemoUser(u) &&
+          u.id !== "usr_admin_01" &&
+          u.id !== "usr_admin_02" &&
+          (u.flightSchool || u.ato_name) &&
+          !((u.flightSchool || "").toLowerCase().includes("operations hq")) &&
+          !((u.flightSchool || "").toLowerCase().includes("regulatory alignment"))
+        ) {
+          return {
+            ...u,
+            role: "ATO_MANAGER" as const,
+            student_seat_limit: u.student_seat_limit || 10,
+            ato_seat_limit: u.ato_seat_limit || 20,
+            active_pass_type: u.active_pass_type === "ADMIN" ? "ATO_BUNDLE" : (u.active_pass_type || "ATO_BUNDLE"),
+            canAddUsers: true,
+            isSuperAto: true,
           };
         }
-      }
+        if (u.role === "ADMIN") {
+          const { 
+            assignedSubjects, 
+            splNumber, 
+            primaryHelicopter, 
+            student_flight_hours, 
+            targetExamDate, 
+            targetPassMark, 
+            readiness_status, 
+            cfiLicenseNumber,
+            ...rest 
+          } = u as any;
+          return rest;
+        }
+        if (u.role === "ATO_MANAGER") {
+          return {
+            ...u,
+            student_seat_limit: u.student_seat_limit || 10,
+            ato_seat_limit: u.ato_seat_limit || 20,
+          };
+        }
+        return u;
+      });
 
       return users;
     } catch {
@@ -412,28 +508,78 @@ export class UserManager {
     }
 
     if (this.isBrowser()) {
-      const activeAdmin = this.getActiveAdminUser();
       const current = this.getCurrentUser();
-      const targetUser = (current && current.role === "ADMIN") ? current : activeAdmin;
 
-      // If active admin is non-demo (i.e. a newly created admin account):
-      if (targetUser && !this.isDemoUser(targetUser)) {
-        // A new user (admin) account: strictly exclude all demo students, demo ATOs, and demo admins
+      // 1. Non-demo STUDENT caller: Strictly isolated to themselves only!
+      // Real/newly registered students must never see other users or demo cadets.
+      if (current && current.role === "STUDENT" && !this.isDemoUser(current)) {
+        return [current];
+      }
+
+      const activeAdmin = this.getActiveAdminUser();
+      const activeAto = this.getActiveAtoUser();
+
+      // 2. If active admin or current user is a non-demo admin (e.g. company admin):
+      const targetAdmin = (current && current.role === "ADMIN") ? current : activeAdmin;
+      if (targetAdmin && !this.isDemoUser(targetAdmin)) {
+        // A company admin account: strictly isolate to this admin's company!
+        // Independent of all other companies and zero demo data.
         return all.filter((u) => {
-          if (u.id === targetUser.id) return true; // Always include the current admin
+          if (u.id === targetAdmin.id) return true; // Always include the current admin
           if (this.isDemoStudentOrAto(u)) return false; // Zero demo students or demo ATOs
           if (this.isDemoUser(u)) return false; // Zero demo admins
-          return true;
+
+          // Candidate awaiting flight school seat allocation or rejected: excluded from active directory
+          if (u.seat_request_status === "PENDING" || u.seat_request_status === "REJECTED") return false;
+
+          // User was created by this company admin:
+          if (u.createdBy && u.createdBy === targetAdmin.id) return true;
+
+          // User belongs to the same company / flight school:
+          const targetSchool = targetAdmin.flightSchool || targetAdmin.ato_name || "";
+          const userSchool = u.flightSchool || u.ato_name || "";
+          if (this.isSchoolMatch(targetSchool, userSchool)) {
+            // Direct cohort cadet provisioned by this admin
+            if (u.createdBy && u.createdBy === targetAdmin.id) return true;
+
+            // Independent self-registered candidate: Only include if cadet approved access!
+            if (u.isIndependentStudent || (u.role === "STUDENT" && !u.createdBy)) {
+              return u.ato_access_status === "APPROVED";
+            }
+
+            return true;
+          }
+
+          return false;
         });
       }
 
-      // If current user is a non-demo ATO manager:
-      if (current && current.role === "ATO_MANAGER" && !this.isDemoUser(current)) {
+      // 3. If current user or active ATO is an ATO manager:
+      const targetAto = (current && current.role === "ATO_MANAGER") ? current : (activeAto?.role === "ATO_MANAGER" ? activeAto : null);
+      if (targetAto) {
         return all.filter((u) => {
-          if (u.id === current.id) return true;
-          if (this.isDemoStudentOrAto(u)) return false;
-          if (this.isDemoUser(u)) return false;
-          return true;
+          if (u.id === targetAto.id) return true;
+          if (!this.isDemoUser(targetAto)) {
+            if (this.isDemoStudentOrAto(u) || this.isDemoUser(u)) return false;
+          }
+
+          // Candidate awaiting flight school seat allocation or rejected: excluded from active roster
+          if (u.seat_request_status === "PENDING" || u.seat_request_status === "REJECTED") return false;
+
+          if (u.createdBy && u.createdBy === targetAto.id) return true;
+
+          const targetSchool = targetAto.flightSchool || targetAto.ato_name || "";
+          const userSchool = u.flightSchool || u.ato_name || "";
+          if (this.isSchoolMatch(targetSchool, userSchool) || (targetAto.ato_id && u.ato_id === targetAto.ato_id)) {
+            // Independent self-registered candidate: Only include if cadet approved access!
+            if (u.isIndependentStudent || (u.role === "STUDENT" && !u.createdBy && !this.isDemoUser(u))) {
+              return u.ato_access_status === "APPROVED";
+            }
+
+            return true;
+          }
+
+          return false;
         });
       }
     }
@@ -446,6 +592,359 @@ export class UserManager {
     return this.getAllStoredUsers().find((u) => u.id === id);
   }
 
+  /**
+   * Retrieves registered independent students who selected this flight school
+   * but have not yet completed supervision linkage (status is NONE, REQUESTED, or DENIED).
+   */
+  public static getAffiliatedIndependentStudents(actorOrSchool?: UserProfile | string): UserProfile[] {
+    const all = this.getAllStoredUsers();
+    let school = "";
+    let actorId = "";
+
+    if (actorOrSchool) {
+      if (typeof actorOrSchool === "string") {
+        school = actorOrSchool.trim();
+      } else {
+        school = (actorOrSchool.flightSchool || actorOrSchool.ato_name || "").trim();
+        actorId = actorOrSchool.id;
+      }
+    } else {
+      const current = this.getCurrentUser();
+      if (current) {
+        school = (current.flightSchool || current.ato_name || "").trim();
+        actorId = current.id;
+      }
+    }
+
+    if (!school) return [];
+
+    return all.filter((u) => {
+      if (this.isDemoUser(u)) return false;
+      if (u.role !== "STUDENT") return false;
+      // Exclude students who are requesting a sponsored seat (they appear in seat requests)
+      if (u.seat_request_status === "PENDING" || u.seat_request_status === "REJECTED") return false;
+
+      const userSchool = (u.flightSchool || u.ato_name || "").trim();
+      if (!userSchool || !this.isSchoolMatch(userSchool, school)) return false;
+      // Exclude students provisioned directly by this ATO (they are full cohort members)
+      if (actorId && u.createdBy && u.createdBy === actorId) return false;
+      // If student has already approved supervision, they are in the active cohort roster
+      if (u.ato_access_status === "APPROVED") return false;
+      return true;
+    });
+  }
+
+  /**
+   * Retrieves students strictly hosted under an ATO flight school account.
+   * - Students created by the ATO manager (or enrolled directly under the school's bundle).
+   * - Independent students who selected this school AND accepted the school's supervision request (ato_access_status === "APPROVED").
+   * - Independent students who have not accepted (status NONE, REQUESTED, or DENIED) are STRICTLY EXCLUDED.
+   * - Students from other flight schools are STRICTLY EXCLUDED.
+   */
+  public static getStudentsForAto(actorOrSchool?: UserProfile | string | null): UserProfile[] {
+    const all = this.getAllStoredUsers();
+    let school = "";
+    let actorId = "";
+    let atoCode = "";
+    let targetAto: UserProfile | undefined;
+
+    if (actorOrSchool) {
+      if (typeof actorOrSchool === "string") {
+        school = actorOrSchool.trim();
+        targetAto = all.find((u) => u.role === "ATO_MANAGER" && this.isSchoolMatch(u.flightSchool || u.ato_name, school));
+        if (targetAto) {
+          actorId = targetAto.id;
+          atoCode = targetAto.ato_id || "";
+        }
+      } else {
+        targetAto = actorOrSchool;
+        school = (targetAto.flightSchool || targetAto.ato_name || "").trim();
+        actorId = targetAto.id;
+        atoCode = targetAto.ato_id || "";
+      }
+    } else {
+      const current = this.getCurrentUser();
+      if (current && current.role === "ATO_MANAGER") {
+        targetAto = current;
+      } else {
+        targetAto = this.getActiveAtoUser();
+      }
+      if (targetAto) {
+        school = (targetAto.flightSchool || targetAto.ato_name || "").trim();
+        actorId = targetAto.id;
+        atoCode = targetAto.ato_id || "";
+      }
+    }
+
+    if (!school && !actorId && !atoCode) {
+      return [];
+    }
+
+    return all.filter((u) => {
+      // Must be a STUDENT
+      if (u.role !== "STUDENT") return false;
+
+      // Candidate awaiting flight school seat allocation or rejected: excluded from active roster
+      if (u.seat_request_status === "PENDING" || u.seat_request_status === "REJECTED") {
+        return false;
+      }
+
+      // If actor is non-demo, exclude demo students
+      if (targetAto && !this.isDemoUser(targetAto) && this.isDemoUser(u)) {
+        return false;
+      }
+
+      // Check if student belongs to this flight school account
+      const userSchool = (u.flightSchool || u.ato_name || "").trim();
+      const isCreator = Boolean(actorId && u.createdBy && u.createdBy === actorId);
+      const isSchool = Boolean(school && this.isSchoolMatch(userSchool, school));
+      const isAtoCodeMatch = Boolean(atoCode && (u.ato_id === atoCode || (userSchool && userSchool.toLowerCase().includes(atoCode.toLowerCase()))));
+
+      if (!isCreator && !isSchool && !isAtoCodeMatch) {
+        return false;
+      }
+
+      // If the user is an independent student (paid for own pass / self-registered):
+      // STRICT PRIVACY GOVERNANCE: ATO CANNOT SEE STUDENT DATA UNLESS APPROVED!
+      if (u.isIndependentStudent || (u.role === "STUDENT" && !u.createdBy && !this.isDemoUser(u))) {
+        return u.ato_access_status === "APPROVED";
+      }
+
+      return true;
+    });
+  }
+
+  /**
+   * Retrieves all flight schools registered by an administrator or ATO manager
+   * (Strictly ignores schools that were only entered by independent student candidates).
+   */
+  public static getRegisteredSchools(): { name: string; manager: UserProfile }[] {
+    const allUsers = this.getAllStoredUsers();
+    const map = new Map<string, { name: string; manager: UserProfile }>();
+
+    for (const u of allUsers) {
+      // Must be an admin or ATO manager to register an institution
+      if (u.role === "ADMIN" || u.role === "ATO_MANAGER") {
+        const school = (u.flightSchool || u.ato_name || "").trim();
+        if (
+          school &&
+          school !== "Independent / Self-Study" &&
+          school !== "OTHER" &&
+          !school.toLowerCase().includes("independent") &&
+          !school.toLowerCase().includes("operations hq")
+        ) {
+          const norm = school.toLowerCase();
+          if (!map.has(norm)) {
+            map.set(norm, { name: school, manager: u });
+          }
+        }
+      }
+    }
+    return Array.from(map.values());
+  }
+
+  /**
+   * Checks whether a school name is registered by an administrator or ATO manager
+   */
+  public static isSchoolRegisteredByAdmin(schoolName: string): { isRegistered: boolean; registeredSchool?: string; manager?: UserProfile } {
+    if (!schoolName || schoolName === "Independent / Self-Study" || schoolName === "OTHER") {
+      return { isRegistered: false };
+    }
+    const clean = schoolName.trim().toLowerCase();
+    const registered = this.getRegisteredSchools();
+
+    // 1. Direct match
+    const exact = registered.find((s) => s.name.toLowerCase() === clean);
+    if (exact) {
+      return { isRegistered: true, registeredSchool: exact.name, manager: exact.manager };
+    }
+
+    // 2. Normalized match (stripping [ATO xxxx])
+    const cleanNoAto = clean.replace(/\[ato\s*\d+\]/gi, "").trim();
+    const fuzzy = registered.find((s) => {
+      const sNoAto = s.name.toLowerCase().replace(/\[ato\s*\d+\]/gi, "").trim();
+      return (
+        cleanNoAto === sNoAto ||
+        s.name.toLowerCase().includes(cleanNoAto) ||
+        cleanNoAto.includes(sNoAto)
+      );
+    });
+
+    if (fuzzy) {
+      return { isRegistered: true, registeredSchool: fuzzy.name, manager: fuzzy.manager };
+    }
+
+    return { isRegistered: false };
+  }
+
+  /**
+   * Retrieves all students who submitted a request to be added to a flight school's seats.
+   */
+  public static getPendingSeatRequests(actorOrSchool?: UserProfile | string): UserProfile[] {
+    const all = this.getAllStoredUsers();
+    let school = "";
+
+    if (actorOrSchool) {
+      if (typeof actorOrSchool === "string") {
+        school = actorOrSchool.trim().toLowerCase();
+      } else {
+        school = (actorOrSchool.flightSchool || actorOrSchool.ato_name || "").trim().toLowerCase();
+      }
+    } else {
+      const current = this.getCurrentUser();
+      if (current) {
+        school = (current.flightSchool || current.ato_name || "").trim().toLowerCase();
+      }
+    }
+
+    if (!school) return [];
+    const cleanNoAto = school.replace(/\[ato\s*\d+\]/gi, "").trim();
+
+    return all.filter((u) => {
+      if (this.isDemoUser(u)) return false;
+      if (u.role !== "STUDENT") return false;
+      if (u.seat_request_status !== "PENDING") return false;
+
+      const userSchool = (u.flightSchool || u.ato_name || "").trim().toLowerCase();
+      const userSchoolNoAto = userSchool.replace(/\[ato\s*\d+\]/gi, "").trim();
+      return (
+        userSchool === school ||
+        userSchoolNoAto === cleanNoAto ||
+        userSchool.includes(cleanNoAto) ||
+        cleanNoAto.includes(userSchoolNoAto)
+      );
+    });
+  }
+
+  /**
+   * Flight school accepts a student's seat request and allocates an active ground theory seat.
+   */
+  public static acceptSeatRequest(studentId: string, actor: UserProfile): UserProfile | null {
+    const student = this.getUserById(studentId);
+    if (!student) return null;
+
+    const school = actor.flightSchool || actor.ato_name || student.flightSchool || "Flight School";
+    const expiresAt = new Date(Date.now() + 180 * 86400000).toISOString();
+
+    const updated = this.updateUser(studentId, {
+      seat_request_status: "APPROVED",
+      seat_approved_at: new Date().toISOString(),
+      seat_approved_by: actor.name,
+      status: "ACTIVE",
+      statusReason: undefined,
+      active_pass_type: "ATO_BUNDLE",
+      access_expires_at: expiresAt,
+      access_until_revoked: true,
+      ato_access_status: "APPROVED",
+      createdBy: actor.id,
+      flightSchool: school,
+      ato_name: school,
+      isIndependentStudent: false,
+    });
+
+    if (this.isBrowser()) {
+      const current = ProfileManager.getProfile();
+      if (current && current.id === studentId && updated) {
+        ProfileManager.setActiveProfile(updated);
+      }
+      window.dispatchEvent(new Event("rotorcraft_users_updated"));
+      window.dispatchEvent(new Event("rotorcraft_profile_updated"));
+    }
+    return updated;
+  }
+
+  /**
+   * Flight school rejects a student's seat request.
+   */
+  public static rejectSeatRequest(studentId: string, reason?: string): UserProfile | null {
+    const student = this.getUserById(studentId);
+    if (!student) return null;
+
+    const finalReason = reason?.trim() || "Seat request declined by flight school. Seat capacity may be full or cadet enrollment unconfirmed.";
+    const updated = this.updateUser(studentId, {
+      seat_request_status: "REJECTED",
+      seat_rejected_reason: finalReason,
+      status: "PAUSED",
+      statusReason: finalReason,
+    });
+
+    if (this.isBrowser()) {
+      const current = ProfileManager.getProfile();
+      if (current && current.id === studentId && updated) {
+        ProfileManager.setActiveProfile(updated);
+      }
+      window.dispatchEvent(new Event("rotorcraft_users_updated"));
+      window.dispatchEvent(new Event("rotorcraft_profile_updated"));
+    }
+    return updated;
+  }
+
+  /**
+   * Flight school sends an access/supervision request to an independent candidate.
+   */
+  public static requestStudentSupervision(studentId: string, actor: UserProfile): UserProfile | null {
+    const student = this.getUserById(studentId);
+    if (!student) return null;
+
+    const school = actor.flightSchool || actor.ato_name || "Flight School";
+    const updated = this.updateUser(studentId, {
+      ato_access_status: "REQUESTED",
+      ato_access_requested_at: new Date().toISOString(),
+      ato_access_requested_by: actor.name,
+      ato_access_requested_by_id: actor.id,
+      ato_access_requested_school: school,
+    });
+
+    if (this.isBrowser()) {
+      window.dispatchEvent(new Event("rotorcraft_users_updated"));
+    }
+    return updated;
+  }
+
+  /**
+   * Candidate approves flight school access to supervise their ground school test metrics.
+   */
+  public static approveStudentSupervision(studentId: string): UserProfile | null {
+    const student = this.getUserById(studentId);
+    if (!student) return null;
+
+    const updated = this.updateUser(studentId, {
+      ato_access_status: "APPROVED",
+    });
+
+    if (this.isBrowser()) {
+      const current = ProfileManager.getProfile();
+      if (current && current.id === studentId && updated) {
+        ProfileManager.setActiveProfile(updated);
+      }
+      window.dispatchEvent(new Event("rotorcraft_users_updated"));
+      window.dispatchEvent(new Event("rotorcraft_profile_updated"));
+    }
+    return updated;
+  }
+
+  /**
+   * Candidate denies flight school access, keeping their license results completely private.
+   */
+  public static denyStudentSupervision(studentId: string): UserProfile | null {
+    const student = this.getUserById(studentId);
+    if (!student) return null;
+
+    const updated = this.updateUser(studentId, {
+      ato_access_status: "DENIED",
+    });
+
+    if (this.isBrowser()) {
+      const current = ProfileManager.getProfile();
+      if (current && current.id === studentId && updated) {
+        ProfileManager.setActiveProfile(updated);
+      }
+      window.dispatchEvent(new Event("rotorcraft_users_updated"));
+      window.dispatchEvent(new Event("rotorcraft_profile_updated"));
+    }
+    return updated;
+  }
+
   public static getCurrentUser(): UserProfile | null {
     if (!this.isBrowser()) return null;
     const active = ProfileManager.getProfile();
@@ -456,8 +955,9 @@ export class UserManager {
   public static isEmailTaken(email: string, excludeUserId?: string): boolean {
     if (!email) return false;
     const clean = email.trim().toLowerCase();
+    const exclude = (excludeUserId || "").trim();
     const users = this.getAllStoredUsers();
-    return users.some((u) => u.email.trim().toLowerCase() === clean && u.id !== excludeUserId);
+    return users.some((u) => u.email && u.email.trim().toLowerCase() === clean && (!exclude || u.id !== exclude));
   }
 
   public static createUser(userData: Omit<UserProfile, "id">, actor?: UserProfile | string): UserProfile {
@@ -491,15 +991,19 @@ export class UserManager {
       createdAt: userData.createdAt || new Date().toISOString(),
       lastLoginAt: userData.lastLoginAt || "Never",
       access_expires_at: userData.access_expires_at || new Date(Date.now() + 180 * 86400000).toISOString(),
-      access_until_revoked: false,
-      active_pass_type: userData.active_pass_type || "FULL_ACCESS",
-      assignedSubjects: userData.assignedSubjects && userData.assignedSubjects.length > 0
-        ? userData.assignedSubjects
-        : defaultSubjects,
+      access_until_revoked: userData.access_until_revoked !== undefined ? userData.access_until_revoked : (userData.role === "ADMIN"),
+      active_pass_type: userData.active_pass_type || (userData.role === "ADMIN" ? "ADMIN" : userData.role === "ATO_MANAGER" ? "ATO_BUNDLE" : "FULL_ACCESS"),
+      student_seat_limit: userData.role === "ATO_MANAGER" ? (userData.student_seat_limit || 10) : undefined,
+      ato_seat_limit: userData.role === "ATO_MANAGER" ? (userData.ato_seat_limit || 20) : undefined,
+      assignedSubjects: userData.role === "ADMIN"
+        ? undefined
+        : (userData.assignedSubjects && userData.assignedSubjects.length > 0
+            ? userData.assignedSubjects
+            : defaultSubjects),
       password: userData.password || userData.initialPassword || "Rotorcraft2026!",
       initialPassword: userData.initialPassword || userData.password || "Rotorcraft2026!",
       student_flight_hours: userData.student_flight_hours || 0,
-      readiness_status: "NOT_READY",
+      readiness_status: "NOT_STARTED",
       isDemo: false,
       createdBy: typeof actor === "string" ? actor : actor?.id,
     };
@@ -523,12 +1027,14 @@ export class UserManager {
   }
 
   public static updateUser(id: string, updates: Partial<UserProfile>): UserProfile | null {
-    if (updates.email && this.isEmailTaken(updates.email, id)) {
-      throw new Error("A user with this email address already exists. Emails must be strictly unique.");
-    }
     const users = this.getAllStoredUsers();
     const idx = users.findIndex((u) => u.id === id);
     if (idx === -1) return null;
+
+    const emailChanged = updates.email && updates.email.trim().toLowerCase() !== users[idx].email.trim().toLowerCase();
+    if (emailChanged && this.isEmailTaken(updates.email!, id)) {
+      throw new Error("A user with this email address already exists. Emails must be strictly unique.");
+    }
 
     let initials = updates.avatarInitials || users[idx].avatarInitials;
     if (updates.name && !updates.avatarInitials) {
@@ -544,12 +1050,23 @@ export class UserManager {
       avatarInitials: initials,
     };
 
+    if (updatedUser.role === "ADMIN") {
+      delete updatedUser.assignedSubjects;
+      delete updatedUser.splNumber;
+      delete updatedUser.primaryHelicopter;
+      delete updatedUser.student_flight_hours;
+      delete updatedUser.targetExamDate;
+      delete updatedUser.targetPassMark;
+      delete updatedUser.readiness_status;
+      delete updatedUser.cfiLicenseNumber;
+    }
+
     users[idx] = updatedUser;
     this.saveUsers(users);
 
-    // Sync active student profile if updated
+    // Sync active student profile if this exact active profile was updated
     const active = ProfileManager.getProfile();
-    if (id === "usr_student_01" || active?.id === id) {
+    if (active?.id === id) {
       ProfileManager.saveProfile(updates);
     }
 
@@ -561,11 +1078,26 @@ export class UserManager {
     const idx = users.findIndex((u) => u.id === id);
     if (idx === -1) return null;
 
+    let expiresAt = users[idx].access_expires_at;
+    let accessUntilRevoked = users[idx].access_until_revoked;
+
+    // When reinstating a user to ACTIVE, ensure their expiry is valid
+    if (status === "ACTIVE") {
+      const currentExp = new Date(expiresAt).getTime();
+      if (isNaN(currentExp) || currentExp <= Date.now()) {
+        expiresAt = new Date(Date.now() + 180 * 86400000).toISOString();
+      }
+    }
+
     const updatedUser: UserProfile = {
       ...users[idx],
       status,
-      statusReason: reason || (status === "ACTIVE" ? undefined : users[idx].statusReason),
+      statusReason: status === "ACTIVE" ? undefined : (reason || users[idx].statusReason),
       statusUpdatedAt: new Date().toISOString(),
+      access_expires_at: expiresAt,
+      access_until_revoked: accessUntilRevoked,
+      extension_request_status: status === "ACTIVE" ? "APPROVED" : users[idx].extension_request_status,
+      extension_approved_at: status === "ACTIVE" ? new Date().toISOString() : users[idx].extension_approved_at,
     };
 
     users[idx] = updatedUser;
@@ -573,37 +1105,56 @@ export class UserManager {
 
     // If changing the active logged-in student, sync immediately to their local session
     const active = ProfileManager.getProfile();
-    if (id === "usr_student_01" || active?.id === id) {
+    if (active?.id === id) {
       ProfileManager.saveProfile({
         status,
         statusReason: updatedUser.statusReason,
         statusUpdatedAt: updatedUser.statusUpdatedAt,
+        access_expires_at: expiresAt,
+        extension_request_status: updatedUser.extension_request_status,
       });
     }
 
     return updatedUser;
   }
 
-  public static extendAccess(id: string, additionalDays: number): UserProfile | null {
+  public static extendAccess(idOrEmail: string, additionalDays: number): UserProfile | null {
     const users = this.getAllStoredUsers();
-    const idx = users.findIndex((u) => u.id === id);
-    if (idx === -1) return null;
+    const clean = (idOrEmail || "").trim().toLowerCase();
+    let idx = users.findIndex(
+      (u) =>
+        u.id.toLowerCase() === clean ||
+        (u.email && u.email.toLowerCase() === clean) ||
+        u.name.toLowerCase() === clean
+    );
+
+    if (idx === -1) {
+      const active = ProfileManager.getProfile();
+      if (
+        active &&
+        (active.id.toLowerCase() === clean ||
+          active.email.toLowerCase() === clean ||
+          active.name.toLowerCase() === clean)
+      ) {
+        users.push({ ...active });
+        idx = users.length - 1;
+      } else {
+        return null;
+      }
+    }
 
     const currentExpiry = new Date(users[idx].access_expires_at).getTime();
     const baseTime = !isNaN(currentExpiry) && currentExpiry > Date.now() ? currentExpiry : Date.now();
     const newExpiry = new Date(baseTime + additionalDays * 86400000).toISOString();
 
-    const wasPausedForExpiry = users[idx].status === "PAUSED" && (
-      (users[idx].statusReason && users[idx].statusReason.toLowerCase().includes("expired")) ||
-      (users[idx].statusReason && users[idx].statusReason.toLowerCase().includes("pass")) ||
-      !users[idx].statusReason
-    );
-
+    // When an account's access is extended, restore ACTIVE status and clear any holds/revocations
     const updatedUser: UserProfile = {
       ...users[idx],
       access_expires_at: newExpiry,
-      status: wasPausedForExpiry ? "ACTIVE" : users[idx].status,
-      statusReason: wasPausedForExpiry ? undefined : users[idx].statusReason,
+      status: "ACTIVE", // Restored to active upon approved extension
+      statusReason: undefined,
+      extension_request_status: "APPROVED",
+      extension_approved_at: new Date().toISOString(),
       statusUpdatedAt: new Date().toISOString(),
     };
 
@@ -611,16 +1162,298 @@ export class UserManager {
     this.saveUsers(users);
 
     const active = ProfileManager.getProfile();
-    if (id === "usr_student_01" || active?.id === id) {
+    if (
+      active &&
+      (active.id === users[idx].id ||
+        (active.email && users[idx].email && active.email.toLowerCase() === users[idx].email.toLowerCase()))
+    ) {
       ProfileManager.saveProfile({
         access_expires_at: newExpiry,
-        status: updatedUser.status,
-        statusReason: updatedUser.statusReason,
+        status: "ACTIVE",
+        statusReason: undefined,
+        extension_request_status: "APPROVED",
+        extension_approved_at: updatedUser.extension_approved_at,
         statusUpdatedAt: updatedUser.statusUpdatedAt,
       });
     }
 
     return updatedUser;
+  }
+
+  public static requestAccountExtension(userId: string, requestedDays: number, reason: string): UserProfile | null {
+    const users = this.getAllStoredUsers();
+    const idx = users.findIndex((u) => u.id === userId);
+    if (idx === -1) return null;
+
+    const updatedUser: UserProfile = {
+      ...users[idx],
+      extension_request_status: "PENDING",
+      extension_requested_at: new Date().toISOString(),
+      extension_requested_days: requestedDays,
+      extension_requested_reason: reason.trim(),
+    };
+
+    users[idx] = updatedUser;
+    this.saveUsers(users);
+
+    const active = ProfileManager.getProfile();
+    if (active && (active.id === userId || active.email === updatedUser.email)) {
+      ProfileManager.saveProfile({
+        extension_request_status: "PENDING",
+        extension_requested_at: updatedUser.extension_requested_at,
+        extension_requested_days: requestedDays,
+        extension_requested_reason: reason.trim(),
+      });
+    }
+
+    try {
+      const { AdminNotificationManager } = require("./adminNotifications");
+      AdminNotificationManager.addNotification({
+        type: "EXTENSION_REQUEST",
+        title: `${updatedUser.role === "ATO_MANAGER" ? "ATO Flight School" : "Cadet"} Extension Request: ${updatedUser.name}`,
+        message: `${updatedUser.role === "ATO_MANAGER" ? "Flight School" : "Cadet"} ${updatedUser.name} requested +${requestedDays} days account extension. Reason: "${reason.trim()}"`,
+        timestamp: new Date().toISOString(),
+        userId: updatedUser.id,
+        userName: updatedUser.name,
+        userEmail: updatedUser.email,
+        requestedPeriod: `+${requestedDays} Days`,
+        requestedDays: requestedDays,
+        reason: reason.trim(),
+        flightSchool: updatedUser.flightSchool || updatedUser.ato_name,
+        ato_id: updatedUser.ato_id,
+        isDemo: updatedUser.isDemo,
+        status: "PENDING",
+      });
+    } catch (e) {
+      console.warn("Failed to dispatch admin notification for extension:", e);
+    }
+
+    window.dispatchEvent(new Event("rotorcraft_users_updated"));
+    window.dispatchEvent(new Event("rotorcraft_profile_updated"));
+    return updatedUser;
+  }
+
+  public static approveAccountExtension(userId: string, days?: number, approver?: UserProfile | string): UserProfile | null {
+    const users = this.getAllStoredUsers();
+    const idx = users.findIndex((u) => u.id === userId);
+    if (idx === -1) return null;
+
+    const user = users[idx];
+    const addDays = days || user.extension_requested_days || 90;
+    const approverName = typeof approver === "string" ? approver : approver?.name || "Admin Operations";
+
+    // 1. Extend access and restore ACTIVE status
+    const updated = this.extendAccess(userId, addDays);
+    if (!updated) return null;
+
+    // 2. Resolve admin notification
+    try {
+      const { AdminNotificationManager } = require("./adminNotifications");
+      AdminNotificationManager.resolveExtensionRequest(userId);
+      AdminNotificationManager.resolvePassExpiredNotification(userId);
+    } catch (e) {
+      console.warn("Failed to resolve admin notification for extension:", e);
+    }
+
+    // 3. Update audit fields
+    const finalUser = this.updateUser(userId, {
+      status: "ACTIVE",
+      statusReason: undefined,
+      extension_request_status: "APPROVED",
+      extension_approved_at: new Date().toISOString(),
+      extension_approved_by: approverName,
+    });
+
+    window.dispatchEvent(new Event("rotorcraft_users_updated"));
+    window.dispatchEvent(new Event("rotorcraft_profile_updated"));
+    return finalUser;
+  }
+
+  public static rejectAccountExtension(userId: string, reason: string): UserProfile | null {
+    const updated = this.updateUser(userId, {
+      extension_request_status: "REJECTED",
+      extension_rejected_reason: reason,
+    });
+
+    try {
+      const { AdminNotificationManager } = require("./adminNotifications");
+      AdminNotificationManager.resolveExtensionRequest(userId);
+    } catch (e) {
+      console.warn("Failed to update admin notification for extension:", e);
+    }
+
+    window.dispatchEvent(new Event("rotorcraft_users_updated"));
+    window.dispatchEvent(new Event("rotorcraft_profile_updated"));
+    return updated;
+  }
+
+  public static getPendingAccountExtensionRequests(actor?: UserProfile): UserProfile[] {
+    const all = this.getAllStoredUsers();
+    return all.filter((u) => {
+      if (u.extension_request_status !== "PENDING") return false;
+      if (actor && actor.role === "ATO_MANAGER") {
+        const actorSchool = (actor.flightSchool || actor.ato_name || "").trim().toLowerCase();
+        const userSchool = (u.flightSchool || u.ato_name || "").trim().toLowerCase();
+        if (actorSchool && userSchool && !userSchool.includes(actorSchool) && !actorSchool.includes(userSchool)) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }
+
+  public static getAtoSeatStats(atoUser?: UserProfile | null) {
+    const ato = atoUser || this.getActiveAtoUser();
+    const allUsers = this.getAllStoredUsers();
+    const atoSchool = ato?.flightSchool || ato?.ato_name || "";
+
+    const studentSeatsTotal = ato?.student_seat_limit || 10;
+    const atoSeatsTotal = ato?.ato_seat_limit || 20;
+
+    // Enrolled student cadets belonging strictly to this flight school account
+    const enrolledStudents = this.getStudentsForAto(ato);
+
+    // Other ATO managers / instructors for this flight school
+    const allAtoStaff = allUsers.filter((u) => {
+      if (u.role !== "ATO_MANAGER") return false;
+      if (ato && !this.isDemoUser(ato) && this.isDemoUser(u)) return false;
+      return this.isSchoolMatch(u.flightSchool || u.ato_name, atoSchool) || Boolean(ato?.ato_id && u.ato_id === ato.ato_id);
+    });
+
+    // "Other" ATO staff count (excluding primary/current ATO manager)
+    const otherAtoStaff = allAtoStaff.filter((u) => u.id !== ato?.id);
+
+    const studentSeatsUsed = enrolledStudents.length;
+    const atoSeatsUsed = otherAtoStaff.length;
+
+    return {
+      studentSeatsTotal,
+      studentSeatsUsed,
+      studentSeatsAvailable: Math.max(0, studentSeatsTotal - studentSeatsUsed),
+      isStudentSeatLimitReached: studentSeatsUsed >= studentSeatsTotal,
+      atoSeatsTotal,
+      atoSeatsUsed,
+      atoSeatsAvailable: Math.max(0, atoSeatsTotal - atoSeatsUsed),
+      isAtoSeatLimitReached: atoSeatsUsed >= atoSeatsTotal,
+      canAddStudent: (ato?.canAddUsers !== false) && (studentSeatsUsed < studentSeatsTotal),
+      canAddAto: (ato?.canAddUsers !== false) && (atoSeatsUsed < atoSeatsTotal),
+      enrolledStudents,
+      allAtoStaff,
+      otherAtoStaff,
+    };
+  }
+
+  public static requestSeatIncrease(atoId: string, requestedStudentSeats: number, requestedAtoSeats: number, reason: string): UserProfile | null {
+    const users = this.getAllStoredUsers();
+    const idx = users.findIndex((u) => u.id === atoId);
+    if (idx === -1) return null;
+
+    const ato = users[idx];
+    const updatedUser: UserProfile = {
+      ...ato,
+      seat_increase_status: "PENDING",
+      seat_increase_requested_at: new Date().toISOString(),
+      seat_increase_student_seats: requestedStudentSeats,
+      seat_increase_ato_seats: requestedAtoSeats,
+      seat_increase_reason: reason.trim(),
+    };
+
+    users[idx] = updatedUser;
+    this.saveUsers(users);
+
+    const active = ProfileManager.getProfile();
+    if (active && (active.id === atoId || active.email === updatedUser.email)) {
+      ProfileManager.saveProfile({
+        seat_increase_status: "PENDING",
+        seat_increase_requested_at: updatedUser.seat_increase_requested_at,
+        seat_increase_student_seats: requestedStudentSeats,
+        seat_increase_ato_seats: requestedAtoSeats,
+        seat_increase_reason: reason.trim(),
+      });
+    }
+
+    try {
+      const { AdminNotificationManager } = require("./adminNotifications");
+      AdminNotificationManager.addNotification({
+        type: "ATO_SEAT_INCREASE_REQUEST",
+        title: `ATO Seat Increase Request: ${updatedUser.flightSchool || updatedUser.name}`,
+        message: `${updatedUser.flightSchool || updatedUser.name} requested +${requestedStudentSeats} Student Seats and +${requestedAtoSeats} ATO Staff Seats. Reason: "${reason.trim()}"`,
+        timestamp: new Date().toISOString(),
+        userId: updatedUser.id,
+        userName: updatedUser.name,
+        userEmail: updatedUser.email,
+        requestedStudentSeats,
+        requestedAtoSeats,
+        reason: reason.trim(),
+        flightSchool: updatedUser.flightSchool || updatedUser.ato_name,
+        ato_id: updatedUser.ato_id,
+        isDemo: updatedUser.isDemo,
+        status: "PENDING",
+      });
+    } catch (e) {
+      console.warn("Failed to dispatch admin notification for seat increase:", e);
+    }
+
+    window.dispatchEvent(new Event("rotorcraft_users_updated"));
+    window.dispatchEvent(new Event("rotorcraft_profile_updated"));
+    return updatedUser;
+  }
+
+  public static approveSeatIncrease(atoId: string, addStudentSeats?: number, addAtoSeats?: number, approver?: UserProfile | string): UserProfile | null {
+    const users = this.getAllStoredUsers();
+    const idx = users.findIndex((u) => u.id === atoId);
+    if (idx === -1) return null;
+
+    const ato = users[idx];
+    const studentIncrease = addStudentSeats !== undefined ? addStudentSeats : (ato.seat_increase_student_seats || 5);
+    const atoIncrease = addAtoSeats !== undefined ? addAtoSeats : (ato.seat_increase_ato_seats || 5);
+    const approverName = typeof approver === "string" ? approver : approver?.name || "Rotorcraft Operations Super Admin";
+
+    const updatedUser: UserProfile = {
+      ...ato,
+      student_seat_limit: (ato.student_seat_limit || 10) + studentIncrease,
+      ato_seat_limit: (ato.ato_seat_limit || 20) + atoIncrease,
+      seat_increase_status: "APPROVED",
+      seat_increase_approved_at: new Date().toISOString(),
+      seat_increase_approved_by: approverName,
+    };
+
+    users[idx] = updatedUser;
+    this.saveUsers(users);
+
+    try {
+      const { AdminNotificationManager } = require("./adminNotifications");
+      AdminNotificationManager.resolveSeatIncreaseRequest(atoId);
+    } catch (e) {
+      console.warn("Failed to resolve admin notification for seat increase:", e);
+    }
+
+    window.dispatchEvent(new Event("rotorcraft_users_updated"));
+    window.dispatchEvent(new Event("rotorcraft_profile_updated"));
+    return updatedUser;
+  }
+
+  public static rejectSeatIncrease(atoId: string, reason: string): UserProfile | null {
+    const updated = this.updateUser(atoId, {
+      seat_increase_status: "REJECTED",
+      seat_increase_rejected_reason: reason,
+    });
+
+    try {
+      const { AdminNotificationManager } = require("./adminNotifications");
+      AdminNotificationManager.resolveSeatIncreaseRequest(atoId);
+    } catch (e) {
+      console.warn("Failed to resolve admin notification for seat increase:", e);
+    }
+
+    window.dispatchEvent(new Event("rotorcraft_users_updated"));
+    window.dispatchEvent(new Event("rotorcraft_profile_updated"));
+    return updated;
+  }
+
+  public static getPendingSeatIncreaseRequests(): UserProfile[] {
+    const all = this.getAllStoredUsers();
+    return all.filter((u) => u.role === "ATO_MANAGER" && u.seat_increase_status === "PENDING");
   }
 
   public static deleteUser(id: string): boolean {
@@ -643,7 +1476,7 @@ export class UserManager {
     }
     const savedId = localStorage.getItem(ACTIVE_ATO_ID_KEY);
     if (savedId) {
-      const match = allUsers.find((u) => u.id === savedId);
+      const match = allUsers.find((u) => u.id === savedId && u.role === "ATO_MANAGER");
       if (match) return match;
     }
     const firstAto = allUsers.find((u) => u.role === "ATO_MANAGER");
@@ -652,9 +1485,14 @@ export class UserManager {
 
   public static setActiveAtoUser(id: string): void {
     if (!this.isBrowser()) return;
+    const current = this.getCurrentUser();
+    // Non-demo users cannot switch active ATO persona to another profile
+    if (current && !this.isDemoUser(current) && current.id !== id) {
+      return;
+    }
     localStorage.setItem(ACTIVE_ATO_ID_KEY, id);
     const user = this.getUserById(id);
-    if (user && this.getCurrentUser()?.role === "ATO_MANAGER") {
+    if (user && current?.role === "ATO_MANAGER") {
       ProfileManager.saveProfile(user);
     }
     window.dispatchEvent(new Event("rotorcraft_users_updated"));
@@ -673,7 +1511,13 @@ export class UserManager {
     const savedId = localStorage.getItem(ACTIVE_ADMIN_ID_KEY);
     if (savedId) {
       const match = allUsers.find((u) => u.id === savedId);
-      if (match) return match;
+      if (match) {
+        // If current user is non-demo, prevent savedId from leaking another admin
+        if (current && !this.isDemoUser(current) && match.id !== current.id) {
+          return current;
+        }
+        return match;
+      }
     }
     const firstAdmin = allUsers.find((u) => u.role === "ADMIN");
     return firstAdmin || INITIAL_SYSTEM_USERS[10];
@@ -681,9 +1525,14 @@ export class UserManager {
 
   public static setActiveAdminUser(id: string): void {
     if (!this.isBrowser()) return;
+    const current = this.getCurrentUser();
+    // Non-demo users cannot switch active admin persona to another profile
+    if (current && !this.isDemoUser(current) && current.id !== id) {
+      return;
+    }
     localStorage.setItem(ACTIVE_ADMIN_ID_KEY, id);
     const user = this.getUserById(id);
-    if (user && this.getCurrentUser()?.role === "ADMIN") {
+    if (user && current?.role === "ADMIN") {
       ProfileManager.saveProfile(user);
     }
     window.dispatchEvent(new Event("rotorcraft_users_updated"));
@@ -719,7 +1568,28 @@ export class UserManager {
             }
           });
 
-          const merged = Array.from(map.values());
+          // Always guarantee demo cadet usr_student_01 is Christiaan van der Merwe
+          const st01 = map.get("usr_student_01");
+          if (!st01 || (st01.email && st01.email.trim().toLowerCase() !== "c.vandermerwe@gmail.com")) {
+            map.set("usr_student_01", { ...INITIAL_SYSTEM_USERS[0] });
+          }
+
+          // Deduplicate by email so duplicate stale records are pruned
+          const emailMap = new Map<string, UserProfile>();
+          for (const u of Array.from(map.values())) {
+            const cleanEmail = (u.email || "").trim().toLowerCase();
+            if (!cleanEmail) continue;
+            if (emailMap.has(cleanEmail)) {
+              const prev = emailMap.get(cleanEmail)!;
+              if (!u.isDemo && prev.isDemo) {
+                emailMap.set(cleanEmail, u);
+              }
+              continue;
+            }
+            emailMap.set(cleanEmail, u);
+          }
+
+          const merged = Array.from(emailMap.values());
           localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(merged));
           window.dispatchEvent(new Event("rotorcraft_users_updated"));
 

@@ -77,6 +77,7 @@ export default function AdminUsersPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<string>("ALL");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [schoolFilter, setSchoolFilter] = useState<string>("ALL");
 
   // Status Change Modal State
   const [statusModalUser, setStatusModalUser] = useState<UserProfile | null>(null);
@@ -104,6 +105,11 @@ export default function AdminUsersPage() {
   const [activeAdmin, setActiveAdmin] = useState<UserProfile>(() => UserManager.getActiveAdminUser());
   const canAdminAdd = activeAdmin ? activeAdmin.canAddUsers !== false : true;
 
+  // Pending Account Extension Requests (Users with revoked/expired access requesting admin extension)
+  const [extensionRequests, setExtensionRequests] = useState<UserProfile[]>([]);
+  // Pending ATO Seat Increase Requests (Flight schools requesting additional student or ATO seats)
+  const [seatIncreaseRequests, setSeatIncreaseRequests] = useState<UserProfile[]>([]);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 4000);
@@ -111,6 +117,26 @@ export default function AdminUsersPage() {
 
   const loadUsers = () => {
     setUsers(UserManager.getAllUsers());
+    setExtensionRequests(UserManager.getPendingAccountExtensionRequests(activeAdmin));
+    setSeatIncreaseRequests(UserManager.getPendingSeatIncreaseRequests());
+  };
+
+  const handleApproveExtension = (targetUser: UserProfile, days?: number) => {
+    const addDays = days || targetUser.extension_requested_days || 90;
+    UserManager.approveAccountExtension(targetUser.id, addDays, activeAdmin);
+    showToast(`Access extended by +${addDays} days for ${targetUser.name}! Account reinstated to ACTIVE.`);
+    loadUsers();
+  };
+
+  const handleDeclineExtension = (targetUser: UserProfile) => {
+    const reason = prompt(
+      `Enter reason for declining extension request from ${targetUser.name}:`,
+      "Administrative compliance review required"
+    );
+    if (reason === null) return;
+    UserManager.rejectAccountExtension(targetUser.id, reason);
+    showToast(`Extension request declined for ${targetUser.name}.`);
+    loadUsers();
   };
 
   useEffect(() => {
@@ -122,11 +148,50 @@ export default function AdminUsersPage() {
     };
     window.addEventListener("rotorcraft_users_updated", handleUpdate);
     window.addEventListener("rotorcraft_profile_updated", handleUpdate);
+    window.addEventListener("rotorcraft_admin_notifications_updated", handleUpdate);
     return () => {
       window.removeEventListener("rotorcraft_users_updated", handleUpdate);
       window.removeEventListener("rotorcraft_profile_updated", handleUpdate);
+      window.removeEventListener("rotorcraft_admin_notifications_updated", handleUpdate);
     };
   }, []);
+
+  const normalizeSchool = (s: string) => {
+    return (s || "")
+      .trim()
+      .toLowerCase()
+      .replace(/\s*\[ato\s*\d+\]/gi, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  };
+
+  const schoolOptions = React.useMemo(() => {
+    const map = new Map<string, { label: string; count: number; norm: string }>();
+
+    users.forEach((u) => {
+      const raw = (u.flightSchool || u.ato_name || "").trim();
+      if (!raw) return;
+      const norm = normalizeSchool(raw);
+      const existing = map.get(norm);
+      if (existing) {
+        existing.count += 1;
+        if (raw.includes("[") && !existing.label.includes("[")) {
+          existing.label = raw;
+        }
+      } else {
+        map.set(norm, { label: raw, count: 1, norm });
+      }
+    });
+
+    ATO_OPTIONS.forEach((opt) => {
+      const norm = normalizeSchool(opt);
+      if (!map.has(norm)) {
+        map.set(norm, { label: opt, count: 0, norm });
+      }
+    });
+
+    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
+  }, [users]);
 
   // Filtered Users
   const filteredUsers = users.filter((u) => {
@@ -140,8 +205,11 @@ export default function AdminUsersPage() {
 
     const matchesRole = roleFilter === "ALL" || u.role === roleFilter;
     const matchesStatus = statusFilter === "ALL" || (u.status || "ACTIVE") === statusFilter;
+    const matchesSchool = 
+      schoolFilter === "ALL" || 
+      normalizeSchool(u.flightSchool || u.ato_name || "") === schoolFilter;
 
-    return matchesSearch && matchesRole && matchesStatus;
+    return matchesSearch && matchesRole && matchesStatus && matchesSchool;
   });
 
   // Metrics
@@ -238,7 +306,9 @@ export default function AdminUsersPage() {
       return;
     }
 
-    const finalSpl = cleanSpl || (editingUser.role === "STUDENT" ? "SACAA-SPL-PENDING" : "N/A (Staff)");
+    const finalSpl = editingUser.role === "ADMIN" 
+      ? "N/A (Staff / Admin)" 
+      : (cleanSpl || (editingUser.role === "STUDENT" ? "SACAA-SPL-PENDING" : "N/A (Staff)"));
     const defaultSchool = editingUser.role === "ADMIN" ? "Rotorcraft Academy Operations HQ" : ATO_OPTIONS[0];
 
     if (isCreatingNew) {
@@ -265,15 +335,17 @@ export default function AdminUsersPage() {
           splNumber: finalSpl,
           flightSchool: editingUser.flightSchool || defaultSchool,
           ato_name: editingUser.flightSchool || defaultSchool,
-          primaryHelicopter: editingUser.primaryHelicopter || HELICOPTER_OPTIONS[0],
+          primaryHelicopter: editingUser.role === "ADMIN" ? undefined : (editingUser.primaryHelicopter || HELICOPTER_OPTIONS[0]),
           targetExamDate: editingUser.targetExamDate || "2027-01-15",
           access_expires_at: new Date(Date.now() + 180 * 86400000).toISOString(),
-          access_until_revoked: false,
-          active_pass_type: editingUser.active_pass_type || "FULL_ACCESS",
+          access_until_revoked: editingUser.role === "ADMIN",
+          active_pass_type: editingUser.role === "ADMIN" ? "ADMIN" : (editingUser.active_pass_type || "FULL_ACCESS"),
           student_flight_hours: editingUser.student_flight_hours || 0,
           readiness_status: "NOT_READY",
           bio: editingUser.bio || "",
-          assignedSubjects: assigned.length > 0 ? assigned : ALL_PPLH_SUBJECTS.map((s) => s.code),
+          student_seat_limit: editingUser.role === "ATO_MANAGER" ? (editingUser.student_seat_limit || 10) : undefined,
+          ato_seat_limit: editingUser.role === "ATO_MANAGER" ? (editingUser.ato_seat_limit || 20) : undefined,
+          assignedSubjects: editingUser.role === "ADMIN" ? undefined : (assigned.length > 0 ? assigned : ALL_PPLH_SUBJECTS.map((s) => s.code)),
         }, activeAdmin);
         showToast(`User ${cleanName} provisioned successfully with role ${editingUser.role}`);
       } catch (err: any) {
@@ -289,7 +361,10 @@ export default function AdminUsersPage() {
           canAddUsers: editingUser.role === "STUDENT" ? false : editingUser.canAddUsers,
           phone: cleanPhone,
           splNumber: finalSpl,
-          assignedSubjects: assigned.length > 0 ? assigned : ALL_PPLH_SUBJECTS.map((s) => s.code),
+          primaryHelicopter: editingUser.role === "ADMIN" ? undefined : editingUser.primaryHelicopter,
+          student_seat_limit: editingUser.role === "ATO_MANAGER" ? (editingUser.student_seat_limit || 10) : undefined,
+          ato_seat_limit: editingUser.role === "ATO_MANAGER" ? (editingUser.ato_seat_limit || 20) : undefined,
+          assignedSubjects: editingUser.role === "ADMIN" ? undefined : (assigned.length > 0 ? assigned : ALL_PPLH_SUBJECTS.map((s) => s.code)),
         });
         showToast(`User ${cleanName} profile updated`);
       } catch (err: any) {
@@ -530,39 +605,41 @@ export default function AdminUsersPage() {
           </div>
         </div>
 
-        {/* Admin Persona Switcher */}
-        <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs">
-          <span className="text-[10px] uppercase font-bold text-slate-400 px-2">Switch Admin:</span>
-          {UserManager.getAllStoredUsers()
-            .filter((u) => u.role === "ADMIN")
-            .map((adm) => {
-              const isSelected = activeAdmin.id === adm.id;
-              const label = adm.id === "usr_admin_01" 
-                ? "Operations Admin" 
-                : adm.id === "usr_admin_02" 
-                  ? "Compliance Admin" 
-                  : adm.name;
-              const subLabel = adm.canAddUsers === false ? " (Restricted)" : " (Can add users)";
-              return (
-                <button
-                  key={adm.id}
-                  type="button"
-                  onClick={() => {
-                    UserManager.setActiveAdminUser(adm.id);
-                    setActiveAdmin(adm);
-                    loadUsers();
-                  }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    isSelected
-                      ? "bg-indigo-900 text-cyan-300 shadow-sm"
-                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-                  }`}
-                >
-                  {label}{subLabel}
-                </button>
-              );
-            })}
-        </div>
+        {/* Admin Persona Switcher - Only visible for demo administrators */}
+        {UserManager.isDemoUser(activeAdmin) && (
+          <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs">
+            <span className="text-[10px] uppercase font-bold text-slate-400 px-2">Demo Admin Switcher:</span>
+            {UserManager.getAllStoredUsers()
+              .filter((u) => u.role === "ADMIN" && UserManager.isDemoUser(u))
+              .map((adm) => {
+                const isSelected = activeAdmin.id === adm.id;
+                const label = adm.id === "usr_admin_01" 
+                  ? "Operations Admin" 
+                  : adm.id === "usr_admin_02" 
+                    ? "Compliance Admin" 
+                    : adm.name;
+                const subLabel = adm.canAddUsers === false ? " (Restricted)" : " (Can add users)";
+                return (
+                  <button
+                    key={adm.id}
+                    type="button"
+                    onClick={() => {
+                      UserManager.setActiveAdminUser(adm.id);
+                      setActiveAdmin(adm);
+                      loadUsers();
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      isSelected
+                        ? "bg-indigo-900 text-cyan-300 shadow-sm"
+                        : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                    }`}
+                  >
+                    {label}{subLabel}
+                  </button>
+                );
+              })}
+          </div>
+        )}
       </div>
 
       {/* Warning banner when admin has Cant add users */}
@@ -620,48 +697,314 @@ export default function AdminUsersPage() {
         </div>
       </div>
 
+      {/* Account Extension & Reinstatement Requests (Pending Admin Approval) */}
+      {extensionRequests.length > 0 && (
+        <div className="bg-canvas-pure dark:bg-slate-900 rounded-2xl border-2 border-amber-400 dark:border-amber-600 p-5 sm:p-6 shadow-sm space-y-4 animate-fadeIn">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
+                <Clock className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                    Account Extension &amp; Reinstatement Requests ({extensionRequests.length})
+                  </h3>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
+                    AWAITING ADMIN APPROVAL
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  The following students or flight schools have revoked or expired access and submitted an administrator account extension request.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid gap-3">
+            {extensionRequests.map((req) => (
+              <div
+                key={req.id}
+                className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-amber-50/30 dark:bg-slate-950/60 flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-indigo-900 text-amber-300 font-bold text-xs flex items-center justify-center border border-indigo-700 flex-shrink-0">
+                    {req.avatarInitials || (req.role === "ATO_MANAGER" ? "AT" : "ST")}
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-xs text-slate-900 dark:text-white">{req.name}</span>
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                        {req.role === "ATO_MANAGER" ? "ATO FLIGHT SCHOOL" : "CADET"}
+                      </span>
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-red-100 dark:bg-red-950 text-red-800 dark:text-red-300 border border-red-300 dark:border-red-700">
+                        {req.status === "REVOKED" ? "ACCESS REVOKED" : req.status === "SUSPENDED" ? "SUSPENDED" : "PASS EXPIRED"}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
+                      {req.email} • {req.flightSchool || req.ato_name || "Independent"} • Requested: <strong>+{req.extension_requested_days || 90} Days</strong>
+                    </div>
+                    {req.extension_requested_reason && (
+                      <div className="text-[11px] text-slate-700 dark:text-slate-300 italic mt-1 bg-white/70 dark:bg-slate-900/70 px-2 py-1 rounded border border-slate-200 dark:border-slate-800">
+                        &quot;{req.extension_requested_reason}&quot;
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleDeclineExtension(req)}
+                    className="px-3 py-1.5 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                    title="Decline extension request"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Decline</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleApproveExtension(req, req.extension_requested_days || 90)}
+                    className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
+                    title="Approve extension and restore full ACTIVE access"
+                  >
+                    <Check className="w-3.5 h-3.5 stroke-[3]" />
+                    <span>Approve &amp; Extend (+{req.extension_requested_days || 90}d)</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ATO Flight School Seat Increase Requests (Pending Superadmin Approval) */}
+      {seatIncreaseRequests.length > 0 && (
+        <div className="bg-canvas-pure dark:bg-slate-900 rounded-2xl border-2 border-cyan-400 dark:border-cyan-600 p-5 sm:p-6 shadow-sm space-y-4 animate-fadeIn">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-cyan-100 dark:bg-cyan-950/80 text-cyan-800 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-700">
+                <Users className="w-5 h-5 text-cyan-600 dark:text-cyan-400" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                    ATO Flight School Seat Increase Requests ({seatIncreaseRequests.length})
+                  </h3>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-cyan-100 dark:bg-cyan-900/60 text-cyan-800 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-700">
+                    SUPERADMIN GOVERNANCE
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  The following flight schools have submitted requests to increase their dedicated student seats or ATO staff quotas.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid gap-3">
+            {seatIncreaseRequests.map((req) => (
+              <div
+                key={req.id}
+                className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-cyan-50/20 dark:bg-slate-950/60 flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-indigo-900 text-cyan-300 font-bold text-xs flex items-center justify-center border border-indigo-700 flex-shrink-0">
+                    {req.avatarInitials || "AT"}
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-xs text-slate-900 dark:text-white">{req.flightSchool || req.ato_name || req.name}</span>
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                        {req.ato_id || "ATO"}
+                      </span>
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-700">
+                        Requested: +{req.seat_increase_student_seats || 0} Student Seats • +{req.seat_increase_ato_seats || 0} ATO Staff Seats
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
+                      CFI / Manager: <strong>{req.name}</strong> ({req.email}) • Current Allocation:{" "}
+                      <span className="font-mono font-bold text-cyan-600">{req.student_seat_limit || 10} Students / {req.ato_seat_limit || 20} ATOs</span>
+                    </div>
+                    {req.seat_increase_reason && (
+                      <div className="text-[11px] text-slate-700 dark:text-slate-300 italic mt-1 bg-white/70 dark:bg-slate-900/70 px-2 py-1 rounded border border-slate-200 dark:border-slate-800">
+                        &quot;{req.seat_increase_reason}&quot;
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const reason = prompt("Enter reason for declining seat increase:", "Seat increase deferred pending annual flight school contract renewal.");
+                      if (reason !== null) {
+                        UserManager.rejectSeatIncrease(req.id, reason);
+                        loadUsers();
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                    title="Decline seat increase request"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Decline</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      UserManager.approveSeatIncrease(req.id, req.seat_increase_student_seats, req.seat_increase_ato_seats, activeAdmin);
+                      loadUsers();
+                      showToast(`Seat quota increase approved for ${req.flightSchool || req.name} (+${req.seat_increase_student_seats || 0} Student, +${req.seat_increase_ato_seats || 0} ATO Seats)!`);
+                    }}
+                    className="px-4 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-black text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
+                    title="Approve seat quota increase and allocate seats to flight school"
+                  >
+                    <Check className="w-3.5 h-3.5 stroke-[3]" />
+                    <span>Approve &amp; Allocate Seats</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Search & Filter Bar */}
-      <div className="bg-canvas-pure dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 p-4 shadow-card flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
-        {/* Search Input */}
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search candidate name, email, SPL license, or ATO flight school..."
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500 transition-all"
-          />
+      <div className="bg-canvas-pure dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 p-4 shadow-card space-y-3">
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+          {/* Search Input */}
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search candidate name, email, SPL license, or ATO flight school..."
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500 transition-all"
+            />
+          </div>
+
+          {/* Filter Dropdowns */}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Role Filter */}
+            <select
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+              aria-label="Filter by User Role"
+              className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-500 cursor-pointer"
+            >
+              <option value="ALL">All Roles ({totalCount})</option>
+              <option value="STUDENT">Students</option>
+              <option value="ATO_MANAGER">ATO Managers</option>
+              <option value="ADMIN">Admins</option>
+            </select>
+
+            {/* Status Filter */}
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Filter by Access Status"
+              className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-500 cursor-pointer"
+            >
+              <option value="ALL">All Statuses ({totalCount})</option>
+              <option value="ACTIVE">Active ({activeCount})</option>
+              <option value="PAUSED">Paused ({pausedCount})</option>
+              <option value="SUSPENDED">Suspended ({suspendedCount})</option>
+            </select>
+
+            {/* Flight School / ATO Filter */}
+            <select
+              value={schoolFilter}
+              onChange={(e) => setSchoolFilter(e.target.value)}
+              aria-label="Filter by Flight School"
+              className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-500 cursor-pointer max-w-[260px] truncate"
+            >
+              <option value="ALL">All Flight Schools ({totalCount})</option>
+              {schoolOptions.map((opt) => (
+                <option key={opt.norm} value={opt.norm}>
+                  {opt.label} ({opt.count})
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        {/* Filter Dropdowns */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Role Filter */}
-          <select
-            value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value)}
-            aria-label="Filter by User Role"
-            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-500 cursor-pointer"
-          >
-            <option value="ALL">All Roles ({totalCount})</option>
-            <option value="STUDENT">Students</option>
-            <option value="ATO_MANAGER">ATO Managers</option>
-            <option value="ADMIN">Admins</option>
-          </select>
-
-          {/* Status Filter */}
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            aria-label="Filter by Access Status"
-            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-500 cursor-pointer"
-          >
-            <option value="ALL">All Statuses ({totalCount})</option>
-            <option value="ACTIVE">Active ({activeCount})</option>
-            <option value="PAUSED">Paused ({pausedCount})</option>
-            <option value="SUSPENDED">Suspended ({suspendedCount})</option>
-          </select>
-        </div>
+        {/* Active Filters Pill Bar (if any filter is active) */}
+        {(schoolFilter !== "ALL" || roleFilter !== "ALL" || statusFilter !== "ALL" || searchQuery) && (
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+              Active Filters:
+            </span>
+            {schoolFilter !== "ALL" && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800 text-cyan-800 dark:text-cyan-300 font-medium text-[11px]">
+                <Building2 className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
+                <span>School: {schoolOptions.find((s) => s.norm === schoolFilter)?.label || schoolFilter}</span>
+                <button
+                  type="button"
+                  onClick={() => setSchoolFilter("ALL")}
+                  className="hover:text-cyan-950 dark:hover:text-white cursor-pointer ml-0.5"
+                  title="Remove flight school filter"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
+            {roleFilter !== "ALL" && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-800 dark:text-indigo-300 font-medium text-[11px]">
+                <span>Role: {roleFilter}</span>
+                <button
+                  type="button"
+                  onClick={() => setRoleFilter("ALL")}
+                  className="hover:text-indigo-950 dark:hover:text-white cursor-pointer ml-0.5"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
+            {statusFilter !== "ALL" && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium text-[11px]">
+                <span>Status: {statusFilter}</span>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter("ALL")}
+                  className="hover:text-slate-950 dark:hover:text-white cursor-pointer ml-0.5"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
+            {searchQuery && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-medium text-[11px]">
+                <span>Search: &quot;{searchQuery}&quot;</span>
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className="hover:text-slate-950 dark:hover:text-white cursor-pointer ml-0.5"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setSchoolFilter("ALL");
+                setRoleFilter("ALL");
+                setStatusFilter("ALL");
+                setSearchQuery("");
+              }}
+              className="text-[11px] font-bold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer ml-1"
+            >
+              Reset All
+            </button>
+            <span className="text-[11px] text-slate-400 ml-auto font-mono">
+              Showing {filteredUsers.length} of {totalCount} users
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Users Table */}
@@ -787,6 +1130,16 @@ export default function AdminUsersPage() {
                           <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
                             🚁 {user.primaryHelicopter}
                           </div>
+                        )}
+                        {user.role === "ATO_MANAGER" && (
+                          <div className="text-[10px] text-cyan-700 dark:text-cyan-400 font-mono font-bold mt-1">
+                            Seats: {user.student_seat_limit || 10} Cadets • {user.ato_seat_limit || 20} ATOs
+                          </div>
+                        )}
+                        {user.seat_increase_status === "PENDING" && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 text-[9px] font-bold mt-1">
+                            Seat Increase Requested (+{user.seat_increase_student_seats || 0} Stu / +{user.seat_increase_ato_seats || 0} ATO)
+                          </span>
                         )}
                       </td>
 
@@ -935,7 +1288,9 @@ export default function AdminUsersPage() {
                               setIsCreatingNew(false);
                               setEditingUser({
                                 ...user,
-                                assignedSubjects: user.assignedSubjects && user.assignedSubjects.length > 0
+                                assignedSubjects: user.role === "ADMIN"
+                                  ? undefined
+                                  : user.assignedSubjects && user.assignedSubjects.length > 0
                                   ? user.assignedSubjects
                                   : ALL_PPLH_SUBJECTS.map((s) => s.code),
                               });
@@ -1324,7 +1679,21 @@ export default function AdminUsersPage() {
                   <select
                     required
                     value={editingUser.role || "STUDENT"}
-                    onChange={(e) => setEditingUser({ ...editingUser, role: e.target.value as UserRole })}
+                    onChange={(e) => {
+                      const newRole = e.target.value as UserRole;
+                      setEditingUser({
+                        ...editingUser,
+                        role: newRole,
+                        assignedSubjects: newRole === "ADMIN" ? undefined : (editingUser.assignedSubjects && editingUser.assignedSubjects.length > 0 ? editingUser.assignedSubjects : ALL_PPLH_SUBJECTS.map((s) => s.code)),
+                        active_pass_type: newRole === "ADMIN" ? "ADMIN" : newRole === "ATO_MANAGER" ? "ATO_BUNDLE" : (editingUser.active_pass_type === "ADMIN" || editingUser.active_pass_type === "ATO_BUNDLE" ? "6_MONTH" : (editingUser.active_pass_type || "6_MONTH")),
+                        flightSchool: newRole === "ADMIN" ? (editingUser.flightSchool || "Rotorcraft Academy Operations HQ") : (editingUser.flightSchool === "Rotorcraft Academy Operations HQ" ? ATO_OPTIONS[0] : (editingUser.flightSchool || ATO_OPTIONS[0])),
+                        ato_name: newRole === "ADMIN" ? (editingUser.flightSchool || "Rotorcraft Academy Operations HQ") : (editingUser.flightSchool === "Rotorcraft Academy Operations HQ" ? ATO_OPTIONS[0] : (editingUser.flightSchool || ATO_OPTIONS[0])),
+                        splNumber: newRole === "ADMIN" ? "N/A (Staff / Admin)" : (editingUser.splNumber === "N/A (Staff / Admin)" ? "" : editingUser.splNumber),
+                        primaryHelicopter: newRole === "ADMIN" ? undefined : (editingUser.primaryHelicopter || HELICOPTER_OPTIONS[0]),
+                        student_seat_limit: newRole === "ATO_MANAGER" ? (editingUser.student_seat_limit || 10) : undefined,
+                        ato_seat_limit: newRole === "ATO_MANAGER" ? (editingUser.ato_seat_limit || 20) : undefined,
+                      });
+                    }}
                     className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs font-semibold cursor-pointer"
                   >
                     <option value="STUDENT">PPL(H) Student</option>
@@ -1430,149 +1799,233 @@ export default function AdminUsersPage() {
                 )}
               </div>
 
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Flight School (ATO) <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    required
-                    value={editingUser.flightSchool || ATO_OPTIONS[0]}
-                    onChange={(e) => setEditingUser({ ...editingUser, flightSchool: e.target.value, ato_name: e.target.value })}
-                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs font-medium cursor-pointer"
-                  >
-                    {ATO_OPTIONS.map((ato) => (
-                      <option key={ato} value={ato}>{ato}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Helicopter Endorsement <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    required
-                    value={editingUser.primaryHelicopter || HELICOPTER_OPTIONS[0]}
-                    onChange={(e) => setEditingUser({ ...editingUser, primaryHelicopter: e.target.value })}
-                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs font-medium cursor-pointer"
-                  >
-                    {HELICOPTER_OPTIONS.map((heli) => (
-                      <option key={heli} value={heli}>{heli}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Student Pilot License (SPL) # <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={editingUser.splNumber || ""}
-                    onChange={(e) => setEditingUser({ ...editingUser, splNumber: e.target.value })}
-                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs"
-                    placeholder="SACAA-SPL-084920"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Contact Phone <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={editingUser.phone || ""}
-                    onChange={(e) => setEditingUser({ ...editingUser, phone: e.target.value })}
-                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs"
-                    placeholder="+27 82 555 9182"
-                  />
-                </div>
-              </div>
-
-              {/* SUBJECT ASSIGNMENT CHECKBOX GRID (Admin / ATO can remove/assign subjects) */}
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              {editingUser.role === "ADMIN" ? (
+                <div className="grid sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                      <BookOpen className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
-                      <span>Assigned PPL(H) Syllabus Subjects <span className="text-rose-500">*</span></span>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Administrative Division / Headquarters <span className="text-rose-500">*</span>
                     </label>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Select which ground school subjects apply to this student portal (Admin & ATO subject governance).
-                    </p>
+                    <input
+                      type="text"
+                      required
+                      value={editingUser.flightSchool || "Rotorcraft Academy Operations HQ"}
+                      onChange={(e) => setEditingUser({ ...editingUser, flightSchool: e.target.value, ato_name: e.target.value })}
+                      className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs font-medium"
+                      placeholder="Rotorcraft Academy Operations HQ"
+                    />
                   </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setEditingUser({
-                        ...editingUser,
-                        assignedSubjects: ALL_PPLH_SUBJECTS.map((s) => s.code),
-                      })}
-                      className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 text-slate-700 dark:text-slate-200 text-[10px] font-bold cursor-pointer transition-colors"
-                    >
-                      Select All (8)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditingUser({
-                        ...editingUser,
-                        assignedSubjects: [],
-                      })}
-                      className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 text-slate-700 dark:text-slate-200 text-[10px] font-bold cursor-pointer transition-colors"
-                    >
-                      Clear All
-                    </button>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Contact Phone <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={editingUser.phone || ""}
+                      onChange={(e) => setEditingUser({ ...editingUser, phone: e.target.value })}
+                      className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs"
+                      placeholder="+27 82 555 9182"
+                    />
                   </div>
                 </div>
-
-                {formSubjectError && (
-                  <div className="p-2.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 text-[11px] font-semibold flex items-center gap-1.5 animate-fadeIn">
-                    <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
-                    <span>{formSubjectError}</span>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                  {ALL_PPLH_SUBJECTS.map((sub) => {
-                    const isChecked = (editingUser.assignedSubjects || []).includes(sub.code);
-                    return (
-                      <label
-                        key={sub.code}
-                        className={`p-2.5 rounded-xl border text-xs flex items-center gap-2.5 transition-all cursor-pointer ${
-                          isChecked
-                            ? "border-cyan-500/60 bg-cyan-50/50 dark:bg-cyan-950/30 text-slate-900 dark:text-slate-100 font-semibold"
-                            : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 opacity-60"
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={(e) => {
-                            setFormSubjectError(null);
-                            const current = editingUser.assignedSubjects || [];
-                            const updated = e.target.checked
-                              ? [...current, sub.code]
-                              : current.filter((c) => c !== sub.code);
-                            setEditingUser({ ...editingUser, assignedSubjects: updated });
-                          }}
-                          className="w-4 h-4 rounded text-cyan-600 focus:ring-cyan-500 border-slate-300"
-                        />
-                        <div className="flex-1 min-w-0">
-                          <span className="font-mono text-[10px] font-bold px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 mr-1.5">
-                            {sub.code}
-                          </span>
-                          <span className="text-xs truncate">{sub.shortName}</span>
-                        </div>
+              ) : (
+                <>
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Flight School (ATO) <span className="text-rose-500">*</span>
                       </label>
-                    );
-                  })}
+                      <select
+                        required
+                        value={editingUser.flightSchool || ATO_OPTIONS[0]}
+                        onChange={(e) => setEditingUser({ ...editingUser, flightSchool: e.target.value, ato_name: e.target.value })}
+                        className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs font-medium cursor-pointer"
+                      >
+                        {ATO_OPTIONS.map((ato) => (
+                          <option key={ato} value={ato}>{ato}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Helicopter Endorsement <span className="text-rose-500">*</span>
+                      </label>
+                      <select
+                        required
+                        value={editingUser.primaryHelicopter || HELICOPTER_OPTIONS[0]}
+                        onChange={(e) => setEditingUser({ ...editingUser, primaryHelicopter: e.target.value })}
+                        className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs font-medium cursor-pointer"
+                      >
+                        {HELICOPTER_OPTIONS.map((heli) => (
+                          <option key={heli} value={heli}>{heli}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Student Pilot License (SPL) # <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={editingUser.splNumber || ""}
+                        onChange={(e) => setEditingUser({ ...editingUser, splNumber: e.target.value })}
+                        className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs"
+                        placeholder="SACAA-SPL-084920"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Contact Phone <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={editingUser.phone || ""}
+                        onChange={(e) => setEditingUser({ ...editingUser, phone: e.target.value })}
+                        className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs"
+                        placeholder="+27 82 555 9182"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {/* ATO SEAT QUOTA ALLOCATION (Rotorcraft Superadmin Governance) */}
+              {editingUser.role === "ATO_MANAGER" && (
+                <div className="p-4 rounded-xl bg-cyan-50/50 dark:bg-cyan-950/20 border border-cyan-200 dark:border-cyan-800 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                      <Users className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+                      <span>ATO Seat Quota Allocation (Superadmin Governance)</span>
+                    </label>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-100 dark:bg-cyan-900 text-cyan-800 dark:text-cyan-300 font-bold">
+                      SUPERADMIN ONLY
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    ATOs can by default add up to 20 other ATO instructor/staff profiles and their dedicated student seats. Seat quota increases must be handled by Rotorcraft Superadmin.
+                  </p>
+                  <div className="grid sm:grid-cols-2 gap-4 pt-1">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Dedicated Student Seats Limit <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="500"
+                        required
+                        value={editingUser.student_seat_limit !== undefined ? editingUser.student_seat_limit : 10}
+                        onChange={(e) => setEditingUser({ ...editingUser, student_seat_limit: parseInt(e.target.value) || 10 })}
+                        className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs font-mono font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Other ATO Staff / Instructor Limit <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="200"
+                        required
+                        value={editingUser.ato_seat_limit !== undefined ? editingUser.ato_seat_limit : 20}
+                        onChange={(e) => setEditingUser({ ...editingUser, ato_seat_limit: parseInt(e.target.value) || 20 })}
+                        className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs font-mono font-bold"
+                      />
+                    </div>
+                  </div>
                 </div>
-              </div>
+              )}
+
+              {/* SUBJECT ASSIGNMENT CHECKBOX GRID (Admin / ATO can remove/assign subjects) - ONLY FOR NON-ADMINS */}
+              {editingUser.role !== "ADMIN" && (
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                        <BookOpen className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+                        <span>Assigned PPL(H) Syllabus Subjects <span className="text-rose-500">*</span></span>
+                      </label>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Select which ground school subjects apply to this student portal (Admin & ATO subject governance).
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingUser({
+                          ...editingUser,
+                          assignedSubjects: ALL_PPLH_SUBJECTS.map((s) => s.code),
+                        })}
+                        className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 text-slate-700 dark:text-slate-200 text-[10px] font-bold cursor-pointer transition-colors"
+                      >
+                        Select All (8)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingUser({
+                          ...editingUser,
+                          assignedSubjects: [],
+                        })}
+                        className="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 text-slate-700 dark:text-slate-200 text-[10px] font-bold cursor-pointer transition-colors"
+                      >
+                        Clear All
+                      </button>
+                    </div>
+                  </div>
+
+                  {formSubjectError && (
+                    <div className="p-2.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 text-[11px] font-semibold flex items-center gap-1.5 animate-fadeIn">
+                      <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span>{formSubjectError}</span>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                    {ALL_PPLH_SUBJECTS.map((sub) => {
+                      const isChecked = (editingUser.assignedSubjects || []).includes(sub.code);
+                      return (
+                        <label
+                          key={sub.code}
+                          className={`p-2.5 rounded-xl border text-xs flex items-center gap-2.5 transition-all cursor-pointer ${
+                            isChecked
+                              ? "border-cyan-500/60 bg-cyan-50/50 dark:bg-cyan-950/30 text-slate-900 dark:text-slate-100 font-semibold"
+                              : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 opacity-60"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={(e) => {
+                              setFormSubjectError(null);
+                              const current = editingUser.assignedSubjects || [];
+                              const updated = e.target.checked
+                                ? [...current, sub.code]
+                                : current.filter((c) => c !== sub.code);
+                              setEditingUser({ ...editingUser, assignedSubjects: updated });
+                            }}
+                            className="w-4 h-4 rounded text-cyan-600 focus:ring-cyan-500 border-slate-300"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <span className="font-mono text-[10px] font-bold px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 mr-1.5">
+                              {sub.code}
+                            </span>
+                            <span className="text-xs truncate">{sub.shortName}</span>
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {editingUser.status && editingUser.status !== "ACTIVE" && (
                 <div>

@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import fs from "fs";
-import path from "path";
+import { resolveDataFile } from "@/lib/serverDataDir";
 import { TestSession } from "@/types";
 
-const DATA_DIR = path.join(process.cwd(), ".data");
-const TELEMETRY_DIR = path.join(DATA_DIR, "telemetry");
+export const dynamic = "force-dynamic";
 
 const EMPTY_SUBJECT_SCORES = {
   POF_H: { code: "POF_H", score: 0, hours: 0, totalAnswered: 0 },
@@ -17,23 +16,13 @@ const EMPTY_SUBJECT_SCORES = {
   COM_H: { code: "COM_H", score: 0, hours: 0, totalAnswered: 0 },
 };
 
-function ensureTelemetryDir() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  if (!fs.existsSync(TELEMETRY_DIR)) {
-    fs.mkdirSync(TELEMETRY_DIR, { recursive: true });
-  }
-}
-
 function getTelemetryFile(userId: string) {
   const safeId = userId.replace(/[^a-zA-Z0-9_-]/g, "_");
-  return path.join(TELEMETRY_DIR, `${safeId}.json`);
+  return resolveDataFile(`telemetry/${safeId}.json`);
 }
 
 export async function GET(request: Request) {
   try {
-    ensureTelemetryDir();
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get("userId") || "usr_student_01";
 
@@ -52,7 +41,6 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    ensureTelemetryDir();
     const body = await request.json();
     const userId = body.userId || (body.session && body.session.user_id) || "usr_student_01";
 

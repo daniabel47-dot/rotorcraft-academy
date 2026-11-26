@@ -1,0 +1,32 @@
+{
+  "name": "Flight School Chief Instructor",
+  "email": "cfi.willeze@flightschool.com",
+  "password": "123456",
+  "initialPassword": "123456",
+  "role": "ATO_MANAGER",
+  "canAddUsers": true,
+  "status": "ACTIVE",
+  "active_pass_type": "ATO_BUNDLE",
+  "access_expires_at": "2099-12-31T23:59:59Z",
+  "access_until_revoked": true,
+  "flightSchool": "Flight School",
+  "ato_name": "Flight School",
+  "phone": "0987676543",
+  "isDemo": false,
+  "id": "usr_ato_manager_634784",
+  "avatarInitials": "FS",
+  "createdAt": "2026-11-26T08:10:34.784Z",
+  "lastLoginAt": "Never",
+  "assignedSubjects": [
+    "POF_H",
+    "ATG_H",
+    "FPP_H",
+    "ALW_H",
+    "MET_H",
+    "HP_H",
+    "NAV_H",
+    "COM_H"
+  ],
+  "student_flight_hours": 0,
+  "readiness_status": "NOT_STARTED"
+}

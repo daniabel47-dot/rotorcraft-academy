@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Navbar } from "@/components/navigation/Navbar";
 import { ModalPortal } from "@/components/ui/ModalPortal";
+import { SignUpModal, openSignUpModal } from "@/components/auth/SignUpModal";
 import { UserManager } from "@/lib/userManager";
 import { ProfileManager } from "@/lib/profileManager";
 import { 
@@ -92,6 +93,20 @@ export default function PricingPage() {
 
   const [hasCopiedReceipt, setHasCopiedReceipt] = useState(false);
 
+  // Auto-open Checkout / Plan Selection Modal if URL parameter ?checkout=true or ?signup=true is passed
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("checkout") || params.get("signup")) {
+        const planParam = params.get("plan");
+        const categoryParam = params.get("category");
+        const category = categoryParam === "ATO" ? "ATO" : "STUDENT";
+        const planId = planParam || (category === "ATO" ? "ato-cohort" : "student-6m");
+        openSignUpModal({ planId, category });
+      }
+    }
+  }, []);
+
   // Click outside to close currency dropdown
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -140,7 +155,7 @@ export default function PricingPage() {
         "Weak Area Auto-Drill targeting sub-topics < 75%",
         "Closed RAG AI Ground Tutor assistant",
         "Detailed subject readiness score meters",
-        "Instant access provisioning with ATO privileges",
+        "Instant student access provisioning",
       ],
       popular: true,
     },
@@ -201,7 +216,9 @@ export default function PricingPage() {
         role: "ATO_MANAGER",
         canAddUsers: true,
         status: "ACTIVE",
-        active_pass_type: "FULL_ACCESS",
+        active_pass_type: "ATO_BUNDLE",
+        student_seat_limit: 10,
+        ato_seat_limit: 20,
         access_expires_at: expiresAt,
         access_until_revoked: true,
         flightSchool: schoolName,
@@ -221,7 +238,9 @@ export default function PricingPage() {
         role: "ATO_MANAGER",
         status: "ACTIVE",
         access_expires_at: expiresAt,
-        active_pass_type: newUser.active_pass_type,
+        active_pass_type: "ATO_BUNDLE",
+        student_seat_limit: 10,
+        ato_seat_limit: 20,
       });
 
       const txId = `RCT-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
@@ -400,7 +419,10 @@ export default function PricingPage() {
 
                 <button
                   type="button"
-                  onClick={() => handleOpenCheckout(p)}
+                  onClick={() => openSignUpModal({ 
+                    planId: p.id === "pass_6m" ? "student-6m" : "student-12m", 
+                    category: "STUDENT" 
+                  })}
                   className={`w-full py-3.5 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer ${
                     p.popular
                       ? "bg-cyan-500 text-indigo-950 hover:bg-cyan-400 shadow-glow"
@@ -415,6 +437,29 @@ export default function PricingPage() {
           })}
         </div>
 
+        {/* Flight School Bulk Licenses Banner */}
+        <div className="mt-8 mb-8 p-6 rounded-2xl bg-indigo-900 text-white border border-indigo-950 shadow-md flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-cyan-500/20 text-cyan-300 flex items-center justify-center flex-shrink-0">
+              <Building2 className="w-5 h-5 text-cyan-400" />
+            </div>
+            <div>
+              <h4 className="font-bold text-sm text-white">Looking for Flight School / ATO Multi-Seat Packages?</h4>
+              <p className="text-xs text-slate-300">
+                Cadet Cohort passes (10, 25, 50+ seats) with dedicated CFI portal, student progress tracking, and Super Admin oversight.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => openSignUpModal({ category: "ATO" })}
+            className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer flex-shrink-0"
+          >
+            <span>Explore ATO Packages</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
         {/* Payment Gateways & Trust */}
         <div className="bg-slate-100 dark:bg-slate-850 rounded-xl p-6 border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-600 dark:text-slate-400">
           <div className="flex flex-wrap items-center justify-center gap-6 font-semibold mb-2 text-slate-700 dark:text-slate-300">
@@ -423,7 +468,7 @@ export default function PricingPage() {
             <span className="flex items-center gap-1.5"><Lock className="w-4 h-4 text-indigo-900 dark:text-cyan-400" /> 256-Bit SSL Encrypted Checkout</span>
           </div>
           <p className="text-[11px] text-slate-500">
-            Secure checkout automatically provisions an Approved Training Organization (ATO) account with full cadet management and ground school access.
+            Instant account activation. Student cadet passes provision an isolated student study engine. Flight school packages provision dedicated ATO consoles with up to 20 other ATO staff seats and dedicated student seats.
           </p>
         </div>
       </main>

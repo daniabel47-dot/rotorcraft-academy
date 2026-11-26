@@ -27,10 +27,12 @@ import {
   X,
   Play,
   RotateCcw,
-  BookOpenCheck
+  BookOpenCheck,
+  AlertCircle
 } from "lucide-react";
 import { formatScoreBg } from "@/lib/utils";
 import { ModalPortal } from "@/components/ui/ModalPortal";
+import { SchoolAccessRequestBanner } from "@/components/student/SchoolAccessRequestBanner";
 
 export default function StudentDashboardPage() {
   const router = useRouter();
@@ -48,6 +50,11 @@ export default function StudentDashboardPage() {
     const p = ProfileManager.getProfile();
     return TelemetryManager.getOverallAverage(p?.id);
   });
+
+  const daysRemaining = ProfileManager.getDaysRemaining(profile);
+  const isPaused = profile.status === "PAUSED";
+  const isRevoked = profile.status === "REVOKED" || profile.status === "SUSPENDED";
+  const isExpiringSoon = daysRemaining <= 10 && daysRemaining > 0 && !isPaused && !isRevoked;
 
   const assignedSubjectCodes = React.useMemo(() => {
     return profile.assignedSubjects && profile.assignedSubjects.length > 0
@@ -143,15 +150,29 @@ export default function StudentDashboardPage() {
         {/* Prominent Active Pass Badge */}
         <div className="relative z-10 flex flex-col sm:flex-row items-start sm:items-center gap-4">
           <div className="p-3.5 rounded-xl bg-indigo-900 text-white border border-indigo-950 shadow-sm flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-cyan-500/20 text-cyan-400 flex items-center justify-center font-bold">
-              <Flame className="w-5 h-5 animate-pulse text-cyan-400" />
+            <div className={`w-10 h-10 rounded-lg flex items-center justify-center font-bold ${
+              isRevoked
+                ? "bg-red-500/20 text-red-400"
+                : isPaused
+                ? "bg-amber-500/20 text-amber-400"
+                : isExpiringSoon
+                ? "bg-amber-500/20 text-amber-400"
+                : "bg-cyan-500/20 text-cyan-400"
+            }`}>
+              <Flame className={`w-5 h-5 ${isRevoked ? "text-red-400" : isPaused ? "text-amber-400" : isExpiringSoon ? "text-amber-400 animate-pulse" : "text-cyan-400 animate-pulse"}`} />
             </div>
             <div>
               <div className="text-[10px] uppercase font-semibold tracking-wider text-slate-300">
-                Active Access Pass
+                {isRevoked ? "Account Status" : isPaused ? "Pass Status" : "Active Access Pass"}
               </div>
-              <div className="font-mono text-sm font-bold text-cyan-400">
-                154 Days Remaining
+              <div className={`font-mono text-sm font-bold ${
+                isRevoked ? "text-red-400" : isPaused ? "text-amber-400" : isExpiringSoon ? "text-amber-400" : "text-cyan-400"
+              }`}>
+                {isRevoked
+                  ? "Access Revoked"
+                  : isPaused
+                  ? (daysRemaining <= 0 ? "Pass Expired (0d)" : "Pass Paused")
+                  : `${daysRemaining} ${daysRemaining === 1 ? "Day" : "Days"} Remaining`}
               </div>
             </div>
           </div>
@@ -166,6 +187,93 @@ export default function StudentDashboardPage() {
           </Link>
         </div>
       </div>
+
+      {/* Flight School Supervision Access Request Banner */}
+      {profile && (
+        <SchoolAccessRequestBanner
+          student={profile}
+          onStatusChange={(updated) => setProfile(updated)}
+        />
+      )}
+
+      {/* Flight School Seat Allocation Request Status Banner */}
+      {profile?.seat_request_status === "PENDING" && (
+        <div className="rounded-2xl border-2 border-amber-400 bg-amber-50/90 dark:bg-amber-950/40 dark:border-amber-600 p-5 sm:p-6 shadow-md animate-fadeIn">
+          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5">
+              <div className="p-3 rounded-xl bg-amber-500 text-white shadow-sm flex-shrink-0">
+                <Clock className="w-6 h-6 animate-pulse" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-200 dark:bg-amber-900/80 text-amber-950 dark:text-amber-200 border border-amber-300 dark:border-amber-700">
+                    SEAT REQUEST PENDING
+                  </span>
+                  <span className="text-xs text-amber-800/60 dark:text-amber-400/60">•</span>
+                  <span className="text-xs text-amber-900 dark:text-amber-300 font-bold">
+                    {profile.seat_requested_school || profile.flightSchool}
+                  </span>
+                </div>
+                <h3 className="text-base font-black text-slate-900 dark:text-white">
+                  Sponsored Cadet Seat Request Awaiting Flight School Allocation
+                </h3>
+                <p className="text-xs text-slate-700 dark:text-slate-300 mt-1 max-w-2xl leading-relaxed">
+                  Your seat request has been delivered to <strong>{profile.seat_requested_school || profile.flightSchool}</strong>. Your Chief Flight Instructor can allocate your seat from their flight school console. Once approved, your 180-Day SACAA ground theory syllabus will unlock immediately.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 self-end md:self-auto flex-shrink-0">
+              <Link
+                href="/pricing?checkout=true"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 text-xs font-black transition-all shadow-md"
+              >
+                <span>Purchase Independent Pass</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {profile?.seat_request_status === "REJECTED" && (
+        <div className="rounded-2xl border-2 border-rose-400 bg-rose-50/90 dark:bg-rose-950/40 dark:border-rose-700 p-5 sm:p-6 shadow-md animate-fadeIn">
+          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5">
+              <div className="p-3 rounded-xl bg-rose-500 text-white shadow-sm flex-shrink-0">
+                <AlertCircle className="w-6 h-6" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-rose-200 dark:bg-rose-900/80 text-rose-950 dark:text-rose-200 border border-rose-300 dark:border-rose-700">
+                    SEAT REQUEST DECLINED
+                  </span>
+                  <span className="text-xs text-rose-800/60 dark:text-rose-400/60">•</span>
+                  <span className="text-xs text-rose-900 dark:text-rose-300 font-bold">
+                    {profile.seat_requested_school || profile.flightSchool}
+                  </span>
+                </div>
+                <h3 className="text-base font-black text-slate-900 dark:text-white">
+                  Flight School Seat Not Allocated
+                </h3>
+                <p className="text-xs text-slate-700 dark:text-slate-300 mt-1 max-w-2xl leading-relaxed">
+                  Your flight school was unable to allocate a sponsored seat at this time: &ldquo;{profile.seat_rejected_reason || profile.statusReason || "Cohort seat pool at capacity"}&rdquo;. You can purchase a self-funded independent pass to unlock full practice and mock exam engines immediately.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 self-end md:self-auto flex-shrink-0">
+              <Link
+                href="/pricing?checkout=true"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 text-xs font-black transition-all shadow-md"
+              >
+                <span>Purchase Independent Pass</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Top-Pinned Compact Weak-Area Alert Banner */}
       {weakTopics.length > 0 && (

@@ -22,19 +22,22 @@ import {
   Flame,
   ShieldCheck,
   PlaneTakeoff,
-  BookOpen
+  BookOpen,
+  Users
 } from "lucide-react";
 
 interface StudentPerformanceDossierModalProps {
   student: UserProfile | AtoStudentSummary | any | null;
   isOpen: boolean;
   onClose: () => void;
+  onEditUser?: (user: any) => void;
 }
 
 export function StudentPerformanceDossierModal({
   student,
   isOpen,
   onClose,
+  onEditUser,
 }: StudentPerformanceDossierModalProps) {
   const [selectedSubjectCode, setSelectedSubjectCode] = useState<SubjectCode | null>(null);
 
@@ -53,6 +56,7 @@ export function StudentPerformanceDossierModal({
   const splNumber = student.splNumber || (studentId ? `SACAA-SPL-${studentId.replace(/[^0-9]/g, "").padStart(6, "0")}` : "SACAA-SPL-084920");
   const flightSchool = student.flightSchool || student.ato_name || "Pretoria Helicopter Training Academy (ATO 0184)";
   const status = student.status || "ACTIVE";
+  const isStudent = student.role === "STUDENT" || (!student.role && !student.isStaff);
   const daysRemaining = student.daysRemaining !== undefined 
     ? student.daysRemaining 
     : (student.access_expires_at ? Math.max(0, Math.ceil((new Date(student.access_expires_at).getTime() - Date.now()) / 86400000)) : 154);
@@ -105,8 +109,12 @@ export function StudentPerformanceDossierModal({
                 <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
                   {studentName}
                 </h2>
-                <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/80 text-indigo-800 dark:text-indigo-300">
-                  {splNumber}
+                <span className={`font-mono text-xs font-bold px-2 py-0.5 rounded ${
+                  isStudent
+                    ? "bg-indigo-100 dark:bg-indigo-950/80 text-indigo-800 dark:text-indigo-300"
+                    : "bg-purple-100 dark:bg-purple-950/80 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800"
+                }`}>
+                  {isStudent ? splNumber : student.role === "ADMIN" ? "Company Administrator" : "ATO Staff & CFI"}
                 </span>
                 <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
                   status === "ACTIVE" 
@@ -127,8 +135,17 @@ export function StudentPerformanceDossierModal({
                 </span>
                 <span>•</span>
                 <span className="flex items-center gap-1 font-mono font-bold text-cyan-600 dark:text-cyan-400">
-                  <Flame className="w-3.5 h-3.5" />
-                  {daysRemaining} Days Validity Left
+                  {isStudent ? (
+                    <>
+                      <Flame className="w-3.5 h-3.5" />
+                      {daysRemaining} Days Validity Left
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+                      Master Administrative Access
+                    </>
+                  )}
                 </span>
               </div>
             </div>
@@ -143,8 +160,131 @@ export function StudentPerformanceDossierModal({
           </button>
         </div>
 
-        {/* Navigation Breadcrumb inside Modal */}
-        {selectedSubject ? (
+        {!isStudent ? (
+          <div className="space-y-6 animate-fadeIn">
+            {/* Informational Banner */}
+            <div className="p-4 rounded-2xl bg-indigo-50/80 dark:bg-slate-800/80 border border-indigo-200/80 dark:border-slate-700 flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-xl bg-indigo-900 text-cyan-400 flex items-center justify-center flex-shrink-0 shadow-xs">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div className="text-xs space-y-1">
+                <div className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <span>Administrative &amp; Management Profile</span>
+                  <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950 text-cyan-900 dark:text-cyan-300 font-bold border border-cyan-300 dark:border-cyan-800">
+                    {student.role === "ADMIN" ? "COMPANY / PLATFORM ADMIN" : "ATO MANAGER & CFI"}
+                  </span>
+                </div>
+                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Admins and flight school managers oversee seat allocations, user credentials, and platform governance. Administrators do not write exams, take PPL(H) mock tests, or require SACAA student readiness analytics.
+                </p>
+              </div>
+            </div>
+
+            {/* Admin Metric Cards */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
+                <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-0.5">Platform Role</span>
+                <span className="font-mono text-base font-black text-indigo-950 dark:text-cyan-400 block truncate">
+                  {student.role === "ADMIN" ? "Company Admin" : "ATO Manager"}
+                </span>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">Management Authority</span>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
+                <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-0.5">User Provisioning</span>
+                <span className={`font-mono text-base font-black block truncate ${student.canAddUsers !== false ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
+                  {student.canAddUsers !== false ? "Authorized" : "Restricted"}
+                </span>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">
+                  {student.canAddUsers !== false ? "Can enroll & provision users" : "Read-only access"}
+                </span>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
+                <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-0.5">Affiliated School</span>
+                <span className="font-semibold text-xs text-slate-900 dark:text-white block truncate" title={flightSchool}>
+                  {flightSchool}
+                </span>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">Independent Organization</span>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
+                <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-0.5">Test Analytics</span>
+                <span className="font-mono text-base font-black text-purple-600 dark:text-purple-400 block">
+                  Exempt (Staff)
+                </span>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">Cadet tests not required</span>
+              </div>
+            </div>
+
+            {/* Administrative Governance Overview Panel */}
+            <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                Administrative Profile &amp; Access Entitlements
+              </h3>
+
+              <div className="grid sm:grid-cols-2 gap-4 text-xs">
+                <div className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Administrator Name</span>
+                  <div className="font-semibold text-slate-900 dark:text-slate-100">{studentName}</div>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Account Email</span>
+                  <div className="font-mono text-slate-900 dark:text-slate-100">{studentEmail}</div>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Organization Affiliation</span>
+                  <div className="font-semibold text-slate-900 dark:text-slate-100">{flightSchool}</div>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Contact Phone</span>
+                  <div className="font-mono text-slate-900 dark:text-slate-100">{student.phone || "Not specified"}</div>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Account Status</span>
+                  <div className="flex items-center gap-2">
+                    <span className="inline-block w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span className="font-bold text-emerald-700 dark:text-emerald-400">{status}</span>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Access Entitlement</span>
+                  <div className="font-medium text-slate-700 dark:text-slate-300">Administrative Full Access (Staff License)</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom Actions */}
+            <div className="pt-4 border-t border-canvas-border dark:border-slate-800 flex items-center justify-between">
+              {onEditUser && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onEditUser(student);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-850 text-cyan-400 font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer shadow-xs"
+                >
+                  <Building2 className="w-4 h-4" />
+                  <span>Configure Admin Profile &amp; Permissions</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer ml-auto"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        ) : selectedSubject ? (
           <div>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
               <button

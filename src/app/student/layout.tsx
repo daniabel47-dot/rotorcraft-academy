@@ -6,7 +6,9 @@ import { usePathname } from "next/navigation";
 import { StudentSidebar } from "@/components/navigation/StudentSidebar";
 import { ProfileManager } from "@/lib/profileManager";
 import { SidebarManager } from "@/lib/sidebarManager";
+import { ContactAtoModal } from "@/components/student/ContactAtoModal";
 import { UserProfile } from "@/types";
+import { RevokedAccessLockout } from "@/components/auth/RevokedAccessLockout";
 import { PauseCircle, Ban, AlertTriangle, ShieldAlert, Menu, Clock } from "lucide-react";
 
 export default function StudentLayout({
@@ -15,6 +17,8 @@ export default function StudentLayout({
   children: React.ReactNode;
 }) {
   const [profile, setProfile] = useState<UserProfile>(ProfileManager.getProfile());
+  const [isContactAtoOpen, setIsContactAtoOpen] = useState(false);
+  const [contactAtoMode, setContactAtoMode] = useState<"REQUEST" | "SELF_CHECKOUT">("REQUEST");
 
   useEffect(() => {
     const sync = () => {
@@ -75,10 +79,17 @@ export default function StudentLayout({
                 {daysRemaining <= 0 ? "Pass Expired (0 Days Remaining)" : "Pass Paused (On Hold)"}
               </span>
             ) : isExpiringSoon ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 text-[11px] font-bold animate-pulse">
+              <button
+                type="button"
+                onClick={() => {
+                  setContactAtoMode("REQUEST");
+                  setIsContactAtoOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 text-[11px] font-bold animate-pulse hover:bg-amber-100 transition-colors cursor-pointer"
+              >
                 <Clock className="w-3.5 h-3.5 text-amber-600" />
-                Pass Expiring: {daysRemaining} {daysRemaining === 1 ? "Day" : "Days"} Left • Contact your ATO for additional days
-              </span>
+                <span>Pass Expiring: {daysRemaining} {daysRemaining === 1 ? "Day" : "Days"} Left • Contact your ATO for additional days</span>
+              </button>
             ) : (
               <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
@@ -96,15 +107,41 @@ export default function StudentLayout({
               <div className="truncate">
                 <span className="font-bold">Pass Expiring Soon: </span>
                 <span>You have {daysRemaining} {daysRemaining === 1 ? "day" : "days"} remaining on your ground school pass. </span>
-                <span className="font-semibold underline">Contact your ATO for additional days</span> before expiry to ensure uninterrupted access.
+                <button
+                  type="button"
+                  onClick={() => {
+                    setContactAtoMode("REQUEST");
+                    setIsContactAtoOpen(true);
+                  }}
+                  className="font-semibold underline hover:text-amber-700 cursor-pointer"
+                >
+                  Contact your ATO for additional days
+                </button>{" "}
+                before expiry to ensure uninterrupted access.
               </div>
             </div>
-            <a
-              href={`mailto:cfi@pretoriahelicopters.co.za?subject=${encodeURIComponent("Request for Ground School Pass Extension - " + profile.name)}&body=${encodeURIComponent("Dear Flight Instructor,\n\nI have " + daysRemaining + " days remaining on my SACAA PPL(H) ground school pass. Please allocate additional study days to my cadet account.\n\nStudent: " + profile.name + "\nSPL: " + (profile.splNumber || "Pending") + "\nEmail: " + profile.email)}`}
-              className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] transition-colors flex-shrink-0 cursor-pointer"
-            >
-              Contact ATO
-            </a>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setContactAtoMode("REQUEST");
+                  setIsContactAtoOpen(true);
+                }}
+                className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] transition-colors cursor-pointer shadow-xs"
+              >
+                Contact ATO
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setContactAtoMode("SELF_CHECKOUT");
+                  setIsContactAtoOpen(true);
+                }}
+                className="px-3 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-[11px] transition-colors cursor-pointer shadow-xs"
+              >
+                Extend License
+              </button>
+            </div>
           </div>
         )}
 
@@ -126,12 +163,26 @@ export default function StudentLayout({
               </div>
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
-              <a
-                href={`mailto:cfi@pretoriahelicopters.co.za?subject=${encodeURIComponent("Urgent: Pass Expired - Reactivation Request - " + profile.name)}&body=${encodeURIComponent("Dear Flight School / ATO Instructor,\n\nMy ground school access pass has reached 0 days remaining and has been automatically paused.\nPlease allocate additional study days to reactivate my student portal.\n\nStudent: " + profile.name + "\nEmail: " + profile.email)}`}
-                className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] transition-colors cursor-pointer"
+              <button
+                type="button"
+                onClick={() => {
+                  setContactAtoMode("REQUEST");
+                  setIsContactAtoOpen(true);
+                }}
+                className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] transition-colors cursor-pointer shadow-xs"
               >
                 Contact ATO
-              </a>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setContactAtoMode("SELF_CHECKOUT");
+                  setIsContactAtoOpen(true);
+                }}
+                className="px-3 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-[11px] transition-colors cursor-pointer shadow-xs"
+              >
+                Extend License
+              </button>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-200 dark:bg-amber-900 text-amber-800 dark:text-amber-300 font-bold">
                 {daysRemaining <= 0 ? "EXPIRED (0 DAYS)" : "PAUSED"}
               </span>
@@ -158,7 +209,9 @@ export default function StudentLayout({
         {/* Independent Scrollable Main Viewport */}
         <main className="flex-1 overflow-y-auto min-h-0 p-4 sm:p-6 lg:p-8">
           <div className="max-w-7xl w-full mx-auto">
-            {isPaused && isExamFeature ? (
+            {isRevoked ? (
+              <RevokedAccessLockout user={profile} role="STUDENT" />
+            ) : isPaused && isExamFeature ? (
               <div className="p-8 sm:p-12 text-center bg-white dark:bg-slate-900 rounded-3xl border border-amber-300 dark:border-amber-700 shadow-xl max-w-xl mx-auto my-12 animate-fadeIn space-y-5">
                 <div className="w-16 h-16 rounded-2xl bg-amber-100 dark:bg-amber-950/80 text-amber-600 dark:text-amber-400 mx-auto flex items-center justify-center">
                   <PauseCircle className="w-9 h-9" />
@@ -191,30 +244,19 @@ export default function StudentLayout({
                   </Link>
                 </div>
               </div>
-            ) : isRevoked && isExamFeature ? (
-              <div className="p-8 sm:p-12 text-center bg-white dark:bg-slate-900 rounded-3xl border border-red-300 dark:border-red-800 shadow-xl max-w-xl mx-auto my-12 animate-fadeIn space-y-5">
-                <div className="w-16 h-16 rounded-2xl bg-red-100 dark:bg-red-950/80 text-red-600 dark:text-red-400 mx-auto flex items-center justify-center">
-                  <Ban className="w-9 h-9" />
-                </div>
-                <div>
-                  <h2 className="text-xl font-black text-slate-900 dark:text-white">Access Revoked</h2>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 mt-2 leading-relaxed">
-                    Your flight school credentials have been revoked by flight administration. Please contact your ATO Chief Flying Instructor.
-                  </p>
-                </div>
-                <Link
-                  href="/student/account"
-                  className="inline-block px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs"
-                >
-                  View Account
-                </Link>
-              </div>
             ) : (
               children
             )}
           </div>
         </main>
       </div>
+
+      {/* Global Student Contact ATO & License Extension Modal */}
+      <ContactAtoModal 
+        isOpen={isContactAtoOpen} 
+        onClose={() => setIsContactAtoOpen(false)} 
+        initialMode={contactAtoMode} 
+      />
     </div>
   );
 }

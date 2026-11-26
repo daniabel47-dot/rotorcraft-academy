@@ -26,14 +26,35 @@ body:not(.dark) {
   color: #0f172a;
 }
 
-/* Day Mode Headings & Page Titles (excluding sidebars) */
-:root:not(.dark) h1:not(aside *),
-:root:not(.dark) h2:not(aside *),
-:root:not(.dark) h3:not(aside *),
-:root:not(.dark) h4:not(aside *),
-:root:not(.dark) h5:not(aside *),
-:root:not(.dark) h6:not(aside *) {
+/* Day Mode Headings & Page Titles (strictly excluding sidebars, dark containers, and explicit light-text classes) */
+:root:not(.dark) h1:not(aside *):not(.text-white):not([class*="bg-indigo-9"] *):not([class*="bg-indigo-8"] *):not([class*="bg-slate-9"] *):not([class*="bg-slate-8"] *):not([class*="bg-black"] *),
+:root:not(.dark) h2:not(aside *):not(.text-white):not([class*="bg-indigo-9"] *):not([class*="bg-indigo-8"] *):not([class*="bg-slate-9"] *):not([class*="bg-slate-8"] *):not([class*="bg-black"] *),
+:root:not(.dark) h3:not(aside *):not(.text-white):not([class*="bg-indigo-9"] *):not([class*="bg-indigo-8"] *):not([class*="bg-slate-9"] *):not([class*="bg-slate-8"] *):not([class*="bg-black"] *),
+:root:not(.dark) h4:not(aside *):not(.text-white):not([class*="bg-indigo-9"] *):not([class*="bg-indigo-8"] *):not([class*="bg-slate-9"] *):not([class*="bg-slate-8"] *):not([class*="bg-black"] *),
+:root:not(.dark) h5:not(aside *):not(.text-white):not([class*="bg-indigo-9"] *):not([class*="bg-indigo-8"] *):not([class*="bg-slate-9"] *):not([class*="bg-slate-8"] *):not([class*="bg-black"] *),
+:root:not(.dark) h6:not(aside *):not(.text-white):not([class*="bg-indigo-9"] *):not([class*="bg-indigo-8"] *):not([class*="bg-slate-9"] *):not([class*="bg-slate-8"] *):not([class*="bg-black"] *) {
   color: #0f172a;
+}
+
+/* Ensure explicit text-white is always white across all themes and containers */
+.text-white {
+  color: #ffffff !important;
+}
+
+/* Ensure headings in dark sections always have high-contrast white text */
+[class*="bg-indigo-9"] h1,
+[class*="bg-indigo-9"] h2,
+[class*="bg-indigo-9"] h3,
+[class*="bg-indigo-8"] h1,
+[class*="bg-indigo-8"] h2,
+[class*="bg-indigo-8"] h3,
+[class*="bg-slate-9"] h1,
+[class*="bg-slate-9"] h2,
+[class*="bg-slate-9"] h3,
+[class*="bg-black"] h1,
+[class*="bg-black"] h2,
+[class*="bg-black"] h3 {
+  color: #ffffff;
 }
 
 /* Day Mode Text Utilities (strictly exclude aside and dark containers) */

@@ -1,27 +1,56 @@
 "use client";
 
 import React from "react";
+import { useRouter } from "next/navigation";
 import { AtoSidebar } from "@/components/navigation/AtoSidebar";
 import { SidebarManager } from "@/lib/sidebarManager";
 import { UserManager } from "@/lib/userManager";
-import { Menu } from "lucide-react";
+import { ProfileManager } from "@/lib/profileManager";
+import { AdminNotificationBell } from "@/components/navigation/AdminNotificationBell";
+import { RevokedAccessLockout } from "@/components/auth/RevokedAccessLockout";
+import { Menu, Ban } from "lucide-react";
 
 export default function AtoLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const router = useRouter();
   const [activeAto, setActiveAto] = React.useState(() => UserManager.getActiveAtoUser());
+  const [isAuthorized, setIsAuthorized] = React.useState(false);
+  const [seatStats, setSeatStats] = React.useState(() => UserManager.getAtoSeatStats());
 
   React.useEffect(() => {
-    const handleSync = () => setActiveAto(UserManager.getActiveAtoUser());
-    window.addEventListener("rotorcraft_users_updated", handleSync);
-    window.addEventListener("rotorcraft_profile_updated", handleSync);
-    return () => {
-      window.removeEventListener("rotorcraft_users_updated", handleSync);
-      window.removeEventListener("rotorcraft_profile_updated", handleSync);
+    const checkAuthAndSync = () => {
+      const current = UserManager.getCurrentUser() || ProfileManager.getProfile();
+      const isAtoOrAdmin = current && (current.role === "ATO_MANAGER" || current.role === "ADMIN");
+
+      // Students (both demo and registered) must NOT access ATO portal directly.
+      // Access to ATO is strictly restricted to ATO Manager or Admin profiles via /login.
+      if (!isAtoOrAdmin) {
+        router.replace("/student/dashboard");
+        return;
+      }
+
+      setIsAuthorized(true);
+      const ato = UserManager.getActiveAtoUser();
+      setActiveAto(ato);
+      setSeatStats(UserManager.getAtoSeatStats(ato));
     };
-  }, []);
+
+    checkAuthAndSync();
+
+    window.addEventListener("rotorcraft_users_updated", checkAuthAndSync);
+    window.addEventListener("rotorcraft_profile_updated", checkAuthAndSync);
+    return () => {
+      window.removeEventListener("rotorcraft_users_updated", checkAuthAndSync);
+      window.removeEventListener("rotorcraft_profile_updated", checkAuthAndSync);
+    };
+  }, [router]);
+
+  if (!isAuthorized) {
+    return null;
+  }
 
   return (
     <div className="h-screen w-screen overflow-hidden flex bg-canvas">
@@ -46,22 +75,45 @@ export default function AtoLayout({
             <span className="font-mono text-indigo-900 dark:text-cyan-400 font-bold truncate">{activeAto.flightSchool || activeAto.ato_name || "Pretoria Helicopter Training Academy (ATO 0184)"}</span>
           </div>
           <div className="flex items-center gap-3">
-            <span className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold font-mono border ${
-              activeAto.canAddUsers !== false
-                ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800"
-                : "bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800"
-            }`}>
-              {activeAto.canAddUsers !== false ? "Can add users" : "Cant add users"}
-            </span>
-            <span className="px-2.5 py-1 rounded-full bg-cyan-50 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-700 text-[11px] font-bold font-mono">
-              6 of 10 Seats Active
-            </span>
+            {activeAto.status === "REVOKED" || activeAto.status === "SUSPENDED" ? (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-100 dark:bg-red-950/80 text-red-800 dark:text-red-300 border border-red-300 dark:border-red-800 text-[11px] font-bold font-mono">
+                <Ban className="w-3.5 h-3.5 text-red-600" />
+                Access Revoked
+              </span>
+            ) : (
+              <span className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold font-mono border ${
+                activeAto.canAddUsers !== false
+                  ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800"
+                  : "bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800"
+              }`}>
+                {activeAto.canAddUsers !== false ? "Can add users" : "Cant add users"}
+              </span>
+            )}
+            <div className="flex items-center gap-1.5">
+              <span 
+                title={`Dedicated Student Seats: ${seatStats.studentSeatsUsed} used of ${seatStats.studentSeatsTotal} allocated`}
+                className="px-2.5 py-1 rounded-full bg-cyan-50 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-700 text-[11px] font-bold font-mono"
+              >
+                {seatStats.studentSeatsUsed} of {seatStats.studentSeatsTotal} Students
+              </span>
+              <span 
+                title={`ATO Instructor & Staff Seats: ${seatStats.atoSeatsUsed} other ATOs of ${seatStats.atoSeatsTotal} limit`}
+                className="hidden sm:inline-flex px-2 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-cyan-300 border border-indigo-200 dark:border-indigo-800 text-[11px] font-bold font-mono"
+              >
+                {seatStats.atoSeatsUsed} of {seatStats.atoSeatsTotal} ATOs
+              </span>
+            </div>
+            <AdminNotificationBell />
           </div>
         </header>
 
         <main className="flex-1 overflow-y-auto min-h-0 p-4 sm:p-6 lg:p-8">
           <div className="max-w-7xl w-full mx-auto">
-            {children}
+            {activeAto.status === "REVOKED" || activeAto.status === "SUSPENDED" ? (
+              <RevokedAccessLockout user={activeAto} role="ATO_MANAGER" />
+            ) : (
+              children
+            )}
           </div>
         </main>
       </div>

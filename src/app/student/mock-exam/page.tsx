@@ -10,6 +10,7 @@ import { ExamTimer } from "@/components/exam/ExamTimer";
 import { QuestionGridNav } from "@/components/exam/QuestionGridNav";
 import { ExamResultModal } from "@/components/exam/ExamResultModal";
 import { UnansweredWarningModal } from "@/components/exam/UnansweredWarningModal";
+import { FlagQuestionModal } from "@/components/exam/FlagQuestionModal";
 import { SubjectCode, Question, TestSession, UserProfile } from "@/types";
 import { TelemetryManager } from "@/lib/telemetry";
 import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
@@ -51,6 +52,7 @@ function MockExamContent() {
   const [showResultModal, setShowResultModal] = useState(false);
   const [isTimeExpired, setIsTimeExpired] = useState(false);
   const [showUnansweredWarning, setShowUnansweredWarning] = useState(false);
+  const [isFlagModalOpen, setIsFlagModalOpen] = useState(false);
   const [reviewMode, setReviewMode] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [examSessionKey, setExamSessionKey] = useState(0);
@@ -120,23 +122,32 @@ function MockExamContent() {
   };
 
   const handleToggleFlag = () => {
+    setIsFlagModalOpen(true);
+  };
+
+  const handleConfirmFlag = (reasonText: string) => {
     const currentQ = examQuestions[currentIndex];
+    if (!currentQ) return;
+    FlaggedQuestionManager.flagQuestion({
+      question: currentQ,
+      reason: reasonText,
+      user: {
+        id: profile.id,
+        name: profile.name,
+        email: profile.email,
+      },
+      mode: "MOCK",
+    });
+    setFlaggedIndices((prev) => new Set(prev).add(currentIndex));
+  };
+
+  const handleUnflagCurrentQuestion = () => {
+    const currentQ = examQuestions[currentIndex];
+    if (!currentQ) return;
+    FlaggedQuestionManager.unflagQuestion(currentQ.question_id);
     setFlaggedIndices((prev) => {
       const next = new Set(prev);
-      if (next.has(currentIndex)) {
-        next.delete(currentIndex);
-        if (currentQ) {
-          FlaggedQuestionManager.unflagQuestion(currentQ.question_id);
-        }
-      } else {
-        next.add(currentIndex);
-        if (currentQ) {
-          FlaggedQuestionManager.flagQuestion({
-            question: currentQ,
-            mode: "MOCK",
-          });
-        }
-      }
+      next.delete(currentIndex);
       return next;
     });
   };
@@ -561,6 +572,21 @@ function MockExamContent() {
         onReviewUnanswered={handleReviewUnanswered}
         onSubmitAnyway={handleSubmitAnyway}
         onClose={() => setShowUnansweredWarning(false)}
+      />
+
+      {/* Flag Question Modal with Mandatory Reason */}
+      <FlagQuestionModal
+        isOpen={isFlagModalOpen}
+        question={currentQuestion}
+        existingReason={
+          currentQuestion
+            ? FlaggedQuestionManager.getFlagForQuestion(currentQuestion.question_id)?.reason || ""
+            : ""
+        }
+        isCurrentlyFlagged={flaggedIndices.has(currentIndex)}
+        onClose={() => setIsFlagModalOpen(false)}
+        onSubmitFlag={handleConfirmFlag}
+        onUnflag={handleUnflagCurrentQuestion}
       />
 
       {/* Results Modal */}

@@ -5,24 +5,39 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { SidebarManager } from "@/lib/sidebarManager";
+import { UserManager } from "@/lib/userManager";
 import { 
   Building2, 
   Users, 
   FileCheck, 
-  ArrowLeft,
+  UserCog,
   PanelLeftClose,
   PanelLeftOpen,
-  X
+  X,
+  LogOut,
+  Sparkles,
+  ShieldCheck,
+  Lock
 } from "lucide-react";
 
 export function AtoSidebar() {
   const pathname = usePathname();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [activeAto, setActiveAto] = useState(() => UserManager.getActiveAtoUser());
+  const [activeStudentCount, setActiveStudentCount] = useState(0);
 
   useEffect(() => {
     setIsCollapsed(SidebarManager.isCollapsed());
     setIsMobileOpen(SidebarManager.isMobileOpen());
+
+    const syncAtoData = () => {
+      setActiveAto(UserManager.getActiveAtoUser());
+      const students = UserManager.getAllUsers().filter((u) => u.role === "STUDENT");
+      setActiveStudentCount(students.length);
+    };
+
+    syncAtoData();
 
     const handleSidebarToggle = (e: any) => {
       setIsCollapsed(e.detail?.collapsed ?? SidebarManager.isCollapsed());
@@ -33,9 +48,13 @@ export function AtoSidebar() {
 
     window.addEventListener("rotorcraft_sidebar_toggled", handleSidebarToggle);
     window.addEventListener("rotorcraft_sidebar_mobile_toggled", handleMobileToggle);
+    window.addEventListener("rotorcraft_users_updated", syncAtoData);
+    window.addEventListener("rotorcraft_profile_updated", syncAtoData);
     return () => {
       window.removeEventListener("rotorcraft_sidebar_toggled", handleSidebarToggle);
       window.removeEventListener("rotorcraft_sidebar_mobile_toggled", handleMobileToggle);
+      window.removeEventListener("rotorcraft_users_updated", syncAtoData);
+      window.removeEventListener("rotorcraft_profile_updated", syncAtoData);
     };
   }, []);
 
@@ -48,10 +67,18 @@ export function AtoSidebar() {
     setIsCollapsed(next);
   };
 
+  const isSuperAto = activeAto ? UserManager.isSuperAto(activeAto) : false;
+
   const navItems = [
-    { name: "ATO Overview", href: "/ato/dashboard", icon: Building2 },
-    { name: "Student Roster", href: "/ato/students", icon: Users, badge: "4 Active" },
+    { name: "Overview", href: "/ato/dashboard", icon: Building2 },
+    { name: "Student Roster", href: "/ato/students", icon: Users, badge: `${activeStudentCount} Active` },
     { name: "SACAA Sign-off Reports", href: "/ato/reports", icon: FileCheck, badge: "PDF" },
+    { 
+      name: isSuperAto ? "Super ATO Settings" : "ATO Account & Profile", 
+      href: "/ato/account", 
+      icon: UserCog, 
+      badge: isSuperAto ? "Super" : undefined 
+    },
   ];
 
   return (
@@ -109,8 +136,8 @@ export function AtoSidebar() {
             <button
               type="button"
               onClick={toggleCollapse}
-              title={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar (Pushable Icons Only)"}
-              aria-label={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+              title={isCollapsed ? "Expand Sidebar" : "Quick Close / Collapse Sidebar"}
+              aria-label={isCollapsed ? "Expand Sidebar" : "Quick Close Sidebar"}
               className={`hidden md:flex p-2 rounded-xl text-slate-300 hover:text-cyan-400 hover:bg-indigo-800 transition-all items-center justify-center cursor-pointer ${
                 isCollapsed ? "w-10 h-8" : ""
               }`}
@@ -126,8 +153,10 @@ export function AtoSidebar() {
 
       {!isCollapsed && (
         <div className="mx-3 mt-3 px-2.5 py-1.5 rounded-lg bg-indigo-950/80 text-[11px] text-slate-300 border border-indigo-800/80 font-mono flex items-center justify-between">
-          <span>ATO 0184</span>
-          <span className="text-cyan-400 font-semibold truncate max-w-[120px]">Pretoria Heli</span>
+          <span>{activeAto.ato_id ? activeAto.ato_id.replace("_", " ") : "ATO"}</span>
+          <span className="text-cyan-400 font-semibold truncate max-w-[130px]" title={activeAto.flightSchool || activeAto.ato_name || "Flight Academy"}>
+            {activeAto.ato_name || (activeAto.flightSchool ? activeAto.flightSchool.replace(/\s*\[.*\]$/, "") : "Flight Academy")}
+          </span>
         </div>
       )}
 
@@ -183,19 +212,21 @@ export function AtoSidebar() {
                 <Icon className={`w-4 h-4 flex-shrink-0 ${isActive ? "text-indigo-950" : "text-slate-400 group-hover:text-cyan-400"}`} />
                 <span>{item.name}</span>
               </div>
-              {item.badge && (
+              {activeAto?.status === "REVOKED" || activeAto?.status === "SUSPENDED" ? (
+                <Lock className="w-3.5 h-3.5 text-red-400 flex-shrink-0" />
+              ) : item.badge ? (
                 <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold ${
                   isActive ? "bg-indigo-950 text-cyan-400" : "bg-indigo-950 text-slate-300"
                 }`}>
                   {item.badge}
                 </span>
-              )}
+              ) : null}
             </Link>
           );
         })}
       </nav>
 
-      {/* Footer Switcher */}
+      {/* ATO Account & Profile Footer Section */}
       <div className={`flex-shrink-0 mt-auto border-t border-indigo-800/60 bg-indigo-950/80 ${
         isCollapsed ? "p-2.5 space-y-2 flex flex-col items-center" : "p-3 space-y-2"
       }`}>
@@ -204,26 +235,71 @@ export function AtoSidebar() {
             <ThemeToggle variant="icon-only" className="mx-auto" />
             <div className="w-8 h-px bg-indigo-800/60 my-1" />
             <Link
-              href="/student/dashboard"
+              href="/ato/account"
               onClick={closeMobile}
-              title="Switch to Student View"
-              aria-label="Switch to Student View"
-              className="w-10 h-10 rounded-xl bg-indigo-900 hover:bg-indigo-800 flex items-center justify-center text-cyan-400 hover:scale-105 transition-all shadow-xs cursor-pointer"
+              title={`${activeAto?.name || "ATO Account"} (${isSuperAto ? "Super ATO" : "ATO Manager"}) - Manage Flight School & Roster`}
+              aria-label="ATO Account & Profile"
+              className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-xs hover:scale-105 transition-all shadow-xs cursor-pointer ${
+                isSuperAto 
+                  ? "bg-amber-500/20 text-amber-300 border border-amber-400/50 hover:bg-amber-500/30 ring-1 ring-amber-400/30" 
+                  : "bg-indigo-900 hover:bg-indigo-800 text-cyan-300 border border-indigo-700/60"
+              }`}
             >
-              <ArrowLeft className="w-4 h-4" />
+              {activeAto?.avatarInitials || "AT"}
+            </Link>
+            <Link
+              href="/login"
+              onClick={closeMobile}
+              title="Sign Out / Exit Portal"
+              aria-label="Sign Out / Exit Portal"
+              className="w-10 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-400 hover:bg-indigo-800/60 transition-colors cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
             </Link>
           </>
         ) : (
           <>
             <ThemeToggle className="w-full justify-center bg-indigo-900 border-indigo-700/80 text-cyan-300" />
-            <Link
-              href="/student/dashboard"
-              onClick={closeMobile}
-              className="flex items-center justify-center gap-1.5 w-full py-2 rounded-lg bg-indigo-800 hover:bg-indigo-700 text-xs font-medium text-slate-200 transition-colors"
-            >
-              <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Switch to Student View</span>
-            </Link>
+            
+            {/* Account & Profile Interactive Card */}
+            <div className="pt-2 flex items-center justify-between px-1 text-xs border-t border-indigo-900/60">
+              <Link 
+                href="/ato/account" 
+                onClick={closeMobile}
+                className="flex items-center gap-2 hover:opacity-90 transition-opacity truncate flex-1 min-w-0 pr-1 group"
+              >
+                <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs flex-shrink-0 transition-transform group-hover:scale-105 ${
+                  isSuperAto 
+                    ? "bg-amber-500/25 border border-amber-400 text-amber-300 ring-2 ring-amber-400/20" 
+                    : "bg-indigo-800 border border-indigo-700 text-cyan-300"
+                }`}>
+                  {activeAto?.avatarInitials || "AT"}
+                </div>
+                <div className="truncate min-w-0">
+                  <div className="font-semibold text-slate-200 text-[11px] truncate flex items-center gap-1">
+                    <span>{activeAto?.name || "ATO Flight School"}</span>
+                  </div>
+                  <div className="flex items-center gap-1 text-[10px] truncate">
+                    {isSuperAto ? (
+                      <span className="font-mono font-bold text-amber-400 flex items-center gap-0.5">
+                        <Sparkles className="w-2.5 h-2.5" /> Super ATO
+                      </span>
+                    ) : (
+                      <span className="font-mono text-cyan-400">ATO Manager</span>
+                    )}
+                    <span className="text-slate-500">• Settings</span>
+                  </div>
+                </div>
+              </Link>
+              <Link 
+                href="/login" 
+                onClick={closeMobile}
+                title="Sign Out / Switch Account"
+                className="hover:text-red-400 p-1.5 hover:bg-indigo-900 rounded transition-colors text-slate-400 flex-shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </Link>
+            </div>
           </>
         )}
       </div>

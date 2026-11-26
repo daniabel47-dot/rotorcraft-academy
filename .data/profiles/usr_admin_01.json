@@ -1,0 +1,21 @@
+{
+  "id": "usr_admin_01",
+  "name": "Rotorcraft Operations Admin",
+  "email": "admin@rotorcraftacademy.com",
+  "role": "ADMIN",
+  "status": "ACTIVE",
+  "phone": "+27 11 800 2000",
+  "flightSchool": "Rotorcraft Academy Operations HQ",
+  "avatarInitials": "RO",
+  "bio": "Platform Super Admin managing rotary ground school syllabus and question banks.",
+  "access_expires_at": "2030-01-01T00:00:00Z",
+  "access_until_revoked": true,
+  "active_pass_type": "ADMIN",
+  "canAddUsers": true,
+  "createdAt": "2026-01-01T00:00:00Z",
+  "lastLoginAt": "2026-11-12T11:00:00Z",
+  "password": "Rotorcraft2026!",
+  "initialPassword": "Rotorcraft2026!",
+  "statusReason": "SACAA compliance audit failure / accreditation hold",
+  "statusUpdatedAt": "2026-11-24T13:48:24.955Z"
+}

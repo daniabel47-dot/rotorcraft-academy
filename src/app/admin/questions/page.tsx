@@ -909,6 +909,16 @@ export default function AdminQuestionsPage() {
                     {q.question_text}
                   </p>
 
+                  {FlaggedQuestionManager.isQuestionFlagged(q.question_id) && (
+                    <div className="mt-1.5 text-[11px] text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 p-2 rounded-lg border border-amber-200 dark:border-amber-800/60 flex items-start gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
+                      <div className="line-clamp-2">
+                        <span className="font-bold text-amber-950 dark:text-amber-100">Cadet Flag Reason: </span>
+                        <span className="italic">&ldquo;{FlaggedQuestionManager.getFlagForQuestion(q.question_id)?.reason || "Cadet requested review"}&rdquo;</span>
+                      </div>
+                    </div>
+                  )}
+
                   {q.status === "DEACTIVATED" && q.deactivation_reason && (
                     <div className="mt-1.5 text-[10px] text-rose-700 dark:text-rose-300 bg-rose-50/70 dark:bg-rose-950/30 px-2 py-1 rounded border border-rose-200/60 dark:border-rose-900/40 truncate flex items-center gap-1">
                       <Ban className="w-3 h-3 flex-shrink-0 text-rose-600 dark:text-rose-400" />
@@ -1065,6 +1075,17 @@ export default function AdminQuestionsPage() {
                                 </div>
                               )}
                             </div>
+                          </div>
+
+                          {/* Mandatory Cadet Reason Box */}
+                          <div className="p-3 rounded-xl bg-amber-500/10 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 space-y-1.5">
+                            <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900 dark:text-amber-200">
+                              <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+                              <span>Reason for Flagging (Submitted by Cadet):</span>
+                            </div>
+                            <p className="text-xs text-amber-950 dark:text-amber-100 font-medium leading-relaxed italic bg-white/70 dark:bg-slate-900/70 p-2.5 rounded-lg border border-amber-200/60 dark:border-amber-900/40">
+                              &ldquo;{flag.reason || flag.flag_reason || "No explicit reason specified."}&rdquo;
+                            </p>
                           </div>
 
                           {!isPending && flag.resolution_note && (

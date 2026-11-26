@@ -128,6 +128,7 @@ export interface UserProfile {
   flightSchool?: string;
   primaryHelicopter?: string;
   targetExamDate?: string;
+  subjectExamDates?: Partial<Record<SubjectCode, string>>;
   themePreference?: 'light' | 'dark' | 'system';
   targetPassMark?: number;
   avatar_url?: string;
@@ -137,9 +138,41 @@ export interface UserProfile {
   access_until_revoked?: boolean;
   active_pass_type: '6_MONTH' | '12_MONTH' | 'ATO_BUNDLE' | 'ADMIN' | 'FULL_ACCESS' | 'PERPETUAL' | string;
   canAddUsers?: boolean; // Controls whether ATO or Admin can add/provision users
+  isSuperAto?: boolean; // Super ATO Privilege - Can only be granted / turned on by Super Admin
+  operatingAirfield?: string;
+  cfiLicenseNumber?: string;
   assignedSubjects?: SubjectCode[]; // PPL(H) subjects assigned to this cadet (defaults to all 8 if undefined)
   student_flight_hours?: number;
-  readiness_status?: 'NOT_READY' | 'APPROACHING' | 'EXAM_READY';
+  readiness_status?: 'NOT_STARTED' | 'NOT_READY' | 'APPROACHING' | 'EXAM_READY';
+  isIndependentStudent?: boolean; // Paid for own license independently
+  ato_access_status?: 'NONE' | 'REQUESTED' | 'APPROVED' | 'DENIED'; // Flight school supervision request status
+  ato_access_requested_at?: string;
+  ato_access_requested_by?: string;
+  ato_access_requested_by_id?: string;
+  ato_access_requested_school?: string;
+  seat_request_status?: 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED'; // Cadet request to join school seat pool
+  seat_requested_at?: string;
+  seat_requested_school?: string;
+  seat_rejected_reason?: string;
+  seat_approved_at?: string;
+  seat_approved_by?: string;
+  extension_request_status?: 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED'; // Extension / reinstatement request to admin
+  extension_requested_at?: string;
+  extension_requested_days?: number;
+  extension_requested_reason?: string;
+  extension_approved_at?: string;
+  extension_approved_by?: string;
+  extension_rejected_reason?: string;
+  student_seat_limit?: number; // Dedicated student seats allocated to this ATO (default 10)
+  ato_seat_limit?: number; // Other ATO / Instructor seats allocated to this ATO (default 20)
+  seat_increase_status?: 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED'; // Seat increase request from ATO to Rotorcraft Superadmin
+  seat_increase_requested_at?: string;
+  seat_increase_student_seats?: number;
+  seat_increase_ato_seats?: number;
+  seat_increase_reason?: string;
+  seat_increase_approved_at?: string;
+  seat_increase_approved_by?: string;
+  seat_increase_rejected_reason?: string;
   isDemo?: boolean;
   createdBy?: string;
 }
@@ -154,12 +187,21 @@ export interface AtoStudentSummary {
   overallScore: number;
   completedMocks: number;
   totalStudyHours: number;
-  readiness_status: 'NOT_READY' | 'APPROACHING' | 'EXAM_READY';
+  readiness_status: 'NOT_STARTED' | 'NOT_READY' | 'APPROACHING' | 'EXAM_READY';
   subject_scores: Record<string, number>;
   assignedSubjects?: SubjectCode[];
   status?: UserAccessStatus;
   statusReason?: string;
   isDemo?: boolean;
+  flightSchool?: string;
+  ato_id?: string;
+  isIndependentStudent?: boolean;
+  ato_access_status?: 'NONE' | 'REQUESTED' | 'APPROVED' | 'DENIED';
+  seat_request_status?: 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED';
+  extension_request_status?: 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED';
+  student_seat_limit?: number;
+  ato_seat_limit?: number;
+  seat_increase_status?: 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED';
 }
 
 export interface FlaggedQuestionRecord {
@@ -173,6 +215,8 @@ export interface FlaggedQuestionRecord {
   flagged_by_name: string;
   flagged_by_id: string;
   flagged_by_email?: string;
+  reason: string;
+  flag_reason?: string;
   exam_mode: "PRACTICE" | "MOCK" | "WEAK_AREA_DRILL";
   status: "PENDING" | "RESOLVED" | "DEACTIVATED";
   resolved_at?: string;

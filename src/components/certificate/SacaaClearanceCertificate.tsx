@@ -3,7 +3,7 @@
 import React from "react";
 import { AtoStudentSummary } from "@/types";
 import { SUBJECTS } from "@/lib/data/subjects";
-import { ShieldCheck, Award, FileText, CheckCircle2 } from "lucide-react";
+import { ShieldCheck, Award, FileText, CheckCircle2, XCircle } from "lucide-react";
 
 interface CertificateProps {
   student: AtoStudentSummary;
@@ -44,8 +44,9 @@ export function SacaaClearanceCertificate({ student, onPrint }: CertificateProps
             <span className="text-xs font-mono font-black">{student.overallScore.toFixed(1)}%</span>
           </div>
         ) : (
-          <div className="absolute right-0 top-0 hidden sm:flex flex-col items-center p-2 rounded-lg border border-amber-500 bg-amber-50 text-amber-800">
-            <span className="text-[10px] font-bold uppercase tracking-wider">IN PROGRESS</span>
+          <div className="absolute right-0 top-0 hidden sm:flex flex-col items-center p-2 rounded-lg border border-red-500 bg-red-50 text-red-800">
+            <XCircle className="w-6 h-6 text-red-600 mb-0.5" />
+            <span className="text-[10px] font-bold uppercase tracking-wider">CLEARANCE FAILED</span>
             <span className="text-xs font-mono font-black">{student.overallScore.toFixed(1)}%</span>
           </div>
         )}
@@ -63,7 +64,9 @@ export function SacaaClearanceCertificate({ student, onPrint }: CertificateProps
         </div>
         <div>
           <span className="text-slate-500 block uppercase text-[10px] font-semibold">ATO Accreditation</span>
-          <span className="font-bold text-slate-900">ATO 0184 (Pretoria Heli)</span>
+          <span className="font-bold text-slate-900 truncate block">
+            {student.flightSchool || (student.ato_id ? `${student.ato_id.replace("_", " ")} (Flight Academy)` : "ATO 0184 (Pretoria Heli)")}
+          </span>
         </div>
         <div>
           <span className="text-slate-500 block uppercase text-[10px] font-semibold">Clearance Date</span>
@@ -119,10 +122,16 @@ export function SacaaClearanceCertificate({ student, onPrint }: CertificateProps
       </div>
 
       {/* Certification Attestation */}
-      <div className="p-4 rounded-lg bg-indigo-50/60 border border-indigo-100 text-xs text-indigo-950 mb-8 leading-relaxed">
+      <div className={`p-4 rounded-lg border text-xs mb-8 leading-relaxed ${
+        isEligible
+          ? "bg-indigo-50/60 border-indigo-100 text-indigo-950"
+          : "bg-red-50/60 border-red-200 text-red-950"
+      }`}>
         <p className="font-semibold mb-1">Chief Flight Instructor (CFI) Endorsement Statement:</p>
         <p>
-          I hereby certify that the student pilot named herein has completed the specialized rotary-wing ground training curriculum mandated by the SACAA PPL(H) theoretical syllabus, has demonstrated consistent proficiency in all 8 prescribed subjects with an aggregate score exceeding 75%, and is certified ready to sit for the official SACAA PPL(H) electronic examinations.
+          {isEligible
+            ? "I hereby certify that the student pilot named herein has completed the specialized rotary-wing ground training curriculum mandated by the SACAA PPL(H) theoretical syllabus, has demonstrated consistent proficiency in all 8 prescribed subjects with an aggregate score exceeding 75%, and is certified ready to sit for the official SACAA PPL(H) electronic examinations."
+            : "Clearance Withheld / Failed: The student pilot has not yet achieved the mandatory 75% SACAA readiness threshold across the prescribed theoretical syllabus. Further ground school instruction, mock examination retakes, and knowledge remediation are required prior to official SACAA examination clearance."}
         </p>
       </div>
 

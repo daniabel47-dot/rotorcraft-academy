@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { KnowledgeBaseManager } from "@/lib/ragKnowledgeStore";
 import { ProfileManager } from "@/lib/profileManager";
+import { TelemetryManager } from "@/lib/telemetry";
 import { AiTutorQueryResponse } from "@/types";
 
 interface Message {
@@ -56,6 +57,14 @@ Ask me any technical or aerodynamic helicopter question. Every response includes
     setMessages((prev) => [...prev, userMsg]);
     if (!customText) setInputText("");
     setLoading(true);
+
+    // Record bot interaction into cadet study telemetry
+    try {
+      const p = ProfileManager.getProfile();
+      if (p?.id) TelemetryManager.recordBotInteraction(p.id);
+    } catch {
+      // safe fallback
+    }
 
     try {
       const customChunks = KnowledgeBaseManager.getCustomChunks();

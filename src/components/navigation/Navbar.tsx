@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { SignUpModal } from "@/components/auth/SignUpModal";
 import { 
   Compass, 
   RotateCw, 
@@ -20,6 +21,13 @@ import {
 export function Navbar() {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isSignUpModalOpen, setIsSignUpModalOpen] = useState(false);
+
+  useEffect(() => {
+    const handleGlobalOpen = () => setIsSignUpModalOpen(true);
+    window.addEventListener("rotorcraft_open_signup_modal", handleGlobalOpen);
+    return () => window.removeEventListener("rotorcraft_open_signup_modal", handleGlobalOpen);
+  }, []);
 
   return (
     <nav className="sticky top-0 z-40 w-full border-b border-canvas-border bg-canvas-pure/95 backdrop-blur-md">
@@ -70,13 +78,14 @@ export function Navbar() {
 
         {/* Action Controls */}
         <div className="flex items-center gap-2 sm:gap-3">
-          <Link
-            href="/pricing"
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-50 dark:bg-cyan-950/60 px-3.5 py-1.5 text-xs font-bold text-cyan-800 dark:text-cyan-300 hover:bg-cyan-100 transition-colors shadow-xs"
+          <button
+            type="button"
+            onClick={() => setIsSignUpModalOpen(true)}
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-50 dark:bg-cyan-950/60 px-3.5 py-1.5 text-xs font-bold text-cyan-800 dark:text-cyan-300 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 transition-colors shadow-xs cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5 text-cyan-600" />
             <span>Sign Up</span>
-          </Link>
+          </button>
 
           <Link
             href="/login"
@@ -136,13 +145,16 @@ export function Navbar() {
           </Link>
 
           <div className="pt-2 border-t border-slate-100 flex gap-2">
-            <Link
-              href="/pricing"
-              onClick={() => setMobileMenuOpen(false)}
-              className="flex-1 text-center py-2 px-3 rounded-lg bg-cyan-50 border border-cyan-200 text-xs font-bold text-cyan-800"
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setIsSignUpModalOpen(true);
+              }}
+              className="flex-1 text-center py-2 px-3 rounded-lg bg-cyan-50 border border-cyan-200 text-xs font-bold text-cyan-800 cursor-pointer"
             >
               Sign Up
-            </Link>
+            </button>
             <Link
               href="/login"
               onClick={() => setMobileMenuOpen(false)}
@@ -153,6 +165,12 @@ export function Navbar() {
           </div>
         </div>
       )}
+
+      {/* Global Sign Up Modal */}
+      <SignUpModal 
+        isOpen={isSignUpModalOpen} 
+        onClose={() => setIsSignUpModalOpen(false)} 
+      />
     </nav>
   );
 }

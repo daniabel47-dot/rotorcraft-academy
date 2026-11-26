@@ -59,8 +59,29 @@ export function shuffleQuestionOptions<T extends Question>(question: T): T {
 }
 
 /**
- * Shuffles options for an entire array of questions.
+ * Fisher-Yates array shuffle utility.
  */
-export function shuffleQuestionsWithOptions<T extends Question>(questions: T[]): T[] {
-  return questions.map((q) => shuffleQuestionOptions(q));
+export function shuffleArray<T>(array: T[]): T[] {
+  const copy = [...array];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const temp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = temp;
+  }
+  return copy;
+}
+
+/**
+ * Shuffles questions AND their options.
+ * When shuffleQuestionsOrder is true (default: true), the questions array itself is shuffled.
+ * Options within each question are also shuffled.
+ */
+export function shuffleQuestionsWithOptions<T extends Question>(
+  questions: T[],
+  options?: { shuffleQuestionsOrder?: boolean }
+): T[] {
+  const shouldShuffleOrder = options?.shuffleQuestionsOrder !== false;
+  const list = shouldShuffleOrder ? shuffleArray(questions) : [...questions];
+  return list.map((q) => shuffleQuestionOptions(q));
 }

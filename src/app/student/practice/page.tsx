@@ -8,6 +8,7 @@ import { QuestionBankManager } from "@/lib/questionBank";
 import { QuestionCard } from "@/components/exam/QuestionCard";
 import { ExamResultModal } from "@/components/exam/ExamResultModal";
 import { UnansweredWarningModal } from "@/components/exam/UnansweredWarningModal";
+import { FlagQuestionModal } from "@/components/exam/FlagQuestionModal";
 import { AiTutorDrawer } from "@/components/tutor/AiTutorDrawer";
 import { SubjectCode, Question, TestSession, UserProfile } from "@/types";
 import { TelemetryManager } from "@/lib/telemetry";
@@ -51,6 +52,7 @@ function PracticeModeContent() {
     }
   });
   const [flagNotification, setFlagNotification] = useState<string | null>(null);
+  const [isFlagModalOpen, setIsFlagModalOpen] = useState(false);
   const [aiTutorOpen, setAiTutorOpen] = useState(false);
 
   // Practice Test Submission & Grading State
@@ -289,30 +291,37 @@ function PracticeModeContent() {
 
   const handleToggleFlag = () => {
     if (!currentQuestion) return;
-    const isCurrentlyFlagged = flaggedQuestions.has(currentQuestion.question_id);
-    if (isCurrentlyFlagged) {
-      FlaggedQuestionManager.unflagQuestion(currentQuestion.question_id);
-      setFlaggedQuestions((prev) => {
-        const next = new Set(prev);
-        next.delete(currentQuestion.question_id);
-        return next;
-      });
-      setFlagNotification(null);
-    } else {
-      FlaggedQuestionManager.flagQuestion({
-        question: currentQuestion,
-        mode: "PRACTICE",
-      });
-      setFlaggedQuestions((prev) => {
-        const next = new Set(prev);
-        next.add(currentQuestion.question_id);
-        return next;
-      });
-      setFlagNotification(
-        `Question ${currentQuestion.question_id} has been flagged for review. Flight operations admins have been notified for content verification.`
-      );
-      setTimeout(() => setFlagNotification(null), 5000);
-    }
+    setIsFlagModalOpen(true);
+  };
+
+  const handleConfirmFlag = (reasonText: string) => {
+    if (!currentQuestion) return;
+    FlaggedQuestionManager.flagQuestion({
+      question: currentQuestion,
+      reason: reasonText,
+      user: {
+        id: profile.id,
+        name: profile.name,
+        email: profile.email,
+      },
+      mode: "PRACTICE",
+    });
+    setFlaggedQuestions((prev) => new Set(prev).add(currentQuestion.question_id));
+    setFlagNotification(
+      `Question ${currentQuestion.question_id} has been flagged for review. Flight operations admins have been notified.`
+    );
+    setTimeout(() => setFlagNotification(null), 5000);
+  };
+
+  const handleUnflagCurrentQuestion = () => {
+    if (!currentQuestion) return;
+    FlaggedQuestionManager.unflagQuestion(currentQuestion.question_id);
+    setFlaggedQuestions((prev) => {
+      const next = new Set(prev);
+      next.delete(currentQuestion.question_id);
+      return next;
+    });
+    setFlagNotification(null);
   };
 
   const activeSubjectObj = SUBJECTS.find((s) => s.code === selectedSubject);
@@ -580,6 +589,21 @@ function PracticeModeContent() {
         onReviewUnanswered={handleReviewUnanswered}
         onSubmitAnyway={handleSubmitAnyway}
         onClose={() => setShowUnansweredWarning(false)}
+      />
+
+      {/* Flag Question Modal with Mandatory Reason */}
+      <FlagQuestionModal
+        isOpen={isFlagModalOpen}
+        question={currentQuestion}
+        existingReason={
+          currentQuestion
+            ? FlaggedQuestionManager.getFlagForQuestion(currentQuestion.question_id)?.reason || ""
+            : ""
+        }
+        isCurrentlyFlagged={currentQuestion ? flaggedQuestions.has(currentQuestion.question_id) : false}
+        onClose={() => setIsFlagModalOpen(false)}
+        onSubmitFlag={handleConfirmFlag}
+        onUnflag={handleUnflagCurrentQuestion}
       />
 
       {/* Results Modal for Submitted Practice Test */}

@@ -178,4 +178,137 @@ console.log(`New Admin visible notifications count: ${newAdminNotifs.length}`);
 assert.strictEqual(newAdminNotifs.length, 1, "New admin only sees real notification");
 assert.strictEqual(newAdminNotifs[0].id, "notif_exp_real_01");
 
+// 7. Multi-Company Tenant Scoping Test
+console.log("\n--- Testing Multi-Company Tenant Isolation ---");
+const danteAdmin = {
+  id: "usr_admin_dante_hefer",
+  role: "ADMIN",
+  name: "Dante Hefer",
+  email: "dante@gmail.com",
+  flightSchool: "Henley Air Flight Training",
+  ato_name: "Henley Air Flight Training",
+  isDemo: false,
+};
+
+const otherCompanyStudent = {
+  id: "usr_student_other_comp",
+  role: "STUDENT",
+  name: "Other Student",
+  email: "other@gmail.com",
+  flightSchool: "Hover Dynamics Flight Training",
+  ato_name: "Hover Dynamics Flight Training",
+  isDemo: false,
+};
+
+const companyUsersList = [
+  ...initialUsers,
+  danteAdmin,
+  otherCompanyStudent,
+];
+
+function getMultiTenantUsers(admin, allUsers) {
+  if (isDemoUser(admin)) return allUsers;
+  return allUsers.filter((u) => {
+    if (u.id === admin.id) return true;
+    if (isDemoStudentOrAto(u)) return false;
+    if (isDemoUser(u)) return false;
+    if (u.createdBy && u.createdBy === admin.id) return true;
+    const targetSchool = (admin.flightSchool || admin.ato_name || "").trim().toLowerCase();
+    const userSchool = (u.flightSchool || u.ato_name || "").trim().toLowerCase();
+    if (targetSchool && userSchool && targetSchool === userSchool) {
+      return true;
+    }
+    return false;
+  });
+}
+
+const danteVisibleUsers = getMultiTenantUsers(danteAdmin, companyUsersList);
+console.log(`Dante (Henley Air Flight Training) visible users: ${danteVisibleUsers.length}`);
+assert.strictEqual(danteVisibleUsers.length, 1, "Dante should only see 1 user (himself)");
+assert.strictEqual(danteVisibleUsers[0].id, "usr_admin_dante_hefer");
+assert.strictEqual(danteVisibleUsers.some(u => u.flightSchool.includes("Hover Dynamics")), false, "Must not see other company");
+assert.strictEqual(danteVisibleUsers.some(u => u.id === "usr_student_01"), false, "Must not see demo cadet");
+
+// 8. Edit User Email Uniqueness Test
+console.log("\n--- Testing Edit User Email Collision Handling ---");
+function isEmailTaken(email, excludeUserId, userList) {
+  const clean = email.trim().toLowerCase();
+  const exclude = (excludeUserId || "").trim();
+  return userList.some((u) => u.email && u.email.trim().toLowerCase() === clean && (!exclude || u.id !== exclude));
+}
+
+// Case A: Editing Dante Hefer keeping Dante's email
+const danteEmailCollisionWithSelf = isEmailTaken("dante@gmail.com", "usr_admin_dante_hefer", companyUsersList);
+assert.strictEqual(danteEmailCollisionWithSelf, false, "Editing Dante with his own email must NEVER be flagged as taken");
+
+// Case B: Trying to change Dante's email to an existing admin's email
+const danteCollisionWithOther = isEmailTaken("sarah@heliflight.co.za", "usr_admin_dante_hefer", companyUsersList);
+assert.strictEqual(danteCollisionWithOther, true, "Changing Dante to another user's email must be flagged as taken");
+
+// Case C: Editing user check in handleSaveUser
+function canSaveUserEdit(editingUser, originalUser, userList) {
+  const cleanEmail = editingUser.email.trim().toLowerCase();
+  const emailChanged = cleanEmail !== (originalUser.email || "").trim().toLowerCase();
+  if (emailChanged && isEmailTaken(cleanEmail, editingUser.id, userList)) {
+    return false; // blocked
+  }
+  return true; // allowed
+}
+
+const canSaveDanteUnchanged = canSaveUserEdit(
+  { id: "usr_admin_dante_hefer", email: "dante@gmail.com", name: "Dante Hefer" },
+  { id: "usr_admin_dante_hefer", email: "dante@gmail.com", name: "Dante Hefer" },
+  companyUsersList
+);
+assert.strictEqual(canSaveDanteUnchanged, true, "Saving Dante with unchanged email must be allowed");
+
+// 9. Portal Route Access Control & Non-Demo Student Isolation Tests
+console.log("\n--- Testing Portal Route Access Authorization & Student Isolation ---");
+
+function canAccessAtoPortal(user) {
+  if (!user) return false;
+  const isDemo = isDemoUser(user);
+  const isAtoOrAdmin = user.role === "ATO_MANAGER" || user.role === "ADMIN";
+  return Boolean(isDemo || isAtoOrAdmin);
+}
+
+function canAccessAdminPortal(user) {
+  if (!user) return false;
+  const isDemo = isDemoUser(user);
+  const isAdmin = user.role === "ADMIN";
+  return Boolean(isDemo || isAdmin);
+}
+
+const realStudent = { id: "usr_student_danielle", role: "STUDENT", isDemo: false, name: "Danielle Abel", email: "daniabel47@gmail.com" };
+const demoStudent = { id: "usr_student_01", role: "STUDENT", isDemo: true, name: "Christiaan van der Merwe", email: "c.vandermerwe@gmail.com" };
+const realAtoManager = { id: "usr_ato_henley", role: "ATO_MANAGER", isDemo: false, name: "Henley CFI", flightSchool: "Henley Air" };
+
+// A. Non-demo student portal access:
+assert.strictEqual(canAccessAtoPortal(realStudent), false, "Non-demo student must NOT be allowed into ATO portal");
+assert.strictEqual(canAccessAdminPortal(realStudent), false, "Non-demo student must NOT be allowed into Admin portal");
+
+// B. Demo student portal access:
+assert.strictEqual(canAccessAtoPortal(demoStudent), true, "Demo student persona MUST be allowed to explore ATO portal");
+assert.strictEqual(canAccessAdminPortal(demoStudent), true, "Demo student persona MUST be allowed to explore Admin portal");
+
+// C. Non-demo ATO Manager portal access:
+assert.strictEqual(canAccessAtoPortal(realAtoManager), true, "ATO Manager must have access to ATO portal");
+assert.strictEqual(canAccessAdminPortal(realAtoManager), false, "Non-demo ATO Manager must NOT have access to Super Admin console");
+
+// D. Company Admin portal access:
+assert.strictEqual(canAccessAtoPortal(danteAdmin), true, "Company Admin must have access to ATO portal");
+assert.strictEqual(canAccessAdminPortal(danteAdmin), true, "Company Admin must have access to Admin portal");
+
+// E. Student data isolation:
+function getVisibleUsersForCaller(caller, allUsers) {
+  if (caller.role === "STUDENT" && !isDemoUser(caller)) {
+    return [caller];
+  }
+  return getUsersForActiveAdmin(caller, allUsers);
+}
+
+const visibleToRealStudent = getVisibleUsersForCaller(realStudent, initialUsers);
+assert.strictEqual(visibleToRealStudent.length, 1, "Non-demo student must only ever see their own profile");
+assert.strictEqual(visibleToRealStudent[0].id, "usr_student_danielle");
+
 console.log("=== ALL ASSERTIONS PASSED SUCCESSFULLY! ===");

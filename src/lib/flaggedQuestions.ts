@@ -16,6 +16,8 @@ export const INITIAL_FLAGGED_QUESTIONS: FlaggedQuestionRecord[] = [
     flagged_by_name: "Christiaan van der Merwe",
     flagged_by_id: "usr_student_01",
     flagged_by_email: "c.vandermerwe@gmail.com",
+    reason: "Option B phrasing is ambiguous regarding Coriolis lead-lag acceleration vs drag hinge oscillatory limits in articulated rotors.",
+    flag_reason: "Option B phrasing is ambiguous regarding Coriolis lead-lag acceleration vs drag hinge oscillatory limits in articulated rotors.",
     exam_mode: "PRACTICE",
     status: "PENDING",
     is_read_by_admin: false,
@@ -31,6 +33,8 @@ export const INITIAL_FLAGGED_QUESTIONS: FlaggedQuestionRecord[] = [
     flagged_by_name: "Henro van der Merwe",
     flagged_by_id: "usr_student_02",
     flagged_by_email: "henro.vdm@outlook.com",
+    reason: "Robinson R44 POH Section 7 specifies sprag clutch disengages on engine failure to allow autorotation. Please verify option D wording.",
+    flag_reason: "Robinson R44 POH Section 7 specifies sprag clutch disengages on engine failure to allow autorotation. Please verify option D wording.",
     exam_mode: "MOCK",
     status: "PENDING",
     is_read_by_admin: false,
@@ -46,6 +50,8 @@ export const INITIAL_FLAGGED_QUESTIONS: FlaggedQuestionRecord[] = [
     flagged_by_name: "Nandi Khumalo",
     flagged_by_id: "usr_student_02",
     flagged_by_email: "nandi.k@aviation.co.za",
+    reason: "Querying whether blade flapping compensation requires pilot cyclic input or occurs automatically in teetering heads.",
+    flag_reason: "Querying whether blade flapping compensation requires pilot cyclic input or occurs automatically in teetering heads.",
     exam_mode: "PRACTICE",
     status: "RESOLVED",
     resolved_at: "2026-11-09T14:30:00Z",
@@ -64,6 +70,8 @@ export const INITIAL_FLAGGED_QUESTIONS: FlaggedQuestionRecord[] = [
     flagged_by_name: "Pieter Du Plessis",
     flagged_by_id: "usr_student_04",
     flagged_by_email: "p.duplessis@flyheli.co.za",
+    reason: "Distractor option B wording seems incomplete regarding induced flow and tip vortex expansion outside ground effect.",
+    flag_reason: "Distractor option B wording seems incomplete regarding induced flow and tip vortex expansion outside ground effect.",
     exam_mode: "MOCK",
     status: "RESOLVED",
     resolved_at: "2026-11-08T16:00:00Z",
@@ -135,6 +143,7 @@ export class FlaggedQuestionManager {
 
   public static flagQuestion(params: {
     question: Question;
+    reason: string;
     user?: { id: string; name: string; email?: string };
     mode?: "PRACTICE" | "MOCK" | "WEAK_AREA_DRILL";
   }): FlaggedQuestionRecord {
@@ -145,12 +154,21 @@ export class FlaggedQuestionManager {
     const currentProfile = params.user || ProfileManager.getProfile();
     const storedFlags = this.getAllStoredFlags();
 
+    const submittedReason = (params.reason || "").trim();
+    if (!submittedReason) {
+      throw new Error("A reason must be provided when flagging a question for review.");
+    }
+
     // Check if an existing pending flag exists for this question
     const existingIndex = storedFlags.findIndex(
       (f) => f.question_id === params.question.question_id && f.status === "PENDING"
     );
 
     if (existingIndex >= 0) {
+      storedFlags[existingIndex].reason = submittedReason;
+      storedFlags[existingIndex].flag_reason = submittedReason;
+      localStorage.setItem(FLAGGED_QUESTIONS_STORAGE_KEY, JSON.stringify(storedFlags));
+      window.dispatchEvent(new Event("rotorcraft_flagged_questions_updated"));
       return storedFlags[existingIndex];
     }
 
@@ -165,6 +183,8 @@ export class FlaggedQuestionManager {
       flagged_by_name: currentProfile.name || "Enrolled Cadet",
       flagged_by_id: currentProfile.id || "usr_student_01",
       flagged_by_email: currentProfile.email || "",
+      reason: submittedReason,
+      flag_reason: submittedReason,
       exam_mode: params.mode || "PRACTICE",
       status: "PENDING",
       is_read_by_admin: false,

@@ -1,0 +1,53 @@
+{
+  "sessions": [],
+  "subjectScores": {
+    "POF_H": {
+      "code": "POF_H",
+      "score": 0,
+      "hours": 0,
+      "totalAnswered": 0
+    },
+    "ATG_H": {
+      "code": "ATG_H",
+      "score": 0,
+      "hours": 0,
+      "totalAnswered": 0
+    },
+    "FPP_H": {
+      "code": "FPP_H",
+      "score": 0,
+      "hours": 0,
+      "totalAnswered": 0
+    },
+    "ALW_H": {
+      "code": "ALW_H",
+      "score": 0,
+      "hours": 0,
+      "totalAnswered": 0
+    },
+    "MET_H": {
+      "code": "MET_H",
+      "score": 0,
+      "hours": 0,
+      "totalAnswered": 0
+    },
+    "HP_H": {
+      "code": "HP_H",
+      "score": 0,
+      "hours": 0,
+      "totalAnswered": 0
+    },
+    "NAV_H": {
+      "code": "NAV_H",
+      "score": 0,
+      "hours": 0,
+      "totalAnswered": 0
+    },
+    "COM_H": {
+      "code": "COM_H",
+      "score": 0,
+      "hours": 0,
+      "totalAnswered": 0
+    }
+  }
+}
