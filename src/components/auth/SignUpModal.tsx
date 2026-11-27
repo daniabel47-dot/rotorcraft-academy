@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ModalPortal } from "@/components/ui/ModalPortal";
 import { UserManager } from "@/lib/userManager";
 import { ProfileManager } from "@/lib/profileManager";
+import { NewUserTourManager } from "@/lib/newUserTour";
 import { 
   CheckCircle2, 
   Sparkles, 
@@ -71,7 +72,7 @@ const AVAILABLE_PLANS: PlanDefinition[] = [
       "Unlimited Practice Mode with option rationales",
       "Timed SACAA Exam Simulator (75% pass standard)",
       "Weak Area Auto-Drill targeting sub-topics < 75%",
-      "Closed RAG AI Ground Tutor assistant",
+      "Closed RAG Ground Tutor",
       "Detailed subject readiness score meters",
       "Instant student provisioning (No ATO/Admin accounts)",
     ],
@@ -89,7 +90,7 @@ const AVAILABLE_PLANS: PlanDefinition[] = [
       "Everything in the 6-Month Pass",
       "Extended 1-Year access guarantee (365 days)",
       "Free syllabus updates for regulatory CAR changes",
-      "Priority AI vector search grounding queue",
+      "Priority RAG Ground Tutor search grounding queue",
       "Downloadable revision summary sheets",
       "Seamless transfer to ATO tracking account",
     ],
@@ -108,7 +109,7 @@ const AVAILABLE_PLANS: PlanDefinition[] = [
       "Full access to 8 SACAA PPL(H) subjects",
       "Dedicated ATO CFI Dashboard",
       "Automated Ground Readiness PDF Sign-Offs",
-      "Direct RAG AI Ground Tutor for all cadets",
+      "Direct RAG Ground Tutor for all cadets",
       "Cohort Average Pass Tracking",
       "Creates Super Admin + Associated ATO Portal",
     ],
@@ -190,19 +191,36 @@ export function SignUpModal({
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [phone, setPhone] = useState("");
-  const [flightSchool, setFlightSchool] = useState("Pretoria Helicopter Training Academy [ATO 0184]");
+  const [flightSchool, setFlightSchool] = useState("");
   const [customAtoName, setCustomAtoName] = useState("");
   const [primaryHelicopter, setPrimaryHelicopter] = useState("Robinson R44 Raven II");
   const [splNumber, setSplNumber] = useState("");
 
-  // Flight School Seat Request State (When selected school is registered by an admin)
-  const [isRequestingSchoolSeat, setIsRequestingSchoolSeat] = useState(true);
+  // Flight School Seat Request State (Only enabled when student selects a school registered on the platform)
+  const [isRequestingSchoolSeat, setIsRequestingSchoolSeat] = useState(false);
 
-  // Compute registered school check
-  const currentSchoolTarget = flightSchool === "OTHER" ? customAtoName.trim() : flightSchool;
-  const registrationCheck = UserManager.isSchoolRegisteredByAdmin(currentSchoolTarget);
-  const isSchoolRegistered = registrationCheck.isRegistered;
-  const registeredSchoolsList = UserManager.getRegisteredSchools();
+  // Sync latest registered schools from server when modal opens
+  const [registeredSchoolsList, setRegisteredSchoolsList] = useState(() => UserManager.getRegisteredSchools());
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setRegisteredSchoolsList(UserManager.getRegisteredSchools());
+    UserManager.fetchUsersFromServer().then(() => {
+      setRegisteredSchoolsList(UserManager.getRegisteredSchools());
+    });
+  }, [isOpen]);
+
+  // Compute registered school check (strictly false until the student chooses a school registered on the platform)
+  const currentSchoolTarget =
+    !flightSchool || flightSchool === "Independent / Self-Study"
+      ? ""
+      : flightSchool === "OTHER"
+      ? customAtoName.trim()
+      : flightSchool;
+  const registrationCheck = currentSchoolTarget
+    ? UserManager.isSchoolRegisteredByAdmin(currentSchoolTarget)
+    : { isRegistered: false as const };
+  const isSchoolRegistered = Boolean(currentSchoolTarget && registrationCheck.isRegistered);
 
   // ATO Specific Form Fields
   const [atoSchoolName, setAtoSchoolName] = useState("");
@@ -241,6 +259,9 @@ export function SignUpModal({
         }
       }
       setErrorMessage(null);
+      setFlightSchool("");
+      setCustomAtoName("");
+      setIsRequestingSchoolSeat(false);
       setStep("SELECT_PLAN");
       setInternalIsOpen(true);
     };
@@ -296,6 +317,17 @@ export function SignUpModal({
     if (!password.trim() || password.trim().length < 6) {
       setErrorMessage("Password must be at least 6 characters long.");
       return;
+    }
+
+    if (selectedPlan.category === "STUDENT") {
+      if (!flightSchool) {
+        setErrorMessage("Please select which flight school you are a part of (or choose Independent / Self-Study).");
+        return;
+      }
+      if (flightSchool === "OTHER" && !customAtoName.trim()) {
+        setErrorMessage("Please enter the name of your flight school.");
+        return;
+      }
     }
 
     const cleanEmail = email.trim().toLowerCase();
@@ -364,6 +396,7 @@ export function SignUpModal({
           });
 
           ProfileManager.setActiveProfile(studentProfile);
+          NewUserTourManager.prepareLoginSession(studentProfile);
 
           setCreatedSummary({
             accountType: "STUDENT",
@@ -410,6 +443,7 @@ export function SignUpModal({
 
           // Set active student session
           ProfileManager.setActiveProfile(studentProfile);
+          NewUserTourManager.prepareLoginSession(studentProfile);
 
           setCreatedSummary({
             accountType: "STUDENT",
@@ -462,6 +496,7 @@ export function SignUpModal({
 
         // Sign in as ATO Manager (Primary Flight School Account)
         ProfileManager.setActiveProfile(atoProfile);
+        NewUserTourManager.prepareLoginSession(atoProfile);
 
         setCreatedSummary({
           accountType: "FLIGHT_SCHOOL",
@@ -604,7 +639,7 @@ export function SignUpModal({
                   <>
                     <GraduationCap className="w-5 h-5 text-cyan-600 flex-shrink-0 mt-0.5" />
                     <div className="leading-relaxed">
-                      <strong className="font-bold text-cyan-900 dark:text-cyan-100">Independent Student Pilot Account:</strong> Selecting a Student Pass creates an account exclusively for student study, exam simulations, and AI Ground Tutoring. <strong>No flight school or admin portals are created or associated.</strong>
+                      <strong className="font-bold text-cyan-900 dark:text-cyan-100">Independent Student Pilot Account:</strong> Selecting a Student Pass creates an account exclusively for student study, exam simulations, and RAG Ground Tutor access. <strong>No flight school or admin portals are created or associated.</strong>
                     </div>
                   </>
                 ) : (
@@ -741,7 +776,7 @@ export function SignUpModal({
                 <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950 dark:bg-emerald-950/30 dark:border-emerald-800 dark:text-emerald-200 text-xs flex items-start gap-2.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
                   <div className="leading-relaxed">
-                    <strong>Student Cadet Registration:</strong> You are creating an independent student pilot account with full exam simulation and AI tutor capabilities. <strong>Strictly no administrative or ATO accounts will be associated.</strong>
+                    <strong>Student Cadet Registration:</strong> You are creating an independent student pilot account with full exam simulation and RAG Ground Tutor capabilities. <strong>Strictly no administrative or ATO accounts will be associated.</strong>
                   </div>
                 </div>
               ) : (
@@ -848,22 +883,30 @@ export function SignUpModal({
                   <>
                     <div className="sm:col-span-2">
                       <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                        Enrolled Flight School (ATO)
+                        Which Flight School (ATO) are you a part of? *
                       </label>
                       <select
+                        required
                         value={flightSchool}
                         onChange={(e) => {
                           const val = e.target.value;
                           setFlightSchool(val);
+                          if (!val || val === "Independent / Self-Study") {
+                            setIsRequestingSchoolSeat(false);
+                            return;
+                          }
                           const target = val === "OTHER" ? customAtoName.trim() : val;
-                          const check = UserManager.isSchoolRegisteredByAdmin(target);
+                          const check = target
+                            ? UserManager.isSchoolRegisteredByAdmin(target)
+                            : { isRegistered: false };
                           setIsRequestingSchoolSeat(check.isRegistered);
                         }}
                         className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500 font-medium"
                       >
+                        <option value="">-- Select your Flight School (or Independent / Other) --</option>
                         {registeredSchoolsList.map((rs) => (
                           <option key={rs.name} value={rs.name}>
-                            {rs.name} (Accredited Partner • Seats Available)
+                            {rs.name}
                           </option>
                         ))}
                         {!registeredSchoolsList.some((s) => s.name.toLowerCase().includes("pretoria helicopter")) && (
@@ -878,9 +921,12 @@ export function SignUpModal({
                         {!registeredSchoolsList.some((s) => s.name.toLowerCase().includes("starlite")) && (
                           <option value="Starlite Aviation Training Academy [ATO 0056]">Starlite Aviation Training Academy [ATO 0056]</option>
                         )}
-                        <option value="Independent / Self-Study">Independent / Self-Study (No Enrolled School)</option>
+                        <option value="Independent / Self-Study">Independent / Self-Study (Not Enrolled at a Flight School)</option>
                         <option value="OTHER">Other Flight Academy (Enter Custom Name Below)</option>
                       </select>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                        Select the flight school you train with. If your school is registered on Rotorcraft Academy, sponsored seat options will appear automatically.
+                      </p>
                     </div>
 
                     {flightSchool === "OTHER" && (
@@ -895,7 +941,9 @@ export function SignUpModal({
                           onChange={(e) => {
                             const val = e.target.value;
                             setCustomAtoName(val);
-                            const check = UserManager.isSchoolRegisteredByAdmin(val.trim());
+                            const check = val.trim()
+                              ? UserManager.isSchoolRegisteredByAdmin(val.trim())
+                              : { isRegistered: false };
                             setIsRequestingSchoolSeat(check.isRegistered);
                           }}
                           placeholder="e.g. Durban Heli Academy"
@@ -904,8 +952,8 @@ export function SignUpModal({
                       </div>
                     )}
 
-                    {/* REGISTERED PARTNER SCHOOL SEAT REQUEST BANNER */}
-                    {isSchoolRegistered && (
+                    {/* REGISTERED PARTNER SCHOOL SEAT REQUEST BANNER — ONLY SHOWN IF SELECTED SCHOOL IS REGISTERED ON THE PLATFORM */}
+                    {isSchoolRegistered && registrationCheck.registeredSchool && (
                       <div className="sm:col-span-2 p-4 rounded-xl border-2 border-cyan-400 dark:border-cyan-600 bg-cyan-50/80 dark:bg-cyan-950/40 space-y-3 animate-fadeIn">
                         <div className="flex items-start gap-3">
                           <div className="p-2 rounded-xl bg-cyan-500 text-indigo-950 font-bold flex-shrink-0">

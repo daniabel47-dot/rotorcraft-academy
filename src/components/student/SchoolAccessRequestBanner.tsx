@@ -237,7 +237,7 @@ export function SchoolAccessRequestBanner({ student, onStatusChange }: SchoolAcc
                     </li>
                     <li className="flex items-start gap-2">
                       <span className="text-rose-500 font-bold">•</span>
-                      <span><strong>Cannot restrict your access:</strong> You retain full, unlimited access to practice mode, timed mocks, and the AI Ground Tutor.</span>
+                      <span><strong>Cannot restrict your access:</strong> You retain full, unlimited access to practice mode, timed mocks, and the RAG Ground Tutor.</span>
                     </li>
                   </ul>
                 </div>

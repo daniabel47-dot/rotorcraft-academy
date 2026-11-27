@@ -27,8 +27,9 @@ import { TelemetryManager } from "@/lib/telemetry";
 import { AdminNotificationManager, AdminNotification } from "@/lib/adminNotifications";
 import { StudentPerformanceDossierModal } from "@/components/dossier/StudentPerformanceDossierModal";
 import { AtoSubjectReportModal } from "@/components/ato/AtoSubjectReportModal";
+import { AddUsersPermissionRequestsBanner } from "@/components/ato/AddUsersPermissionRequestsBanner";
 import { SUBJECTS } from "@/lib/data/subjects";
-import { Clock, Check } from "lucide-react";
+import { Clock, Check, Send } from "lucide-react";
 
 export default function AtoDashboardPage() {
   const [students, setStudents] = React.useState<AtoStudentSummary[]>([]);
@@ -39,7 +40,17 @@ export default function AtoDashboardPage() {
   const [showAllSubjects, setShowAllSubjects] = React.useState(false);
   const [pendingRequests, setPendingRequests] = React.useState<AdminNotification[]>([]);
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
-  const canAddStudents = activeAto ? activeAto.canAddUsers !== false : true;
+  const canAddStudents = UserManager.canUserAddUsers(activeAto);
+
+  const handleRequestAddUsersFromDashboard = () => {
+    if (!activeAto?.id) return;
+    const updated = UserManager.requestAddUsersPermission(activeAto.id);
+    if (updated) {
+      setActiveAto(updated);
+      setToastMessage("Add-Users access request sent to your Super ATO for approval.");
+      setTimeout(() => setToastMessage(null), 5000);
+    }
+  };
 
   React.useEffect(() => {
     const sync = () => {
@@ -218,15 +229,20 @@ export default function AtoDashboardPage() {
               <Plus className="w-4 h-4" />
               <span>Invite New Cadet</span>
             </Link>
+          ) : activeAto.add_users_request_status === "PENDING" ? (
+            <span className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 font-bold text-xs border border-amber-300 dark:border-amber-700 font-mono">
+              <Clock className="w-3.5 h-3.5 text-amber-600 animate-pulse" />
+              <span>Add-Users Request Pending</span>
+            </span>
           ) : (
-            <Link
-              href="/ato/students"
-              title="Cadet enrollment is restricted for your ATO account (Cant add users)"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 font-bold text-xs border border-slate-300 dark:border-slate-700"
+            <button
+              type="button"
+              onClick={handleRequestAddUsersFromDashboard}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-300 font-bold text-xs transition-colors shadow-sm cursor-pointer"
             >
-              <Ban className="w-4 h-4 text-slate-400" />
-              <span>Cadet Enrollment (Locked)</span>
-            </Link>
+              <Send className="w-3.5 h-3.5" />
+              <span>Request Add-Users Access</span>
+            </button>
           )}
 
           <Link
@@ -238,6 +254,9 @@ export default function AtoDashboardPage() {
           </Link>
         </div>
       </div>
+
+      {/* Super ATO: Pending "Can Add Users" Permission Requests Banner */}
+      <AddUsersPermissionRequestsBanner actor={activeAto} />
 
       {/* Success Feedback Toast */}
       {toastMessage && (

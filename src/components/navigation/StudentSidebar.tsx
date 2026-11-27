@@ -69,7 +69,7 @@ export function StudentSidebar() {
     { name: "Practice Mode", href: "/student/practice", icon: BookOpenCheck, badge: "Instant" },
     { name: "SACAA Timed Mock", href: "/student/mock-exam", icon: Clock, badge: "75% Pass" },
     { name: "Weak Area Drill", href: "/student/weak-area-drill", icon: Target, badge: "Auto" },
-    { name: "AI Ground Tutor", href: "/student/ai-tutor", icon: Bot, isAi: true },
+    { name: "RAG Ground Tutor", href: "/student/ai-tutor", icon: Bot, isAi: true },
     { name: "Readiness Analytics", href: "/student/analytics", icon: BarChart3 },
     { name: "Access & Account", href: "/student/account", icon: User },
   ];
@@ -240,7 +240,7 @@ export function StudentSidebar() {
                 key={item.href}
                 href={item.href}
                 onClick={closeMobile}
-                title={`${item.name}${item.badge ? ` • ${item.badge}` : item.isAi ? " • AI RAG Tutor" : ""}`}
+                title={`${item.name}${item.badge ? ` • ${item.badge}` : item.isAi ? " • RAG Ground Tutor" : ""}`}
                 aria-label={item.name}
                 className={`w-11 h-11 mx-auto flex items-center justify-center rounded-xl transition-all relative group cursor-pointer ${
                   isActive

@@ -1,0 +1,22 @@
+{
+  "id": "usr_super_admin_dani",
+  "name": "Dani Abel",
+  "email": "daniabel47@gmail.com",
+  "role": "ADMIN",
+  "status": "ACTIVE",
+  "isDemo": false,
+  "isSuperAto": true,
+  "canAddUsers": true,
+  "flightSchool": "Rotorcraft Academy Operations HQ",
+  "avatarInitials": "DA",
+  "bio": "Rotorcraft Academy Platform Super Administrator.",
+  "access_expires_at": "2099-12-31T23:59:59Z",
+  "access_until_revoked": true,
+  "active_pass_type": "ADMIN",
+  "password": "142536",
+  "initialPassword": "142536",
+  "createdAt": "2026-11-27T00:00:00Z",
+  "hasCompletedTour": true,
+  "tourCompletedAt": "2026-11-27T13:51:43.108Z",
+  "lastLoginAt": "2026-11-27T13:51:43.110Z"
+}

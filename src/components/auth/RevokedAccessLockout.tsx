@@ -181,7 +181,7 @@ export function RevokedAccessLockout({
           <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-3">
             <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
             <div className="leading-relaxed">
-              <strong>Complete System Lockout Active:</strong> You cannot access practice examinations, mock test simulations, the AI flight tutor, syllabus performance analytics, or flight school rosters until an administrator reviews and extends your account access.
+              <strong>Complete System Lockout Active:</strong> You cannot access practice examinations, mock test simulations, the RAG Ground Tutor, syllabus performance analytics, or flight school rosters until an administrator reviews and extends your account access.
             </div>
           </div>
 

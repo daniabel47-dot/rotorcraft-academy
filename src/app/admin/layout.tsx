@@ -7,6 +7,7 @@ import { AdminNotificationBell } from "@/components/navigation/AdminNotification
 import { SidebarManager } from "@/lib/sidebarManager";
 import { UserManager } from "@/lib/userManager";
 import { ProfileManager } from "@/lib/profileManager";
+import { NewUserTour } from "@/components/tour/NewUserTour";
 import { Menu } from "lucide-react";
 
 export default function AdminLayout({
@@ -19,12 +20,17 @@ export default function AdminLayout({
 
   useEffect(() => {
     const checkAuth = () => {
+      UserManager.purgeLegacyDemoStorage();
       const current = UserManager.getCurrentUser() || ProfileManager.getProfile();
-      const isAdmin = current && current.role === "ADMIN";
+      if (!current || !current.id || !current.email) {
+        router.replace("/login");
+        return;
+      }
+      const isAdmin = current.role === "ADMIN";
 
       // Non-admins must NEVER access admin portal! Access strictly restricted to Admin profiles via /login.
       if (!isAdmin) {
-        if (current && current.role === "ATO_MANAGER") {
+        if (current.role === "ATO_MANAGER") {
           router.replace("/ato/dashboard");
         } else {
           router.replace("/student/dashboard");
@@ -85,6 +91,9 @@ export default function AdminLayout({
           </div>
         </main>
       </div>
+
+      {/* First-Login Interactive New-User Tour */}
+      <NewUserTour portalRole="ADMIN" />
     </div>
   );
 }

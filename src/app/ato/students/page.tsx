@@ -42,6 +42,7 @@ import {
 } from "lucide-react";
 import { formatScoreBg } from "@/lib/utils";
 import { UserTemplateGuideModal } from "@/components/admin/UserTemplateGuideModal";
+import { AddUsersPermissionRequestsBanner } from "@/components/ato/AddUsersPermissionRequestsBanner";
 import { downloadUserImportTemplate, parseCSVToRows } from "@/lib/userTemplate";
 
 const ALL_PPLH_SUBJECTS: { code: SubjectCode; name: string; shortName: string }[] = [
@@ -86,9 +87,12 @@ export default function AtoStudentsPage() {
   // User Import Template & Role Keys Guide Modal State
   const [isGuideModalOpen, setIsGuideModalOpen] = useState(false);
 
-  // Check current logged in ATO instructor & permission
+  // Check current logged in ATO instructor & permission (STRICT: must be explicitly true)
   const [activeAto, setActiveAto] = useState<UserProfile>(() => UserManager.getActiveAtoUser());
-  const canAddUsers = activeAto ? activeAto.canAddUsers !== false : true;
+  const canAddUsers = UserManager.canUserAddUsers(activeAto);
+  const isSuperAto = UserManager.isSuperAto(activeAto);
+  const [inviteAtoCanAddUsers, setInviteAtoCanAddUsers] = useState(false);
+  const [permissionRequestToast, setPermissionRequestToast] = useState<string | null>(null);
 
   // Seat Stats & Quota Management State
   const [seatStats, setSeatStats] = useState(() => UserManager.getAtoSeatStats(activeAto));
@@ -204,11 +208,19 @@ export default function AtoStudentsPage() {
   };
 
   const handleAcceptSeat = (student: UserProfile) => {
+    if (!UserManager.canUserAddUsers(activeAto)) {
+      alert("Access Denied: Your account does not have 'Can add users' permission.");
+      return;
+    }
     UserManager.acceptSeatRequest(student.id, activeAto);
     loadStudents();
   };
 
   const handleRejectSeat = (student: UserProfile) => {
+    if (!UserManager.canUserAddUsers(activeAto)) {
+      alert("Access Denied: Your account does not have 'Can add users' permission.");
+      return;
+    }
     const reason = prompt(
       `Enter reason for rejecting seat request from ${student.name}:`,
       "Flight school cadet cohort seat capacity reached"
@@ -216,6 +228,16 @@ export default function AtoStudentsPage() {
     if (reason === null) return;
     UserManager.rejectSeatRequest(student.id, reason);
     loadStudents();
+  };
+
+  const handleRequestAddUsersAccess = () => {
+    if (!activeAto?.id) return;
+    const updated = UserManager.requestAddUsersPermission(activeAto.id);
+    if (updated) {
+      setActiveAto(updated);
+      setPermissionRequestToast("Your request for 'Can add users' access has been sent to your Super ATO for approval.");
+      setTimeout(() => setPermissionRequestToast(null), 5000);
+    }
   };
 
   const handleSendAccessRequest = (student: UserProfile) => {
@@ -338,8 +360,9 @@ export default function AtoStudentsPage() {
         access_expires_at: new Date(Date.now() + 365 * 86400000).toISOString(),
         access_until_revoked: true,
         active_pass_type: "ATO_BUNDLE",
-        canAddUsers: true,
+        canAddUsers: inviteAtoCanAddUsers,
       }, activeAto);
+      setInviteAtoCanAddUsers(false);
 
       loadStudents();
 
@@ -633,17 +656,39 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setIsSeatIncreaseModalOpen(true)}
-            className="px-4 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-850 text-cyan-300 text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
-            title="Request additional student or ATO staff seats from Rotorcraft Superadmin"
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span>Request Seats</span>
-          </button>
+          {canAddUsers && (
+            <button
+              type="button"
+              onClick={() => setIsSeatIncreaseModalOpen(true)}
+              className="px-4 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-850 text-cyan-300 text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+              title="Request additional student or ATO staff seats from Rotorcraft Superadmin"
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Request Seats</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {/* Super ATO: Pending "Can Add Users" Permission Requests Banner */}
+      <AddUsersPermissionRequestsBanner actor={activeAto} onResolved={loadStudents} />
+
+      {/* Confirmation Toast for Add-Users Access Request */}
+      {permissionRequestToast && (
+        <div className="p-3.5 rounded-xl bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-300 dark:border-cyan-700 text-cyan-950 dark:text-cyan-100 text-xs font-bold flex items-center justify-between gap-2 animate-fadeIn">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-cyan-600 dark:text-cyan-400 flex-shrink-0" />
+            <span>{permissionRequestToast}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPermissionRequestToast(null)}
+            className="p-1 rounded-lg hover:bg-black/5 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Pending Seat Quota Increase Banner */}
       {activeAto.seat_increase_status === "PENDING" && (
@@ -692,40 +737,6 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
           </div>
         </div>
 
-        {/* Quick Demo Switcher between ATO with permission and ATO without permission - ONLY for demo ATO */}
-        {UserManager.isDemoUser(activeAto) && (
-          <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs">
-            <span className="text-[10px] uppercase font-bold text-slate-400 px-2">Switch ATO:</span>
-            <button
-              type="button"
-              onClick={() => {
-                UserManager.setActiveAtoUser("usr_ato_01");
-                setActiveAto(UserManager.getActiveAtoUser());
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                activeAto.id === "usr_ato_01"
-                  ? "bg-indigo-900 text-cyan-300 shadow-sm"
-                  : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              Capt. Thorne (Can add users)
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                UserManager.setActiveAtoUser("usr_ato_03");
-                setActiveAto(UserManager.getActiveAtoUser());
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                activeAto.id === "usr_ato_03"
-                  ? "bg-indigo-900 text-cyan-300 shadow-sm"
-                  : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              Gerhard Botha (Cant add users)
-            </button>
-          </div>
-        )}
       </div>
 
       {/* Invite Cadet / ATO Staff Box OR Inaccessible Locked Card */}
@@ -975,11 +986,29 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                 </div>
               </div>
             ) : (
-              <div className="p-3.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900 text-xs text-indigo-950 dark:text-indigo-200 flex items-start gap-2.5">
-                <ShieldCheck className="w-4 h-4 text-cyan-600 flex-shrink-0 mt-0.5" />
-                <p className="text-[11px] leading-relaxed">
-                  <strong>ATO Staff Authorization:</strong> This account receives Chief Flight Instructor &amp; Flight School supervisor privileges. They will be able to review cadet test metrics, audit study progress, and sign off SACAA clearance reports. (Consumes 1 of your 20 ATO seats).
-                </p>
+              <div className="space-y-3">
+                <div className="p-3.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900 text-xs text-indigo-950 dark:text-indigo-200 flex items-start gap-2.5">
+                  <ShieldCheck className="w-4 h-4 text-cyan-600 flex-shrink-0 mt-0.5" />
+                  <p className="text-[11px] leading-relaxed">
+                    <strong>ATO Staff Authorization:</strong> This account receives Flight Instructor &amp; Flight School supervisor privileges to review cadet test metrics, audit study progress, and sign off SACAA clearance reports. (Consumes 1 of your 20 ATO seats).
+                  </p>
+                </div>
+                <label className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 cursor-pointer text-xs">
+                  <input
+                    type="checkbox"
+                    checked={inviteAtoCanAddUsers}
+                    onChange={(e) => setInviteAtoCanAddUsers(e.target.checked)}
+                    className="w-4 h-4 rounded text-cyan-600 focus:ring-cyan-500 border-slate-300"
+                  />
+                  <div>
+                    <span className="font-bold text-slate-800 dark:text-slate-100 block">
+                      Allow this ATO staff member to add users (&ldquo;Can add users&rdquo;)
+                    </span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Leave unchecked for read-only instructor supervision. They can request access from a Super ATO later.
+                    </span>
+                  </div>
+                </label>
               </div>
             )}
 
@@ -1006,23 +1035,51 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
           </form>
         </div>
       ) : (
-        <div className="bg-red-500/10 dark:bg-red-950/40 rounded-2xl border-2 border-red-500/40 p-6 sm:p-8 text-center space-y-4 animate-fadeIn shadow-card">
-          <div className="w-14 h-14 rounded-2xl bg-red-100 dark:bg-red-950 text-red-600 dark:text-red-400 mx-auto flex items-center justify-center shadow-inner">
-            <Ban className="w-8 h-8" />
+        <div className="bg-slate-50 dark:bg-slate-900/80 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 animate-fadeIn shadow-xs">
+          <div className="flex items-start gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-rose-100 dark:bg-rose-950/80 text-rose-600 dark:text-rose-400 flex items-center justify-center flex-shrink-0 border border-rose-200 dark:border-rose-800">
+              <Lock className="w-5 h-5" />
+            </div>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                  Adding Users Requires Super ATO Authorization
+                </h3>
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-rose-100 dark:bg-rose-900/70 text-rose-800 dark:text-rose-200">
+                  CANT ADD USERS
+                </span>
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
+                Your account (<strong>{activeAto.name}</strong>) does not have permission to add or enroll users. Request access below and your flight school&apos;s Super ATO can approve it immediately.
+              </p>
+              {activeAto.add_users_request_status === "DENIED" && (
+                <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                  Previous request was declined{activeAto.add_users_denied_by ? ` by ${activeAto.add_users_denied_by}` : ""}. You may submit a new request if needed.
+                </p>
+              )}
+            </div>
           </div>
-          <div className="max-w-md mx-auto space-y-1.5">
-            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200">
-              ACCESS LEVEL: CANT ADD USERS
-            </span>
-            <h3 className="text-lg font-black text-slate-900 dark:text-white">
-              Student / Cadet Enrollment Inaccessible
-            </h3>
-            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              Your ATO account (<strong>{activeAto.name}</strong>) has the <strong>&quot;Cant add users&quot;</strong> permission level. You cannot access the student/cadet enrollment form or provision new flight school credentials.
-            </p>
-          </div>
-          <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-red-300 dark:border-red-800/80 text-xs text-red-700 dark:text-red-300 max-w-sm mx-auto font-semibold">
-            Contact your Operations Super Admin to enable student/cadet provisioning privileges for this ATO.
+
+          <div className="flex-shrink-0 self-stretch sm:self-center flex items-center">
+            {activeAto.add_users_request_status === "PENDING" ? (
+              <span className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-100 dark:bg-amber-950/70 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-xs font-bold font-mono">
+                <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 animate-pulse" />
+                <span>Request Pending Super ATO Approval</span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={handleRequestAddUsersAccess}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-black text-xs shadow-sm transition-all cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>
+                  {activeAto.add_users_request_status === "DENIED"
+                    ? "Request Add-Users Access Again"
+                    : "Request Add-Users Access from Super ATO"}
+                </span>
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -1061,7 +1118,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs space-y-1.5 font-mono">
                 <div className="flex items-center justify-between">
                   <span className="text-slate-500 dark:text-slate-400">FROM:</span>
-                  <span className="font-bold text-slate-900 dark:text-slate-100">{dispatchedEmail.atoName} &lt;cfi@pretoriahelicopters.co.za&gt;</span>
+                  <span className="font-bold text-slate-900 dark:text-slate-100">{dispatchedEmail.atoName} &lt;{activeAto.email || "cfi@rotorcraftacademy.co.za"}&gt;</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-slate-500 dark:text-slate-400">TO:</span>
@@ -1126,7 +1183,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
 
                 <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
                   <p>Safe flying & rotary theory excellence,</p>
-                  <p className="font-semibold text-slate-800 dark:text-slate-200">Pretoria Helicopter Training Academy Flight Deck</p>
+                  <p className="font-semibold text-slate-800 dark:text-slate-200">{dispatchedEmail.atoName} Flight Deck</p>
                 </div>
               </div>
             </div>
@@ -1154,8 +1211,8 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
         </ModalPortal>
       )}
 
-      {/* Cadet Seat Allocation Requests (Pending School Approval) */}
-      {seatRequests.length > 0 && (
+      {/* Cadet Seat Allocation Requests (Pending School Approval) — Only visible if authorized to add users */}
+      {canAddUsers && seatRequests.length > 0 && (
         <div className="bg-canvas-pure dark:bg-slate-900 rounded-2xl border-2 border-cyan-400 dark:border-cyan-600 p-5 sm:p-6 shadow-sm space-y-4 animate-fadeIn">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
@@ -1607,11 +1664,11 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                         ATO_MANAGER
                       </span>
                       <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
-                        staff.canAddUsers !== false
+                        UserManager.canUserAddUsers(staff)
                           ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800"
                           : "bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800"
                       }`}>
-                        {staff.canAddUsers !== false ? "Can add users" : "Cant add users"}
+                        {UserManager.canUserAddUsers(staff) ? "Can add users" : "Cant add users"}
                       </span>
                     </div>
                     <div className="text-xs text-slate-500 font-mono mt-1 flex flex-wrap items-center gap-3">
@@ -1624,7 +1681,27 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2.5">
+                  {isSuperAto && !isCurrent && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (UserManager.canUserAddUsers(staff)) {
+                          UserManager.updateUser(staff.id, { canAddUsers: false });
+                        } else {
+                          UserManager.approveAddUsersPermission(staff.id, activeAto);
+                        }
+                        loadStudents();
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                        UserManager.canUserAddUsers(staff)
+                          ? "border-rose-300 dark:border-rose-800 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300"
+                          : "border-emerald-300 dark:border-emerald-800 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300"
+                      }`}
+                    >
+                      {UserManager.canUserAddUsers(staff) ? "Revoke Add-Users" : "Grant Add-Users"}
+                    </button>
+                  )}
                   <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-lg border border-emerald-300 dark:border-emerald-800">
                     Active Pass
                   </span>

@@ -1,64 +1,170 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { 
-  Bot, 
-  Send, 
-  Sparkles, 
-  BookOpen, 
-  AlertCircle, 
+import {
+  Send,
+  Sparkles,
+  BookOpen,
+  AlertCircle,
   ShieldCheck,
-  Ban
+  Ban,
+  Filter,
+  RotateCcw,
+  CheckCircle2,
+  Clock,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { KnowledgeBaseManager } from "@/lib/ragKnowledgeStore";
 import { ProfileManager } from "@/lib/profileManager";
 import { TelemetryManager } from "@/lib/telemetry";
-import { AiTutorQueryResponse } from "@/types";
+import { SUBJECTS } from "@/lib/data/subjects";
+import {
+  AiTutorQueryResponse,
+  GroundedSourceCitation,
+  GroundingSupportSpan,
+  SubjectCode,
+  TutorChatTurn,
+} from "@/types";
+import { GroundedResponseView } from "@/components/tutor/GroundedResponseView";
 
 interface Message {
   id: string;
   sender: "user" | "tutor";
   text: string;
   citations?: string[];
+  sourceCitations?: GroundedSourceCitation[];
+  groundingSupports?: GroundingSupportSpan[];
   refusal?: boolean;
+  subjectFilter?: SubjectCode | "ALL";
+}
+
+interface KnowledgeStatus {
+  configured: boolean;
+  engine: "GEMINI_FILE_SEARCH" | "LOCAL_FALLBACK";
+  totalSubjects: number;
+  indexedSubjects: string[];
+  missingSubjects: string[];
+  textbooks: {
+    subjectCode: string;
+    subjectName: string;
+    displayName: string;
+    fileName: string;
+    fileSizeBytes: number;
+  }[];
+}
+
+const STARTER_QUESTIONS: { label: string; subject: SubjectCode | "ALL"; prompt: string }[] = [
+  {
+    label: "SACAA PPL(H) Medical & Licensing",
+    subject: "ALW_H",
+    prompt: "What are the SACAA medical and licensing validity requirements for a PPL(H) pilot?",
+  },
+  {
+    label: "Carburettor Icing & Piston Systems",
+    subject: "ATG_H",
+    prompt: "How does carburettor icing form in a helicopter piston engine and what are the signs?",
+  },
+  {
+    label: "Density Altitude & Hover Performance",
+    subject: "FPP_H",
+    prompt: "How does high density altitude affect helicopter HIGE and HOGE hover performance?",
+  },
+  {
+    label: "Hypoxia & Vestibular Illusions",
+    subject: "HP_H",
+    prompt: "What are the main types of hypoxia and how do they affect a helicopter pilot?",
+  },
+];
+
+function buildWelcomeMessage(indexedCount: number, totalCount: number): Message {
+  return {
+    id: "init",
+    sender: "tutor",
+    text: `Hello! I am your Rotorcraft Academy RAG Ground Tutor.
+
+I am strictly grounded in your uploaded SACAA-approved PPL(H) helicopter textbooks (${indexedCount} of ${totalCount} subject textbooks currently indexed). Every answer is verified directly against textbook passages with clickable inline citations so you can inspect the exact source quote.
+
+Ask me any helicopter ground school question below — or pick a specific subject filter to narrow your study session.`,
+    citations: [
+      `Active Corpus: ${indexedCount} of ${totalCount} SACAA PPL(H) Approved Textbooks (Strict Textbook-Only Mode)`,
+    ],
+  };
 }
 
 export default function AiTutorDedicatedPage() {
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: "init",
-      sender: "tutor",
-      text: `Hello! I am your Rotorcraft Academy Ground School AI Assistant. 
-
-My operating architecture is strictly grounded within verified helicopter publications:
-• FAA Helicopter Flying Handbook (FAA-H-8083-21B)
-• South African Civil Aviation Authority (SACAA) PPL(H) Syllabi
-• Robinson R22 & R44 Pilot's Operating Handbooks (POH)
-• Admin Ingested Rotorcraft Flight Manuals (RFM)
-
-Ask me any technical or aerodynamic helicopter question. Every response includes verified textbook citations.`,
-      citations: ["Source: FAA Helicopter Flying Handbook (FAA-H-8083-21B) & SACAA Syllabi"],
-    },
-  ]);
+  const [kbStatus, setKbStatus] = useState<KnowledgeStatus | null>(null);
+  const [selectedSubject, setSelectedSubject] = useState<SubjectCode | "ALL">("ALL");
+  const [showSourcesPanel, setShowSourcesPanel] = useState(false);
+  const [messages, setMessages] = useState<Message[]>([buildWelcomeMessage(6, 8)]);
   const [inputText, setInputText] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const handleSend = async (customText?: string) => {
-    const textToSend = customText || inputText;
-    if (!textToSend.trim() || loading) return;
+  const chatEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/knowledge-base")
+      .then((res) => res.json())
+      .then((data: KnowledgeStatus) => {
+        if (!active) return;
+        setKbStatus(data);
+        const count = data.indexedSubjects?.length || 0;
+        const total = data.totalSubjects || 8;
+        if (count > 0) {
+          setMessages((prev) =>
+            prev.length === 1 && prev[0].id === "init"
+              ? [buildWelcomeMessage(count, total)]
+              : prev
+          );
+        }
+      })
+      .catch(() => {
+        // graceful fallback
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, loading]);
+
+  const handleResetChat = () => {
+    const count = kbStatus?.indexedSubjects?.length || 6;
+    const total = kbStatus?.totalSubjects || 8;
+    setMessages([buildWelcomeMessage(count, total)]);
+  };
+
+  const handleSend = async (customText?: string, overrideSubject?: SubjectCode | "ALL") => {
+    const textToSend = (customText ?? inputText).trim();
+    if (!textToSend || loading) return;
+
+    const effectiveSubject = overrideSubject ?? selectedSubject;
+    if (overrideSubject) setSelectedSubject(overrideSubject);
 
     const userMsg: Message = {
       id: Date.now().toString(),
       sender: "user",
       text: textToSend,
+      subjectFilter: effectiveSubject,
     };
+
+    // Build multi-turn conversation history (excluding the static welcome banner)
+    const history: TutorChatTurn[] = messages
+      .filter((m) => m.id !== "init")
+      .slice(-8)
+      .map((m) => ({
+        role: m.sender === "user" ? "user" : "tutor",
+        text: m.text,
+      }));
 
     setMessages((prev) => [...prev, userMsg]);
     if (!customText) setInputText("");
     setLoading(true);
 
-    // Record bot interaction into cadet study telemetry
     try {
       const p = ProfileManager.getProfile();
       if (p?.id) TelemetryManager.recordBotInteraction(p.id);
@@ -73,6 +179,8 @@ Ask me any technical or aerodynamic helicopter question. Every response includes
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           userPrompt: textToSend,
+          subjectCode: effectiveSubject === "ALL" ? undefined : effectiveSubject,
+          conversationHistory: history,
           customChunks,
         }),
       });
@@ -84,17 +192,20 @@ Ask me any technical or aerodynamic helicopter question. Every response includes
         sender: "tutor",
         text: data.answer,
         citations: data.citations,
+        sourceCitations: data.source_citations,
+        groundingSupports: data.grounding_supports,
         refusal: data.refusal,
+        subjectFilter: data.active_subject_filter,
       };
 
       setMessages((prev) => [...prev, tutorMsg]);
-    } catch (err) {
+    } catch {
       setMessages((prev) => [
         ...prev,
         {
           id: (Date.now() + 1).toString(),
           sender: "tutor",
-          text: "I am restricted to answering questions directly covered within the verified PPL(H) ground school syllabus and manuals. Please consult your flight instructor for further guidance on this topic.",
+          text: "I am restricted to answering questions directly covered within the uploaded SACAA PPL(H) approved textbooks. Please try again or consult your flight instructor for further guidance on this topic.",
           refusal: true,
         },
       ]);
@@ -113,7 +224,7 @@ Ask me any technical or aerodynamic helicopter question. Every response includes
         </div>
         <h2 className="text-xl font-black text-indigo-950 dark:text-white">Ground School Access Revoked</h2>
         <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-          Your AI Ground School Tutor access has been revoked by flight administration.
+          Your RAG Ground Tutor access has been revoked by flight administration.
           {profile.statusReason && (
             <span className="block mt-2 italic font-semibold text-red-700 dark:text-red-400">
               Reason: &quot;{profile.statusReason}&quot;
@@ -135,42 +246,156 @@ Ask me any technical or aerodynamic helicopter question. Every response includes
     );
   }
 
+  const indexedSet = new Set(kbStatus?.indexedSubjects || []);
+  const indexedCount = kbStatus?.indexedSubjects?.length ?? 6;
+  const totalCount = kbStatus?.totalSubjects ?? 8;
+
   return (
-    <div className="space-y-6 animate-fadeIn pb-12 max-w-4xl mx-auto">
+    <div className="space-y-5 animate-fadeIn pb-12 max-w-5xl mx-auto">
       {/* Top Banner */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 p-6 shadow-card flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-cyan-100 text-cyan-900 uppercase">
-              Closed RAG Architecture
-            </span>
-            <span className="text-xs text-slate-400">•</span>
-            <span className="text-xs text-slate-500 font-medium">Zero Hallucination Ground School Assistant</span>
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 p-5 sm:p-6 shadow-card space-y-4">
+        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 mb-1">
+              <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-cyan-100 text-cyan-900 uppercase">
+                Strict Textbook RAG
+              </span>
+              <span className="text-xs text-slate-400">•</span>
+              <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                Zero-Hallucination SACAA PPL(H) Ground Tutor
+              </span>
+            </div>
+            <h1 className="text-2xl font-black text-indigo-950 dark:text-white tracking-tight">
+              RAG Ground Tutor
+            </h1>
           </div>
-          <h1 className="text-2xl font-black text-indigo-950 dark:text-white tracking-tight">
-            Grounded AI Ground School Tutor
-          </h1>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setShowSourcesPanel((prev) => !prev)}
+              className="px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-300 font-semibold flex items-center gap-1.5 hover:bg-emerald-100/70 transition-colors cursor-pointer"
+            >
+              <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <span>
+                {indexedCount} of {totalCount} SACAA Textbooks Loaded
+              </span>
+              {showSourcesPanel ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleResetChat}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-1.5 transition-colors cursor-pointer"
+              title="Start a new study chat"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>New Chat</span>
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-300 font-semibold flex items-center gap-1.5">
-            <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            <span>FAA & SACAA Vector Knowledge Loaded</span>
+        {/* Collapsible Indexed Textbooks Drawer */}
+        {showSourcesPanel && (
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 animate-fadeIn">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2 flex items-center gap-1.5">
+              <BookOpen className="w-3.5 h-3.5 text-cyan-600" />
+              <span>SACAA PPL(H) Approved Textbook Corpus</span>
+            </div>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
+              {SUBJECTS.map((subj) => {
+                const isLoaded = kbStatus ? indexedSet.has(subj.code) : subj.code !== "POF_H" && subj.code !== "COM_H";
+                return (
+                  <div
+                    key={subj.code}
+                    className={`p-2.5 rounded-xl border text-xs flex items-start gap-2 ${
+                      isLoaded
+                        ? "bg-emerald-50/50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800"
+                        : "bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 opacity-75"
+                    }`}
+                  >
+                    {isLoaded ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0 mt-0.5" />
+                    ) : (
+                      <Clock className="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" />
+                    )}
+                    <div className="min-w-0">
+                      <div className="font-mono text-[10px] font-bold text-indigo-900 dark:text-cyan-300">
+                        {subj.code}
+                      </div>
+                      <div className="font-semibold text-[11px] text-slate-800 dark:text-slate-200 truncate">
+                        {subj.shortName}
+                      </div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                        {isLoaded ? "Indexed & searchable" : "Textbook pending upload"}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
+        )}
+
+        {/* Subject Filter Bar */}
+        <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mr-1">
+            <Filter className="w-3.5 h-3.5 text-cyan-600" />
+            <span>Scope:</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setSelectedSubject("ALL")}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+              selectedSubject === "ALL"
+                ? "bg-indigo-900 text-cyan-300 shadow-xs"
+                : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
+            }`}
+          >
+            All Loaded Textbooks ({indexedCount})
+          </button>
+
+          {SUBJECTS.map((subj) => {
+            const isLoaded = kbStatus ? indexedSet.has(subj.code) : subj.code !== "POF_H" && subj.code !== "COM_H";
+            const isActive = selectedSubject === subj.code;
+            return (
+              <button
+                key={subj.code}
+                type="button"
+                onClick={() => setSelectedSubject(subj.code)}
+                title={isLoaded ? `Focus on ${subj.name} textbook` : `${subj.name} textbook pending upload`}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer flex items-center gap-1 ${
+                  isActive
+                    ? "bg-cyan-600 text-white shadow-xs"
+                    : isLoaded
+                    ? "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-cyan-50 dark:hover:bg-slate-700"
+                    : "bg-slate-50 dark:bg-slate-800/40 text-slate-400 dark:text-slate-500 border border-dashed border-slate-200 dark:border-slate-700"
+                }`}
+              >
+                <span className="font-mono text-[10px]">{subj.code}</span>
+                {!isLoaded && <span className="text-[9px]">(Pending)</span>}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Main Chat Panel (Clean, Full-Width) */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-card flex flex-col h-[700px] overflow-hidden">
+      {/* Main Chat Panel */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-card flex flex-col h-[680px] overflow-hidden">
         {/* Chat Stream */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-4">
+        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4">
           {messages.map((m) => (
             <div
               key={m.id}
               className={`flex flex-col ${m.sender === "user" ? "items-end" : "items-start"}`}
             >
               <div
-                className={`max-w-[85%] rounded-2xl p-4 text-xs sm:text-sm leading-relaxed ${
+                className={`max-w-[88%] rounded-2xl p-4 text-xs sm:text-sm leading-relaxed ${
                   m.sender === "user"
                     ? "bg-indigo-900 text-white rounded-br-none shadow-xs"
                     : m.refusal
@@ -178,6 +403,12 @@ Ask me any technical or aerodynamic helicopter question. Every response includes
                     : "bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-bl-none shadow-xs"
                 }`}
               >
+                {m.sender === "user" && m.subjectFilter && m.subjectFilter !== "ALL" && (
+                  <div className="mb-1 text-[10px] font-mono text-cyan-300 uppercase">
+                    Filtered: {m.subjectFilter}
+                  </div>
+                )}
+
                 {m.refusal && (
                   <div className="flex items-center gap-1.5 text-amber-800 dark:text-amber-300 font-bold mb-2">
                     <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
@@ -185,34 +416,67 @@ Ask me any technical or aerodynamic helicopter question. Every response includes
                   </div>
                 )}
 
-                <div className="whitespace-pre-line">{m.text}</div>
-
-                {m.citations && m.citations.length > 0 && (
-                  <div className="mt-3 pt-2.5 border-t border-slate-200 dark:border-slate-700 text-xs space-y-1">
-                    <div className="font-bold text-cyan-700 dark:text-cyan-400 flex items-center gap-1 uppercase tracking-wider text-[10px]">
-                      <BookOpen className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-                      <span>Source Manual Citation</span>
-                    </div>
-                    {m.citations.map((c, idx) => (
-                      <div
-                        key={idx}
-                        className="font-mono text-[11px] text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 p-1.5 rounded border border-slate-200 dark:border-slate-700"
-                      >
-                        {c}
-                      </div>
-                    ))}
-                  </div>
+                {m.sender === "tutor" ? (
+                  <GroundedResponseView
+                    text={m.text}
+                    citations={m.citations}
+                    sourceCitations={m.sourceCitations}
+                    groundingSupports={m.groundingSupports}
+                  />
+                ) : (
+                  <div className="whitespace-pre-line">{m.text}</div>
                 )}
               </div>
             </div>
           ))}
 
+          {/* Quick Starter Prompts on fresh chat */}
+          {messages.length === 1 && !loading && (
+            <div className="pt-2 space-y-2">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Try asking from your uploaded SACAA textbooks:
+              </div>
+              <div className="grid sm:grid-cols-2 gap-2">
+                {STARTER_QUESTIONS.map((q) => (
+                  <button
+                    key={q.label}
+                    type="button"
+                    onClick={() => handleSend(q.prompt, q.subject)}
+                    className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 hover:border-cyan-400 hover:bg-cyan-50/40 dark:hover:bg-slate-800 text-left transition-all cursor-pointer group"
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-900 text-cyan-300">
+                        {q.subject}
+                      </span>
+                      <span className="text-[10px] font-semibold text-cyan-700 dark:text-cyan-400 opacity-0 group-hover:opacity-100 transition-opacity">
+                        Ask →
+                      </span>
+                    </div>
+                    <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                      {q.label}
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 mt-0.5">
+                      {q.prompt}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {loading && (
             <div className="flex items-center gap-2 p-3 bg-slate-50 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 w-fit text-xs text-slate-600 dark:text-slate-300">
               <Sparkles className="w-4 h-4 text-cyan-500 animate-spin" />
-              <span>Searching FAA-H-8083-21B & SACAA syllabi embeddings...</span>
+              <span>
+                Searching{" "}
+                {selectedSubject === "ALL"
+                  ? "all uploaded SACAA PPL(H) textbooks"
+                  : `${selectedSubject} SACAA textbook`}{" "}
+                & verifying citations...
+              </span>
             </div>
           )}
+          <div ref={chatEndRef} />
         </div>
 
         {/* Input Box */}
@@ -228,7 +492,11 @@ Ask me any technical or aerodynamic helicopter question. Every response includes
               type="text"
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
-              placeholder="Ask about rotary aerodynamics, flight limits, or SACAA syllabus standards..."
+              placeholder={
+                selectedSubject === "ALL"
+                  ? "Ask any question from your SACAA PPL(H) textbooks..."
+                  : `Ask a question from the ${selectedSubject} SACAA textbook...`
+              }
               className="flex-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-xs sm:text-sm text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
             />
             <button
@@ -240,6 +508,12 @@ Ask me any technical or aerodynamic helicopter question. Every response includes
               <span className="hidden sm:inline">Ask Tutor</span>
             </button>
           </form>
+          <div className="mt-2 flex items-center justify-between text-[10px] text-slate-400">
+            <span>Click any numbered badge [1] inside a response to inspect the exact textbook passage.</span>
+            <span className="font-mono text-cyan-600 dark:text-cyan-400 font-semibold">
+              Strict Textbook-Only Mode
+            </span>
+          </div>
         </div>
       </div>
     </div>

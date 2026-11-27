@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useMemo, useEffect } from "react";
-import { MOCK_PERFORMANCE_HISTORY } from "@/lib/data/mockStore";
 import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
 import { QuestionBankManager } from "@/lib/questionBank";
 import { QuestionCard } from "@/components/exam/QuestionCard";

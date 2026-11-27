@@ -117,7 +117,7 @@ export default function AtoProgramPage() {
         "Full access to 8 SACAA PPL(H) subjects",
         "Dedicated ATO CFI Dashboard",
         "Automated Ground Readiness PDF Sign-Offs",
-        "Direct RAG AI Ground Tutor for all cadets",
+        "Direct RAG Ground Tutor for all cadets",
         "Cohort Average Pass Tracking",
       ],
       popular: false,

@@ -2,7 +2,7 @@ import { UserManager, DEMO_STUDENT_OR_ATO_IDS } from "@/lib/userManager";
 
 export interface AdminNotification {
   id: string;
-  type: 'PASS_EXPIRED' | 'PASS_EXPIRING_SOON' | 'FLAGGED_QUESTION' | 'CADET_ENROLLED' | 'EXTENSION_REQUEST' | 'SEAT_REQUEST' | 'ATO_SEAT_INCREASE_REQUEST';
+  type: 'PASS_EXPIRED' | 'PASS_EXPIRING_SOON' | 'FLAGGED_QUESTION' | 'CADET_ENROLLED' | 'EXTENSION_REQUEST' | 'SEAT_REQUEST' | 'ATO_SEAT_INCREASE_REQUEST' | 'ADD_USERS_PERMISSION_REQUEST';
   title: string;
   message: string;
   timestamp: string;
@@ -23,50 +23,29 @@ export interface AdminNotification {
 
 const ADMIN_NOTIFICATIONS_STORAGE_KEY = "rotorcraft_admin_notifications";
 
-export const INITIAL_ADMIN_NOTIFICATIONS: AdminNotification[] = [
-  {
-    id: "notif_exp_demo_01",
-    type: "PASS_EXPIRED",
-    title: "Pass Expired: Kagiso Molefe",
-    message: "Cadet Kagiso Molefe (k.molefe@starlite.co.za) reached 0 days remaining on ground school pass. Access automatically paused. ATO renewal required.",
-    timestamp: "2026-11-13T10:00:00Z",
-    read: false,
-    userId: "usr_student_05",
-    userName: "Kagiso Molefe",
-    userEmail: "k.molefe@starlite.co.za",
-    isDemo: true,
-  },
-];
+export const INITIAL_ADMIN_NOTIFICATIONS: AdminNotification[] = [];
 
 export class AdminNotificationManager {
   public static getAllStored(): AdminNotification[] {
-    if (typeof window === "undefined") return INITIAL_ADMIN_NOTIFICATIONS;
+    if (typeof window === "undefined") return [];
     try {
       const raw = localStorage.getItem(ADMIN_NOTIFICATIONS_STORAGE_KEY);
-      if (!raw) {
-        localStorage.setItem(ADMIN_NOTIFICATIONS_STORAGE_KEY, JSON.stringify(INITIAL_ADMIN_NOTIFICATIONS));
-        return INITIAL_ADMIN_NOTIFICATIONS;
+      if (!raw) return [];
+      const parsed: AdminNotification[] = JSON.parse(raw);
+      const cleaned = parsed.filter(
+        (n) => n && !n.id.includes("_demo") && !n.isDemo && !(n.userId && DEMO_STUDENT_OR_ATO_IDS.has(n.userId))
+      );
+      if (cleaned.length !== parsed.length) {
+        localStorage.setItem(ADMIN_NOTIFICATIONS_STORAGE_KEY, JSON.stringify(cleaned));
       }
-      return JSON.parse(raw);
+      return cleaned;
     } catch {
-      return INITIAL_ADMIN_NOTIFICATIONS;
+      return [];
     }
   }
 
-  public static getAll(options?: { includeDemo?: boolean }): AdminNotification[] {
-    const stored = this.getAllStored();
-    if (options?.includeDemo !== undefined) {
-      if (options.includeDemo) return stored;
-      return stored.filter((n) => !n.id.includes("_demo") && !(n.userId && DEMO_STUDENT_OR_ATO_IDS.has(n.userId)));
-    }
-
-    if (typeof window !== "undefined") {
-      const isDemo = UserManager.isDemoAdminActive();
-      if (!isDemo) {
-        return stored.filter((n) => !n.id.includes("_demo") && !(n.userId && DEMO_STUDENT_OR_ATO_IDS.has(n.userId)));
-      }
-    }
-    return stored;
+  public static getAll(_options?: { includeDemo?: boolean }): AdminNotification[] {
+    return this.getAllStored();
   }
 
   public static addNotification(notif: Omit<AdminNotification, "id" | "read">): AdminNotification {
@@ -81,6 +60,8 @@ export class AdminNotificationManager {
       ? list.filter((n) => !(n.userId === notif.userId && n.type === "EXTENSION_REQUEST"))
       : notif.type === "ATO_SEAT_INCREASE_REQUEST"
       ? list.filter((n) => !(n.userId === notif.userId && n.type === "ATO_SEAT_INCREASE_REQUEST"))
+      : notif.type === "ADD_USERS_PERMISSION_REQUEST"
+      ? list.filter((n) => !(n.userId === notif.userId && n.type === "ADD_USERS_PERMISSION_REQUEST"))
       : list;
 
     const newNotif: AdminNotification = {
@@ -189,5 +170,19 @@ export class AdminNotificationManager {
       localStorage.setItem(ADMIN_NOTIFICATIONS_STORAGE_KEY, JSON.stringify(updated));
       window.dispatchEvent(new Event("rotorcraft_admin_notifications_updated"));
     }
+  }
+
+  public static resolveAddUsersPermissionRequest(idOrUserId: string, status: 'APPROVED' | 'REJECTED' = 'APPROVED'): void {
+    const list = this.getAllStored();
+    const clean = (idOrUserId || "").trim().toLowerCase();
+    const updated = list.filter((n) => {
+      const isMatch = n.id === clean || (n.userId && n.userId.toLowerCase() === clean);
+      return !(isMatch && n.type === "ADD_USERS_PERMISSION_REQUEST");
+    });
+    if (typeof window !== "undefined") {
+      localStorage.setItem(ADMIN_NOTIFICATIONS_STORAGE_KEY, JSON.stringify(updated));
+      window.dispatchEvent(new Event("rotorcraft_admin_notifications_updated"));
+    }
+    void status;
   }
 }

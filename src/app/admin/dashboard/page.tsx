@@ -3,8 +3,6 @@
 import React from "react";
 import Link from "next/link";
 import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
-import { RAG_KNOWLEDGE_BASE } from "@/lib/data/ragKnowledgeBase";
-import { KnowledgeBaseManager } from "@/lib/ragKnowledgeStore";
 import { QuestionBankManager } from "@/lib/questionBank";
 import { UserManager } from "@/lib/userManager";
 import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
@@ -35,7 +33,8 @@ import {
 
 export default function AdminDashboardPage() {
   const [allQuestions, setAllQuestions] = React.useState<Question[]>(INITIAL_QUESTIONS);
-  const [totalChunks, setTotalChunks] = React.useState(RAG_KNOWLEDGE_BASE.length);
+  const [indexedBooks, setIndexedBooks] = React.useState<{ subjectCode: string; subjectName: string; fileName: string; fileSizeBytes: number }[]>([]);
+  const [totalSubjectsCount, setTotalSubjectsCount] = React.useState(8);
   const [allUsers, setAllUsers] = React.useState<UserProfile[]>([]);
   const [pendingFlags, setPendingFlags] = React.useState<FlaggedQuestionRecord[]>([]);
   const [resolvedFlags, setResolvedFlags] = React.useState<FlaggedQuestionRecord[]>([]);
@@ -56,7 +55,13 @@ export default function AdminDashboardPage() {
 
   React.useEffect(() => {
     const syncKnowledge = () => {
-      setTotalChunks(KnowledgeBaseManager.getAllChunks().length);
+      fetch("/api/knowledge-base")
+        .then((r) => r.json())
+        .then((d) => {
+          if (Array.isArray(d?.textbooks)) setIndexedBooks(d.textbooks);
+          if (typeof d?.totalSubjects === "number") setTotalSubjectsCount(d.totalSubjects);
+        })
+        .catch(() => {});
     };
     const syncQuestions = () => {
       setAllQuestions(QuestionBankManager.getAllQuestions({ includeDeactivated: true }));
@@ -72,6 +77,7 @@ export default function AdminDashboardPage() {
 
     syncKnowledge();
     syncQuestions();
+    UserManager.fetchUsersFromServer().then((u) => setAllUsers(u));
     syncUsers();
     syncFlags();
 
@@ -126,7 +132,7 @@ export default function AdminDashboardPage() {
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold text-xs transition-colors shadow-glow"
           >
             <Sparkles className="w-4 h-4 text-indigo-950" />
-            <span>AI Question Drafter</span>
+            <span>RAG Question Drafter</span>
           </Link>
           <Link
             href="/admin/questions"
@@ -154,14 +160,21 @@ export default function AdminDashboardPage() {
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-xl border border-canvas-border shadow-xs">
+        <Link
+          href="/admin/knowledge-base"
+          className="bg-white p-5 rounded-xl border border-canvas-border shadow-xs hover:border-cyan-500 transition-all block"
+        >
           <div className="flex items-center justify-between text-slate-500 text-xs mb-2">
-            <span>Vector RAG Chunks</span>
+            <span>SACAA Textbooks</span>
             <BookMarked className="w-4 h-4 text-indigo-900" />
           </div>
-          <div className="font-mono text-3xl font-black text-indigo-950">{totalChunks}</div>
-          <div className="text-[11px] text-slate-400 mt-1">FAA & SACAA Embeddings</div>
-        </div>
+          <div className="font-mono text-3xl font-black text-indigo-950">
+            {indexedBooks.length} / {totalSubjectsCount}
+          </div>
+          <div className="text-[11px] text-emerald-600 font-semibold mt-1">
+            Verified SACAA PDFs Indexed
+          </div>
+        </Link>
 
         <Link 
           href="/admin/users" 
@@ -488,36 +501,31 @@ export default function AdminDashboardPage() {
             </Link>
           </div>
 
-          <div className="space-y-3 text-xs">
-            <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between">
-              <div>
-                <div className="font-bold text-slate-900">FAA Helicopter Flying Handbook (FAA-H-8083-21B)</div>
-                <div className="text-[10px] text-slate-500 font-mono">Chapters 2, 3, 4, 6, 7, 10, 11, 12, 13 Indexed</div>
+          <div className="space-y-2.5 text-xs">
+            {indexedBooks.length === 0 ? (
+              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 text-slate-500 text-center">
+                Loading indexed SACAA PPL(H) textbooks...
               </div>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                ACTIVE
-              </span>
-            </div>
-
-            <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between">
-              <div>
-                <div className="font-bold text-slate-900">SACAA CAR & CATS Part 61 & 91 Standards</div>
-                <div className="text-[10px] text-slate-500 font-mono">Rules of the Air & Personnel Licensing</div>
-              </div>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                ACTIVE
-              </span>
-            </div>
-
-            <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between">
-              <div>
-                <div className="font-bold text-slate-900">Robinson R22 & R44 Pilot's Operating Handbooks</div>
-                <div className="text-[10px] text-slate-500 font-mono">Systems, Powerplant, Drivetrain & Performance</div>
-              </div>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                ACTIVE
-              </span>
-            </div>
+            ) : (
+              indexedBooks.map((book) => (
+                <div
+                  key={book.subjectCode}
+                  className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-900 truncate">
+                      {book.subjectCode} — {book.subjectName}
+                    </div>
+                    <div className="text-[10px] text-slate-500 font-mono truncate">
+                      {book.fileName} • {(book.fileSizeBytes / (1024 * 1024)).toFixed(1)} MB
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 flex-shrink-0">
+                    ACTIVE
+                  </span>
+                </div>
+              ))
+            )}
           </div>
         </div>
       </div>

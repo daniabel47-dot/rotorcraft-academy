@@ -68,13 +68,13 @@ export default function AdminQuestionGeneratorPage() {
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-cyan-100 text-cyan-900 uppercase">
-              AI Drafting Pipeline
+              RAG Drafting Pipeline
             </span>
             <span className="text-xs text-slate-400">•</span>
             <span className="text-xs text-slate-500 font-semibold">Human-in-the-Loop Review</span>
           </div>
           <h1 className="text-2xl font-black text-indigo-950 tracking-tight">
-            AI-Assisted Question Generator
+            RAG Question Generator
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
             Draft compliant, rotary-isolated examination questions conforming strictly to the PRD 5.1 JSON schema.

@@ -2,13 +2,15 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { StudentSidebar } from "@/components/navigation/StudentSidebar";
 import { ProfileManager } from "@/lib/profileManager";
+import { UserManager } from "@/lib/userManager";
 import { SidebarManager } from "@/lib/sidebarManager";
 import { ContactAtoModal } from "@/components/student/ContactAtoModal";
 import { UserProfile } from "@/types";
 import { RevokedAccessLockout } from "@/components/auth/RevokedAccessLockout";
+import { NewUserTour } from "@/components/tour/NewUserTour";
 import { PauseCircle, Ban, AlertTriangle, ShieldAlert, Menu, Clock } from "lucide-react";
 
 export default function StudentLayout({
@@ -16,14 +18,22 @@ export default function StudentLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const router = useRouter();
   const [profile, setProfile] = useState<UserProfile>(ProfileManager.getProfile());
+  const [isAuthorized, setIsAuthorized] = useState(false);
   const [isContactAtoOpen, setIsContactAtoOpen] = useState(false);
   const [contactAtoMode, setContactAtoMode] = useState<"REQUEST" | "SELF_CHECKOUT">("REQUEST");
 
   useEffect(() => {
     const sync = () => {
+      UserManager.purgeLegacyDemoStorage();
       const checked = ProfileManager.checkAndEnforcePassExpiry();
+      if (!checked || !checked.id || !checked.email) {
+        router.replace("/login");
+        return;
+      }
       setProfile(checked);
+      setIsAuthorized(true);
     };
     sync();
     window.addEventListener("rotorcraft_profile_updated", sync);
@@ -32,9 +42,12 @@ export default function StudentLayout({
       window.removeEventListener("rotorcraft_profile_updated", sync);
       window.removeEventListener("rotorcraft_users_updated", sync);
     };
-  }, []);
+  }, [router]);
 
   const pathname = usePathname();
+  if (!isAuthorized) {
+    return null;
+  }
   const status = profile.status || "ACTIVE";
   const isPaused = status === "PAUSED";
   const isRevoked = status === "REVOKED" || status === "SUSPENDED";
@@ -222,7 +235,7 @@ export default function StudentLayout({
                   </h2>
                   <p className="text-xs text-slate-600 dark:text-slate-300 mt-2 leading-relaxed">
                     {daysRemaining <= 0
-                      ? "Your pass countdown has reached 0 days. In accordance with flight academy governance, your examination engine and AI tutor access has been automatically paused."
+                      ? "Your pass countdown has reached 0 days. In accordance with flight academy governance, your examination engine and RAG Ground Tutor access has been automatically paused."
                       : (profile.statusReason || "Your study access is temporarily on hold.")}
                   </p>
                 </div>
@@ -257,6 +270,9 @@ export default function StudentLayout({
         onClose={() => setIsContactAtoOpen(false)} 
         initialMode={contactAtoMode} 
       />
+
+      {/* First-Login Interactive New-User Tour */}
+      <NewUserTour portalRole="STUDENT" user={profile} />
     </div>
   );
 }

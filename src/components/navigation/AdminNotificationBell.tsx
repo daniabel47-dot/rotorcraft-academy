@@ -227,7 +227,9 @@ export function AdminNotificationBell() {
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
                         <span className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                          notif.type === "SEAT_REQUEST"
+                          notif.type === "ADD_USERS_PERMISSION_REQUEST"
+                            ? "bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-700"
+                            : notif.type === "SEAT_REQUEST"
                             ? "bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300 border border-purple-300 dark:border-purple-700"
                             : notif.type === "EXTENSION_REQUEST"
                             ? "bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700"
@@ -235,7 +237,9 @@ export function AdminNotificationBell() {
                             ? "bg-red-100 dark:bg-red-950 text-red-800 dark:text-red-300"
                             : "bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300"
                         }`}>
-                          {notif.type === "SEAT_REQUEST"
+                          {notif.type === "ADD_USERS_PERMISSION_REQUEST"
+                            ? "ADD-USERS ACCESS"
+                            : notif.type === "SEAT_REQUEST"
                             ? "SEAT REQUEST"
                             : notif.type === "EXTENSION_REQUEST"
                             ? `REQUEST: ${notif.requestedPeriod || "+Days"}`
@@ -269,6 +273,43 @@ export function AdminNotificationBell() {
                       </span>
 
                       <div className="flex items-center gap-2">
+                        {/* 1-Click Approve / Deny for Add-Users Access Request (Super ATO / Super Admin) */}
+                        {notif.type === "ADD_USERS_PERMISSION_REQUEST" && notif.userId && (() => {
+                          const currentActor = UserManager.getCurrentUser();
+                          const canReview = currentActor && UserManager.isSuperAto(currentActor);
+                          if (!canReview) return null;
+                          return (
+                            <>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  UserManager.approveAddUsersPermission(notif.userId!, currentActor);
+                                  setToastNotification(`Approved "Can add users" access for ${notif.userName || "staff member"}.`);
+                                  setTimeout(() => setToastNotification(null), 4000);
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold transition-all cursor-pointer flex items-center gap-1 shadow-xs"
+                              >
+                                <Check className="w-3 h-3 stroke-[3]" />
+                                <span>Approve</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  UserManager.denyAddUsersPermission(notif.userId!, currentActor);
+                                  setToastNotification(`Denied "Can add users" access for ${notif.userName || "staff member"}.`);
+                                  setTimeout(() => setToastNotification(null), 4000);
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-bold transition-all cursor-pointer flex items-center gap-1 shadow-xs"
+                              >
+                                <X className="w-3 h-3 stroke-[3]" />
+                                <span>Deny</span>
+                              </button>
+                            </>
+                          );
+                        })()}
+
                         {/* Review Seat Request in User Management */}
                         {notif.type === "SEAT_REQUEST" && (
                           <Link

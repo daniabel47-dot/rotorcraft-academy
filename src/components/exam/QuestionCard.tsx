@@ -91,7 +91,7 @@ export function QuestionCard({
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-50 text-cyan-800 border border-cyan-300 hover:bg-cyan-100 transition-all shadow-xs"
             >
               <Bot className="w-3.5 h-3.5 text-cyan-600" />
-              <span>Ask AI Tutor</span>
+              <span>Ask RAG Ground Tutor</span>
             </button>
           )}
         </div>

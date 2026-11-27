@@ -1,0 +1,79 @@
+{
+  "storeDisplayName": "Rotorcraft Academy - SACAA PPL(H) Approved Textbooks",
+  "updatedAt": "2026-11-27T13:22:00.155Z",
+  "totalSubjects": 8,
+  "indexedSubjects": [
+    "ALW_H",
+    "ATG_H",
+    "FPP_H",
+    "HP_H",
+    "MET_H",
+    "NAV_H"
+  ],
+  "missingSubjects": [
+    "POF_H",
+    "COM_H"
+  ],
+  "textbooks": [
+    {
+      "subjectCode": "ALW_H",
+      "subjectName": "Air Law & Operational Procedures",
+      "displayName": "ALW_H - Air Law & Operational Procedures (SACAA PPL-H Textbook)",
+      "fileName": "ALW_H — Air Law.PDF",
+      "fileSizeBytes": 43172931,
+      "documentName": "fileSearchStores/rotorcraft-academy-sacaa-pp-uiwo4swnon7y/documents/alwh-air-law-operational-pr-8ikp96ye4gwc",
+      "state": "ACTIVE",
+      "indexedAt": "2026-11-27T13:17:01.024Z"
+    },
+    {
+      "subjectCode": "ATG_H",
+      "subjectName": "Aircraft Technical & General - Helicopter",
+      "displayName": "ATG_H - Aircraft Technical & General - Helicopter (SACAA PPL-H Textbook)",
+      "fileName": "ATG_H — Aircraft Technical & General.PDF",
+      "fileSizeBytes": 52538128,
+      "documentName": "fileSearchStores/rotorcraft-academy-sacaa-pp-uiwo4swnon7y/documents/atgh-aircraft-technical-gen-0wb31xc1kdz7",
+      "state": "ACTIVE",
+      "indexedAt": "2026-11-27T13:18:20.740Z"
+    },
+    {
+      "subjectCode": "FPP_H",
+      "subjectName": "Flight Planning & Performance - Helicopter",
+      "displayName": "FPP_H - Flight Planning & Performance - Helicopter (SACAA PPL-H Textbook)",
+      "fileName": "FPP_H — Flight Performance & Planning.PDF",
+      "fileSizeBytes": 37435576,
+      "documentName": "fileSearchStores/rotorcraft-academy-sacaa-pp-uiwo4swnon7y/documents/fpph-flight-planning-perfor-s2zcneanml0m",
+      "state": "ACTIVE",
+      "indexedAt": "2026-11-27T13:19:26.804Z"
+    },
+    {
+      "subjectCode": "HP_H",
+      "subjectName": "Human Performance",
+      "displayName": "HP_H - Human Performance (SACAA PPL-H Textbook)",
+      "fileName": "HP_H — Human Performance.PDF",
+      "fileSizeBytes": 22445130,
+      "documentName": "fileSearchStores/rotorcraft-academy-sacaa-pp-uiwo4swnon7y/documents/hph-human-performance-sacaa-07q8qfgy0wpp",
+      "state": "ACTIVE",
+      "indexedAt": "2026-11-27T13:20:08.825Z"
+    },
+    {
+      "subjectCode": "MET_H",
+      "subjectName": "Meteorology",
+      "displayName": "MET_H - Meteorology (SACAA PPL-H Textbook)",
+      "fileName": "MET_H — Meteorology.PDF",
+      "fileSizeBytes": 39302630,
+      "documentName": "fileSearchStores/rotorcraft-academy-sacaa-pp-uiwo4swnon7y/documents/meth-meteorology-sacaa-pplh-xbofwjzqr89k",
+      "state": "ACTIVE",
+      "indexedAt": "2026-11-27T13:21:11.084Z"
+    },
+    {
+      "subjectCode": "NAV_H",
+      "subjectName": "Navigation",
+      "displayName": "NAV_H - Navigation (SACAA PPL-H Textbook)",
+      "fileName": "NAV_H — Navigation.PDF",
+      "fileSizeBytes": 28517384,
+      "documentName": "fileSearchStores/rotorcraft-academy-sacaa-pp-uiwo4swnon7y/documents/navh-navigation-sacaa-pplh--i5rnfpmgyeqt",
+      "state": "ACTIVE",
+      "indexedAt": "2026-11-27T13:22:00.155Z"
+    }
+  ]
+}

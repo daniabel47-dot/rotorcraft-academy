@@ -24,7 +24,11 @@ function getTelemetryFile(userId: string) {
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    const userId = searchParams.get("userId") || "usr_student_01";
+    const userId = searchParams.get("userId");
+
+    if (!userId) {
+      return NextResponse.json({ sessions: [], subjectScores: EMPTY_SUBJECT_SCORES });
+    }
 
     const filePath = getTelemetryFile(userId);
     if (!fs.existsSync(filePath)) {
@@ -42,7 +46,10 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const userId = body.userId || (body.session && body.session.user_id) || "usr_student_01";
+    const userId = body.userId || (body.session && body.session.user_id);
+    if (!userId) {
+      return NextResponse.json({ error: "userId is required" }, { status: 400 });
+    }
 
     const filePath = getTelemetryFile(userId);
     let existingData: { sessions: TestSession[]; subjectScores?: any } = { sessions: [] };
@@ -54,7 +61,6 @@ export async function POST(request: Request) {
     }
 
     if (body.session) {
-      // Append or prepend new test session (preventing duplicate session_id)
       const existingIdx = existingData.sessions.findIndex((s) => s.session_id === body.session.session_id);
       if (existingIdx !== -1) {
         existingData.sessions[existingIdx] = body.session;

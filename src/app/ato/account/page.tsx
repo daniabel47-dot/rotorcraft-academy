@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { UserManager } from "@/lib/userManager";
+import { AddUsersPermissionRequestsBanner } from "@/components/ato/AddUsersPermissionRequestsBanner";
 import { UserProfile, SubjectCode, UserAccessStatus } from "@/types";
 import { 
   Building2, 
@@ -282,6 +283,14 @@ export default function AtoAccountPage() {
 
       {/* Header Banner */}
       <div className="max-w-6xl mx-auto space-y-6">
+        <AddUsersPermissionRequestsBanner
+          actor={activeAto}
+          onResolved={() => {
+            const refreshed = UserManager.getActiveAtoUser();
+            setActiveAto(refreshed);
+            setSeatStats(UserManager.getAtoSeatStats(refreshed));
+          }}
+        />
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
           <div>
             <div className="flex items-center gap-2">
@@ -1171,14 +1180,38 @@ export default function AtoAccountPage() {
                             </span>
                           </div>
                           <p className="text-[11px] text-slate-500 font-mono mt-0.5">
-                            {staff.email} • {staff.canAddUsers !== false ? "Can add users" : "Cant add users"} • {staff.cfiLicenseNumber || "SACAA-CPL-H"}
+                            {staff.email} • {UserManager.canUserAddUsers(staff) ? "Can add users" : "Cant add users"} • {staff.cfiLicenseNumber || "SACAA-CPL-H"}
                           </p>
                         </div>
                       </div>
 
-                      <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                        {staff.status || "ACTIVE"}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        {isSuperAto && !isPrimary && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (UserManager.canUserAddUsers(staff)) {
+                                UserManager.updateUser(staff.id, { canAddUsers: false });
+                                showToast(`Revoked 'Can add users' permission for ${staff.name}.`);
+                              } else {
+                                UserManager.approveAddUsersPermission(staff.id, activeAto);
+                                showToast(`Granted 'Can add users' permission to ${staff.name}.`);
+                              }
+                              setSeatStats(UserManager.getAtoSeatStats(activeAto));
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                              UserManager.canUserAddUsers(staff)
+                                ? "border-rose-300 dark:border-rose-800 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300"
+                                : "border-emerald-300 dark:border-emerald-800 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300"
+                            }`}
+                          >
+                            {UserManager.canUserAddUsers(staff) ? "Revoke Add-Users" : "Grant Add-Users"}
+                          </button>
+                        )}
+                        <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                          {staff.status || "ACTIVE"}
+                        </span>
+                      </div>
                     </div>
                   );
                 })}

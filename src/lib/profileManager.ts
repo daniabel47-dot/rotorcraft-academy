@@ -1,44 +1,26 @@
 import { UserProfile } from "@/types";
 import { AdminNotificationManager } from "@/lib/adminNotifications";
-import { UserManager } from "@/lib/userManager";
+import { UserManager, DEMO_USER_IDS } from "@/lib/userManager";
 
 const PROFILE_STORAGE_KEY = "rotorcraft_user_profile";
 const USERS_STORAGE_KEY = "rotorcraft_all_users";
 const THEME_STORAGE_KEY = "rotorcraft_theme_mode";
 
-// Default active student (Christiaan van der Merwe) set to 7 days remaining for demo of 10-day ATO warning
+// Clean unauthenticated fallback profile (no demo data)
 export const DEFAULT_STUDENT_PROFILE: UserProfile = {
-  id: "usr_student_01",
-  name: "Christiaan van der Merwe",
-  email: "c.vandermerwe@gmail.com",
+  id: "",
+  name: "Guest",
+  email: "",
   role: "STUDENT",
   status: "ACTIVE",
-  phone: "+27 82 555 9182",
-  splNumber: "SACAA-SPL-084920",
-  ato_id: "ATO_0184",
-  ato_name: "Pretoria Helicopter Training Academy",
-  flightSchool: "Pretoria Helicopter Training Academy [ATO 0184]",
-  primaryHelicopter: "Robinson R44 Raven II",
-  targetExamDate: "2026-12-15",
-  subjectExamDates: {
-    POF_H: new Date(Date.now() + 8 * 86400000).toISOString().split("T")[0],
-    ATG_H: new Date(Date.now() + 13 * 86400000).toISOString().split("T")[0],
-    FPP_H: new Date(Date.now() + 24 * 86400000).toISOString().split("T")[0],
-    ALW_H: new Date(Date.now() + 35 * 86400000).toISOString().split("T")[0],
-    MET_H: new Date(Date.now() + 45 * 86400000).toISOString().split("T")[0],
-    HP_H: new Date(Date.now() + 60 * 86400000).toISOString().split("T")[0],
-    NAV_H: new Date(Date.now() + 75 * 86400000).toISOString().split("T")[0],
-    COM_H: new Date(Date.now() + 90 * 86400000).toISOString().split("T")[0],
-  },
   themePreference: "light",
-  targetPassMark: 85,
-  avatarInitials: "CM",
-  bio: "PPL(H) rotary flight candidate preparing for SACAA ground theory examinations. Focus on Principles of Flight (PoF) and Flight Planning.",
-  access_expires_at: new Date(Date.now() + 7 * 86400000).toISOString(),
+  targetPassMark: 75,
+  avatarInitials: "GU",
+  access_expires_at: "",
   access_until_revoked: false,
-  active_pass_type: "FULL_ACCESS",
-  student_flight_hours: 24.5,
-  readiness_status: "APPROACHING",
+  active_pass_type: "",
+  student_flight_hours: 0,
+  readiness_status: "NOT_STARTED",
   canAddUsers: false,
 };
 
@@ -47,10 +29,12 @@ export class ProfileManager {
     return typeof window !== "undefined";
   }
 
-  /**
-   * Continuous calendar countdown based on access_expires_at and Date.now().
-   * Does NOT reset daily: strictly decreases with real-time progression.
-   */
+  public static hasAuthenticatedProfile(): boolean {
+    if (!this.isBrowser()) return false;
+    const p = this.getProfile();
+    return Boolean(p && p.id && p.email);
+  }
+
   public static getDaysRemaining(user?: UserProfile): number {
     const target = user || this.getProfile();
     if (!target.access_expires_at) return 0;
@@ -65,14 +49,11 @@ export class ProfileManager {
     return !!target.access_until_revoked;
   }
 
-  /**
-   * Continuously checks pass validity. When days remaining reaches 0:
-   * 1. Automatically pauses the student's access (status = 'PAUSED').
-   * 2. Sets statusReason requiring ATO renewal.
-   * 3. Dispatches high-priority notification to the admin console.
-   */
   public static checkAndEnforcePassExpiry(user?: UserProfile): UserProfile {
     const current = user || this.getProfile();
+    if (!current.id || !current.access_expires_at || current.access_until_revoked) {
+      return current;
+    }
     const daysRemaining = this.getDaysRemaining(current);
 
     if (daysRemaining <= 0 && current.status === "ACTIVE") {
@@ -118,9 +99,9 @@ export class ProfileManager {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && parsed.id && parsed.name) {
-          // Safeguard: Never allow usr_student_01 to be loaded with non-Christiaan credentials
-          if (parsed.id === "usr_student_01" && parsed.email && parsed.email.trim().toLowerCase() !== "c.vandermerwe@gmail.com") {
-            localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(DEFAULT_STUDENT_PROFILE));
+          // Purge any stale removed demo persona from browser storage
+          if (DEMO_USER_IDS.has(parsed.id) || parsed.isDemo) {
+            localStorage.removeItem(PROFILE_STORAGE_KEY);
             return DEFAULT_STUDENT_PROFILE;
           }
           if (parsed.role === "ADMIN") {
@@ -142,36 +123,42 @@ export class ProfileManager {
     }
   }
 
-  /**
-   * Strictly sets the active logged-in user profile without leaking previous user's mock data.
-   */
   public static setActiveProfile(user: UserProfile): UserProfile {
     if (!this.isBrowser()) return user;
     try {
       let initials = user.avatarInitials;
       if (!initials && user.name) {
         const parts = user.name.trim().split(/\s+/);
-        initials = parts.length >= 2 
+        initials = parts.length >= 2
           ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
           : user.name.slice(0, 2).toUpperCase();
       }
 
-      // Safeguard: If a non-Christiaan user somehow has usr_student_01, reassign a clean unique ID
-      let assignedId = user.id;
-      if (assignedId === "usr_student_01" && user.email && user.email.trim().toLowerCase() !== "c.vandermerwe@gmail.com") {
-        assignedId = `usr_${Date.now()}`;
-      }
+      // Monotonically preserve tour completion state from any existing stored copy of this user
+      let preservedTourCompleted = Boolean(user.hasCompletedTour || user.tourCompletedAt);
+      let preservedTourCompletedAt = user.tourCompletedAt;
+      try {
+        const existingRaw = localStorage.getItem(USERS_STORAGE_KEY);
+        if (existingRaw) {
+          const allStored: UserProfile[] = JSON.parse(existingRaw);
+          const match = allStored.find((u) => u.id === user.id);
+          if (match && (match.hasCompletedTour || match.tourCompletedAt)) {
+            preservedTourCompleted = true;
+            preservedTourCompletedAt = match.tourCompletedAt || preservedTourCompletedAt;
+          }
+        }
+      } catch {}
 
       const cleanProfile: UserProfile = {
         ...user,
-        id: assignedId,
-        avatarInitials: initials || "ST",
+        avatarInitials: initials || "RA",
+        ...(preservedTourCompleted
+          ? { hasCompletedTour: true, tourCompletedAt: preservedTourCompletedAt }
+          : {}),
       };
 
-      // Set directly as active session profile
       localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(cleanProfile));
 
-      // Synchronize directly into UserManager's storage key ("rotorcraft_all_users")
       try {
         const rawUsers = localStorage.getItem(USERS_STORAGE_KEY);
         if (rawUsers) {
@@ -189,10 +176,8 @@ export class ProfileManager {
         console.error("Failed to sync profile to all_users:", err);
       }
 
-      // Sync to server API asynchronously
       this.syncProfileToServer(cleanProfile);
 
-      // Broadcast events
       window.dispatchEvent(new Event("rotorcraft_profile_updated"));
       window.dispatchEvent(new Event("rotorcraft_users_updated"));
       return cleanProfile;
@@ -207,27 +192,18 @@ export class ProfileManager {
     try {
       const current = this.getProfile();
 
-      // If updating a different user ID entirely, replace cleanly
       if (updated.id && current.id && updated.id !== current.id) {
         return this.setActiveProfile(updated as UserProfile);
       }
 
-      // compute initials if name changed
       let initials = updated.avatarInitials || current.avatarInitials;
       if (updated.name && !updated.avatarInitials) {
         const parts = updated.name.trim().split(/\s+/);
-        initials = parts.length >= 2 
+        initials = parts.length >= 2
           ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
           : updated.name.slice(0, 2).toUpperCase();
       }
 
-      const studentId = current.id;
-      // Safeguard: Never let usr_student_01 be updated with a non-Christiaan email
-      const safeUpdatedEmail = (studentId === "usr_student_01" && updated.email && updated.email.trim().toLowerCase() !== "c.vandermerwe@gmail.com")
-        ? current.email
-        : (updated.email || current.email);
-
-      // Students cannot change their enrolled flight school - only Super Admin can reassign flight schools
       const safeFlightSchool = current.role === "STUDENT" ? current.flightSchool : (updated.flightSchool || current.flightSchool);
       const safeAtoName = current.role === "STUDENT" ? current.ato_name : (updated.ato_name || current.ato_name);
       const safeAtoId = current.role === "STUDENT" ? current.ato_id : (updated.ato_id || current.ato_id);
@@ -235,11 +211,11 @@ export class ProfileManager {
       const merged: UserProfile = {
         ...current,
         ...updated,
-        email: safeUpdatedEmail,
+        email: updated.email || current.email,
         flightSchool: safeFlightSchool,
         ato_name: safeAtoName,
         ato_id: safeAtoId,
-        avatarInitials: initials || current.avatarInitials || "ST",
+        avatarInitials: initials || current.avatarInitials || "RA",
       };
 
       if (current.role === "ADMIN") {
@@ -255,12 +231,11 @@ export class ProfileManager {
 
       localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(merged));
 
-      // Synchronize directly into UserManager's storage key ("rotorcraft_all_users")
       try {
         const rawUsers = localStorage.getItem(USERS_STORAGE_KEY);
         if (rawUsers) {
           const users: UserProfile[] = JSON.parse(rawUsers);
-          const idx = users.findIndex((u) => u.id === studentId);
+          const idx = users.findIndex((u) => u.id === current.id);
           if (idx !== -1) {
             users[idx] = {
               ...users[idx],
@@ -273,10 +248,8 @@ export class ProfileManager {
         console.error("Failed to sync profile to all_users:", err);
       }
 
-      // Sync to server API asynchronously
       this.syncProfileToServer(merged);
 
-      // Broadcast events so every component in the system updates immediately
       window.dispatchEvent(new Event("rotorcraft_profile_updated"));
       window.dispatchEvent(new Event("rotorcraft_users_updated"));
       return merged;
@@ -287,14 +260,15 @@ export class ProfileManager {
   }
 
   private static async syncProfileToServer(profile: UserProfile): Promise<void> {
+    if (!profile.id) return;
     try {
       await fetch("/api/profile", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(profile),
       });
-    } catch (e) {
-      // offline or mock
+    } catch {
+      // offline
     }
   }
 
@@ -309,14 +283,13 @@ export class ProfileManager {
       const res = await fetch(url);
       if (res.ok) {
         const data = await res.json();
-        // Only update local profile if server returned the matching user
         if (data && data.id === targetId && data.name) {
           localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(data));
           window.dispatchEvent(new Event("rotorcraft_profile_updated"));
           return data;
         }
       }
-    } catch (e) {
+    } catch {
       // ignore network errors
     }
     return null;

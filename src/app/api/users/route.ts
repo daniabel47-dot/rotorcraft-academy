@@ -1,10 +1,26 @@
 import { NextResponse } from "next/server";
 import fs from "fs";
-import { INITIAL_USERS } from "@/lib/userManager";
+import { INITIAL_USERS, SUPER_ADMIN_USER, DEMO_USER_IDS } from "@/lib/userManager";
 import { resolveDataFile } from "@/lib/serverDataDir";
 import { UserProfile } from "@/types";
 
 export const dynamic = "force-dynamic";
+
+function sanitizeUsersList(list: UserProfile[]): UserProfile[] {
+  const emailSeen = new Map<string, UserProfile>();
+  for (const u of list) {
+    if (!u || !u.id || DEMO_USER_IDS.has(u.id) || u.isDemo) continue;
+    const cleanEmail = (u.email || "").trim().toLowerCase();
+    if (!cleanEmail) continue;
+    if (!emailSeen.has(cleanEmail)) {
+      emailSeen.set(cleanEmail, u);
+    }
+  }
+  if (!emailSeen.has(SUPER_ADMIN_USER.email.toLowerCase())) {
+    emailSeen.set(SUPER_ADMIN_USER.email.toLowerCase(), { ...SUPER_ADMIN_USER });
+  }
+  return Array.from(emailSeen.values());
+}
 
 function ensureDataFile(): string {
   const usersFile = resolveDataFile("users.json");
@@ -17,8 +33,9 @@ function ensureDataFile(): string {
 export async function GET() {
   try {
     const usersFile = ensureDataFile();
-    const data = fs.readFileSync(usersFile, "utf-8");
-    return NextResponse.json(JSON.parse(data));
+    const raw = JSON.parse(fs.readFileSync(usersFile, "utf-8"));
+    const clean = sanitizeUsersList(Array.isArray(raw) ? raw : INITIAL_USERS);
+    return NextResponse.json(clean);
   } catch (err) {
     console.error("GET /api/users error:", err);
     return NextResponse.json(INITIAL_USERS);
@@ -40,83 +57,54 @@ export async function POST(request: Request) {
     }
 
     if (Array.isArray(body)) {
-      // Merge by user id to ensure no existing user or newly added user is lost
       const userMap = new Map<string, UserProfile>();
 
-      // Load existing users from server file
       existingUsers.forEach((u) => {
-        if (u.id) userMap.set(u.id, u);
+        if (u.id && !DEMO_USER_IDS.has(u.id) && !u.isDemo) userMap.set(u.id, u);
       });
 
-      // Overlay and insert incoming users
       body.forEach((u: UserProfile) => {
-        if (u.id) {
-          // Safeguard: Never let demo student usr_student_01 be overwritten with a different email
-          if (u.id === "usr_student_01" && u.email && u.email.trim().toLowerCase() !== "c.vandermerwe@gmail.com") {
-            return;
-          }
-          const prev = userMap.get(u.id);
-          userMap.set(u.id, {
-            ...prev,
-            ...u,
-            access_expires_at: u.access_expires_at || "2099-12-31T23:59:59Z",
-            access_until_revoked: true,
-          });
-        }
+        if (!u.id || DEMO_USER_IDS.has(u.id) || u.isDemo) return;
+        const prev = userMap.get(u.id);
+        userMap.set(u.id, {
+          ...prev,
+          ...u,
+          hasCompletedTour: Boolean(prev?.hasCompletedTour || u.hasCompletedTour) || undefined,
+          tourCompletedAt: prev?.tourCompletedAt || u.tourCompletedAt,
+          access_expires_at: u.access_expires_at || "2099-12-31T23:59:59Z",
+        });
       });
 
-      // Always guarantee usr_student_01 is Christiaan van der Merwe
-      const student01 = userMap.get("usr_student_01");
-      if (!student01 || (student01.email && student01.email.trim().toLowerCase() !== "c.vandermerwe@gmail.com")) {
-        userMap.set("usr_student_01", { ...INITIAL_USERS[0] });
-      }
-
-      // Deduplicate by email to enforce strict uniqueness across all users
-      const emailSeen = new Map<string, UserProfile>();
-      const finalUsers: UserProfile[] = [];
-
-      for (const user of Array.from(userMap.values())) {
-        const cleanEmail = (user.email || "").trim().toLowerCase();
-        if (!cleanEmail) continue;
-
-        if (emailSeen.has(cleanEmail)) {
-          const prev = emailSeen.get(cleanEmail)!;
-          // Prefer non-demo over demo
-          if (!user.isDemo && prev.isDemo) {
-            emailSeen.set(cleanEmail, user);
-          }
-          // Discard duplicate record
-          continue;
-        }
-
-        emailSeen.set(cleanEmail, user);
-      }
-
-      const merged = Array.from(emailSeen.values());
+      const merged = sanitizeUsersList(Array.from(userMap.values()));
       fs.writeFileSync(usersFile, JSON.stringify(merged, null, 2), "utf-8");
       return NextResponse.json({ success: true, count: merged.length, users: merged });
     } else if (body && typeof body === "object" && body.id) {
-      // Single user update or addition
+      if (DEMO_USER_IDS.has(body.id) || body.isDemo) {
+        return NextResponse.json({ error: "Demo profiles are disabled" }, { status: 400 });
+      }
+
       const singleUser: UserProfile = {
         ...body,
         access_expires_at: body.access_expires_at || "2099-12-31T23:59:59Z",
-        access_until_revoked: true,
       };
 
-      // Safeguard: Never allow usr_student_01 to be overwritten with non-Christiaan credentials
-      if (singleUser.id === "usr_student_01" && singleUser.email && singleUser.email.trim().toLowerCase() !== "c.vandermerwe@gmail.com") {
-        return NextResponse.json({ error: "Cannot modify default demo cadet usr_student_01 email" }, { status: 400 });
-      }
-
-      const idx = existingUsers.findIndex((u) => u.id === singleUser.id);
+      const cleanedExisting = existingUsers.filter((u) => u && u.id && !DEMO_USER_IDS.has(u.id) && !u.isDemo);
+      const idx = cleanedExisting.findIndex((u) => u.id === singleUser.id);
       if (idx !== -1) {
-        existingUsers[idx] = { ...existingUsers[idx], ...singleUser };
+        const prev = cleanedExisting[idx];
+        cleanedExisting[idx] = {
+          ...prev,
+          ...singleUser,
+          hasCompletedTour: Boolean(prev.hasCompletedTour || singleUser.hasCompletedTour) || undefined,
+          tourCompletedAt: prev.tourCompletedAt || singleUser.tourCompletedAt,
+        };
       } else {
-        existingUsers.unshift(singleUser);
+        cleanedExisting.unshift(singleUser);
       }
 
-      fs.writeFileSync(usersFile, JSON.stringify(existingUsers, null, 2), "utf-8");
-      return NextResponse.json({ success: true, count: existingUsers.length, users: existingUsers });
+      const merged = sanitizeUsersList(cleanedExisting);
+      fs.writeFileSync(usersFile, JSON.stringify(merged, null, 2), "utf-8");
+      return NextResponse.json({ success: true, count: merged.length, users: merged });
     }
 
     return NextResponse.json({ error: "Invalid data format" }, { status: 400 });

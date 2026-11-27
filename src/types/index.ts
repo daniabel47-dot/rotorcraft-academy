@@ -98,12 +98,36 @@ export interface KnowledgeChunk {
   citation: string;
 }
 
+export interface GroundedSourceCitation {
+  index: number;
+  title: string;
+  excerpt: string;
+  pageNumber?: number;
+  subjectCode?: SubjectCode | string;
+}
+
+export interface GroundingSupportSpan {
+  startIndex: number;
+  endIndex: number;
+  citationIndices: number[];
+}
+
+export interface TutorChatTurn {
+  role: 'user' | 'tutor';
+  text: string;
+}
+
 export interface AiTutorQueryResponse {
   answer: string;
   citations: string[];
+  source_citations?: GroundedSourceCitation[];
+  grounding_supports?: GroundingSupportSpan[];
   grounded_chunks: KnowledgeChunk[];
   is_grounded: boolean;
   refusal?: boolean;
+  engine?: 'GEMINI_FILE_SEARCH' | 'LOCAL_FALLBACK';
+  active_subject_filter?: SubjectCode | 'ALL';
+  model?: string;
 }
 
 export type UserRole = 'STUDENT' | 'ATO_MANAGER' | 'ADMIN';
@@ -173,8 +197,17 @@ export interface UserProfile {
   seat_increase_approved_at?: string;
   seat_increase_approved_by?: string;
   seat_increase_rejected_reason?: string;
+  add_users_request_status?: 'NONE' | 'PENDING' | 'APPROVED' | 'DENIED'; // Request from restricted ATO/staff to Super ATO for "Can add users" access
+  add_users_requested_at?: string;
+  add_users_approved_at?: string;
+  add_users_approved_by?: string;
+  add_users_denied_at?: string;
+  add_users_denied_by?: string;
+  add_users_denied_reason?: string;
   isDemo?: boolean;
   createdBy?: string;
+  hasCompletedTour?: boolean;
+  tourCompletedAt?: string;
 }
 
 export interface AtoStudentSummary {

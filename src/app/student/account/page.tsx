@@ -5,9 +5,13 @@ import Link from "next/link";
 import { ProfileManager } from "@/lib/profileManager";
 import { UserManager, INITIAL_SYSTEM_USERS } from "@/lib/userManager";
 import { openContactAtoModal } from "@/components/student/ContactAtoModal";
-import { UserProfile } from "@/types";
+import { SUBJECTS } from "@/lib/data/subjects";
+import { formatExamDate, getSubjectScheduleInfo } from "@/lib/studyReminders";
+import { SubjectCode, UserProfile } from "@/types";
 import { 
   User, 
+  Bell,
+  X,
   ShieldCheck, 
   Flame, 
   Building2, 
@@ -98,23 +102,6 @@ export default function StudentAccountPage() {
     };
   }, []);
 
-  const handleSwitchToDemoCadet = () => {
-    const cadet = INITIAL_SYSTEM_USERS.find((u) => u.role === "STUDENT") || INITIAL_SYSTEM_USERS[0];
-    ProfileManager.setActiveProfile(cadet);
-    setProfile(cadet);
-    setName(cadet.name || "");
-    setEmail(cadet.email || "");
-    setPhone(cadet.phone || "");
-    setSplNumber(cadet.splNumber || "");
-    setFlightSchool(cadet.flightSchool || ATO_OPTIONS[0]);
-    setPrimaryHelicopter(cadet.primaryHelicopter || HELICOPTER_TYPES[1]);
-    setTargetExamDate(cadet.targetExamDate || "");
-    setTargetPassMark(cadet.targetPassMark || 85);
-    setStudentFlightHours(cadet.student_flight_hours ?? 0);
-    setBio(cadet.bio || "");
-    setIsEditing(false);
-  };
-
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -190,7 +177,7 @@ export default function StudentAccountPage() {
                 You are currently viewing the Cadet Portal as an Administrator ({profile.name})
               </h2>
               <p className="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
-                Cadet credentials (SACAA SPL License number, logged flight training hours, training aircraft endorsements, and ground theory study targets) do not apply to administrator accounts. Manage administrator settings or switch to the student demo persona below.
+                Cadet credentials (SACAA SPL License number, logged flight training hours, training aircraft endorsements, and ground theory study targets) do not apply to administrator accounts. Manage administrator settings below.
               </p>
             </div>
           </div>
@@ -201,14 +188,6 @@ export default function StudentAccountPage() {
             >
               <span>Admin Settings & Security →</span>
             </Link>
-            <button
-              type="button"
-              onClick={handleSwitchToDemoCadet}
-              className="flex-1 md:flex-none px-4 py-2.5 rounded-xl bg-indigo-800 hover:bg-indigo-700 border border-indigo-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Switch to Demo Cadet</span>
-            </button>
           </div>
         </div>
       )}
@@ -560,23 +539,99 @@ export default function StudentAccountPage() {
                   )}
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-                    Target SACAA Theory Exam Date
-                  </label>
-                  {isEditing ? (
-                    <input
-                      type="date"
-                      value={targetExamDate}
-                      onChange={(e) => setTargetExamDate(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-900 bg-white focus:outline-none focus:border-cyan-500"
-                    />
-                  ) : (
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900 flex items-center gap-2">
-                      <Calendar className="w-4 h-4 text-cyan-600" />
-                      <span>{profile.targetExamDate || "Not scheduled yet"}</span>
-                    </div>
-                  )}
+                <div className="md:col-span-2 pt-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-2.5">
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-cyan-600" />
+                      <span>Individual SACAA Subject Exam Dates (Triggers 14-Day Daily Study Reminders)</span>
+                    </label>
+                    <span className="text-[10px] font-mono text-slate-400">
+                      Auto-saves per subject
+                    </span>
+                  </div>
+                  <div className="grid sm:grid-cols-2 gap-2.5">
+                    {(profile.assignedSubjects && profile.assignedSubjects.length > 0
+                      ? SUBJECTS.filter((s) => profile.assignedSubjects!.includes(s.code))
+                      : SUBJECTS
+                    ).map((sub) => {
+                      const subDate = profile.subjectExamDates?.[sub.code] || "";
+                      const sched = getSubjectScheduleInfo(sub.code, subDate || undefined);
+                      return (
+                        <div
+                          key={sub.code}
+                          className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-900 text-cyan-400 flex-shrink-0">
+                                {sub.code}
+                              </span>
+                              <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                                {sub.shortName}
+                              </span>
+                            </div>
+                            {sched.isScheduled && (
+                              <span
+                                className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded flex-shrink-0 ${
+                                  sched.urgency === "URGENT" || sched.urgency === "OVERDUE"
+                                    ? "bg-rose-100 text-rose-700"
+                                    : sched.urgency === "HIGH"
+                                    ? "bg-amber-100 text-amber-800"
+                                    : sched.urgency === "MEDIUM"
+                                    ? "bg-cyan-100 text-cyan-800"
+                                    : "bg-slate-200 text-slate-600"
+                                }`}
+                              >
+                                {sched.isReminderActive && <Bell className="w-2.5 h-2.5 inline mr-0.5" />}
+                                {sched.statusLabel}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="date"
+                              value={subDate}
+                              onChange={(e) => {
+                                const nextDates: Partial<Record<SubjectCode, string>> = {
+                                  ...(profile.subjectExamDates || {}),
+                                };
+                                if (e.target.value.trim()) {
+                                  nextDates[sub.code] = e.target.value.trim();
+                                } else {
+                                  delete nextDates[sub.code];
+                                }
+                                const saved = ProfileManager.saveProfile({ subjectExamDates: nextDates });
+                                setProfile(saved);
+                              }}
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500 cursor-pointer"
+                            />
+                            {subDate && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nextDates: Partial<Record<SubjectCode, string>> = {
+                                    ...(profile.subjectExamDates || {}),
+                                  };
+                                  delete nextDates[sub.code];
+                                  const saved = ProfileManager.saveProfile({ subjectExamDates: nextDates });
+                                  setProfile(saved);
+                                }}
+                                title={`Clear ${sub.shortName} exam date`}
+                                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-600 cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                          {sched.isReminderActive && (
+                            <p className="text-[10px] text-cyan-700 dark:text-cyan-300 font-semibold">
+                              Daily reminder active • {formatExamDate(subDate)}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div>

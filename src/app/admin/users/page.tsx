@@ -6,6 +6,7 @@ import { UserManager } from "@/lib/userManager";
 import { UserProfile, UserAccessStatus, UserRole, SubjectCode } from "@/types";
 import { ModalPortal } from "@/components/ui/ModalPortal";
 import { StudentPerformanceDossierModal } from "@/components/dossier/StudentPerformanceDossierModal";
+import { AddUsersPermissionRequestsBanner } from "@/components/ato/AddUsersPermissionRequestsBanner";
 import { 
   Users, 
   UserPlus, 
@@ -101,9 +102,9 @@ export default function AdminUsersPage() {
   // Notification Toast State
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Active Admin Persona & Permission Tracking
+  // Active Admin Persona & Permission Tracking (STRICT: must be explicitly true)
   const [activeAdmin, setActiveAdmin] = useState<UserProfile>(() => UserManager.getActiveAdminUser());
-  const canAdminAdd = activeAdmin ? activeAdmin.canAddUsers !== false : true;
+  const canAdminAdd = UserManager.canUserAddUsers(activeAdmin);
 
   // Pending Account Extension Requests (Users with revoked/expired access requesting admin extension)
   const [extensionRequests, setExtensionRequests] = useState<UserProfile[]>([]);
@@ -142,6 +143,10 @@ export default function AdminUsersPage() {
   useEffect(() => {
     loadUsers();
     setActiveAdmin(UserManager.getActiveAdminUser());
+    UserManager.fetchUsersFromServer().then(() => {
+      loadUsers();
+      setActiveAdmin(UserManager.getActiveAdminUser());
+    });
     const handleUpdate = () => {
       loadUsers();
       setActiveAdmin(UserManager.getActiveAdminUser());
@@ -514,7 +519,7 @@ export default function AdminUsersPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {canAdminAdd ? (
+          {canAdminAdd && (
             <button
               onClick={() => {
                 setIsCreatingNew(true);
@@ -542,15 +547,6 @@ export default function AdminUsersPage() {
               <UserPlus className="w-4 h-4 text-indigo-950" />
               <span>Create New User</span>
             </button>
-          ) : (
-            <button
-              disabled
-              title="Your administrator account has 'Cant add users' permission. You cannot add other admins, students, or ATOs."
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 font-bold text-xs cursor-not-allowed border border-slate-300 dark:border-slate-700"
-            >
-              <Ban className="w-4 h-4 text-slate-400" />
-              <span>Create New User (Cant Add Users)</span>
-            </button>
           )}
 
           <button
@@ -575,6 +571,9 @@ export default function AdminUsersPage() {
           )}
         </div>
       </div>
+
+      {/* Pending Add-Users Access Requests from ATO / Staff */}
+      <AddUsersPermissionRequestsBanner actor={activeAdmin} onResolved={loadUsers} />
 
       {/* Active Admin Persona & Access Level Indicator */}
       <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-canvas-border dark:border-slate-800 shadow-sm">
@@ -605,41 +604,6 @@ export default function AdminUsersPage() {
           </div>
         </div>
 
-        {/* Admin Persona Switcher - Only visible for demo administrators */}
-        {UserManager.isDemoUser(activeAdmin) && (
-          <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs">
-            <span className="text-[10px] uppercase font-bold text-slate-400 px-2">Demo Admin Switcher:</span>
-            {UserManager.getAllStoredUsers()
-              .filter((u) => u.role === "ADMIN" && UserManager.isDemoUser(u))
-              .map((adm) => {
-                const isSelected = activeAdmin.id === adm.id;
-                const label = adm.id === "usr_admin_01" 
-                  ? "Operations Admin" 
-                  : adm.id === "usr_admin_02" 
-                    ? "Compliance Admin" 
-                    : adm.name;
-                const subLabel = adm.canAddUsers === false ? " (Restricted)" : " (Can add users)";
-                return (
-                  <button
-                    key={adm.id}
-                    type="button"
-                    onClick={() => {
-                      UserManager.setActiveAdminUser(adm.id);
-                      setActiveAdmin(adm);
-                      loadUsers();
-                    }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                      isSelected
-                        ? "bg-indigo-900 text-cyan-300 shadow-sm"
-                        : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-                    }`}
-                  >
-                    {label}{subLabel}
-                  </button>
-                );
-              })}
-          </div>
-        )}
       </div>
 
       {/* Warning banner when admin has Cant add users */}
@@ -1377,7 +1341,7 @@ export default function AdminUsersPage() {
               <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 leading-relaxed">
                 {pendingStatus === "ACTIVE" && (
                   <p>
-                    Reinstating will restore full theoretical exam simulation, AI Tutor assistance, and weakness tracking. Access is continuous until revoked.
+                    Reinstating will restore full theoretical exam simulation, RAG Ground Tutor assistance, and weakness tracking. Access is continuous until revoked.
                   </p>
                 )}
                 {pendingStatus === "PAUSED" && (
@@ -1387,7 +1351,7 @@ export default function AdminUsersPage() {
                 )}
                 {(pendingStatus === "REVOKED" || pendingStatus === "SUSPENDED") && (
                   <p>
-                    Revoking access terminates all ground school simulation, mock tests, and AI Tutor assistance immediately. The candidate record is preserved and can be reinstated at any time.
+                    Revoking access terminates all ground school simulation, mock tests, and RAG Ground Tutor assistance immediately. The candidate record is preserved and can be reinstated at any time.
                   </p>
                 )}
               </div>

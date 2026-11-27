@@ -5,12 +5,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { SidebarManager } from "@/lib/sidebarManager";
-import { KnowledgeBaseManager } from "@/lib/ragKnowledgeStore";
 import { QuestionBankManager } from "@/lib/questionBank";
-import { UserManager, INITIAL_SYSTEM_USERS } from "@/lib/userManager";
-import { ProfileManager } from "@/lib/profileManager";
+import { UserManager } from "@/lib/userManager";
 import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
-import { RAG_KNOWLEDGE_BASE } from "@/lib/data/ragKnowledgeBase";
 import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
 import { 
   ShieldCheck, 
@@ -18,8 +15,6 @@ import {
   Sparkles, 
   BookMarked, 
   Users, 
-  Layers, 
-  ArrowLeft,
   PanelLeftClose,
   PanelLeftOpen,
   X,
@@ -31,9 +26,9 @@ export function AdminSidebar() {
   const pathname = usePathname();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
-  const [chunksCount, setChunksCount] = useState(RAG_KNOWLEDGE_BASE.length);
+  const [booksCount, setBooksCount] = useState(6);
   const [questionsCount, setQuestionsCount] = useState(INITIAL_QUESTIONS.length);
-  const [usersCount, setUsersCount] = useState(12);
+  const [usersCount, setUsersCount] = useState(1);
   const [pendingFlagsCount, setPendingFlagsCount] = useState(0);
   const [activeAdmin, setActiveAdmin] = useState(() => UserManager.getActiveAdminUser());
 
@@ -42,7 +37,12 @@ export function AdminSidebar() {
     setIsMobileOpen(SidebarManager.isMobileOpen());
 
     const syncKnowledge = () => {
-      setChunksCount(KnowledgeBaseManager.getAllChunks().length);
+      fetch("/api/knowledge-base")
+        .then((r) => r.json())
+        .then((d) => {
+          if (Array.isArray(d?.textbooks)) setBooksCount(d.textbooks.length);
+        })
+        .catch(() => {});
     };
     const syncQuestions = () => {
       setQuestionsCount(QuestionBankManager.getAllQuestions({ includeDeactivated: true }).length);
@@ -93,12 +93,6 @@ export function AdminSidebar() {
     setIsCollapsed(next);
   };
 
-  const handleReturnToStudent = () => {
-    const cadet = INITIAL_SYSTEM_USERS.find((u) => u.role === "STUDENT") || INITIAL_SYSTEM_USERS[0];
-    ProfileManager.setActiveProfile(cadet);
-    closeMobile();
-  };
-
   const navItems = [
     { name: "Admin Dashboard", href: "/admin/dashboard", icon: ShieldCheck },
     { name: "User Management", href: "/admin/users", icon: Users, badge: `${usersCount} Users` },
@@ -110,8 +104,8 @@ export function AdminSidebar() {
       badgeColor: pendingFlagsCount > 0 ? "bg-amber-500 text-indigo-950 font-bold" : undefined,
       hasFlag: pendingFlagsCount > 0
     },
-    { name: "AI Question Generator", href: "/admin/questions/generator", icon: Sparkles, badge: "Draft" },
-    { name: "RAG Knowledge Store", href: "/admin/knowledge-base", icon: BookMarked, badge: `${chunksCount} Chunks` },
+    { name: "RAG Question Generator", href: "/admin/questions/generator", icon: Sparkles, badge: "Draft" },
+    { name: "RAG Knowledge Store", href: "/admin/knowledge-base", icon: BookMarked, badge: `${booksCount} Books` },
     { name: "Admin Settings", href: "/admin/account", icon: User },
   ];
 
@@ -256,7 +250,7 @@ export function AdminSidebar() {
         })}
       </nav>
 
-      {/* Footer Switcher & Profile Card */}
+      {/* Footer User Profile Settings & Sign Out */}
       <div className={`flex-shrink-0 mt-auto border-t border-indigo-800/60 bg-indigo-950/80 ${
         isCollapsed ? "p-2.5 space-y-2 flex flex-col items-center" : "p-3 space-y-2.5"
       }`}>
@@ -267,81 +261,58 @@ export function AdminSidebar() {
             <Link
               href="/admin/account"
               onClick={closeMobile}
-              title={`Admin Settings: ${activeAdmin.name}`}
-              aria-label="Admin Settings"
-              className="w-10 h-10 rounded-xl bg-indigo-900 hover:bg-indigo-800 flex items-center justify-center text-cyan-400 hover:scale-105 transition-all shadow-xs cursor-pointer border border-cyan-400/30"
+              title={`${activeAdmin.name} • User Profile Settings`}
+              aria-label="User Profile Settings"
+              className="w-10 h-10 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center font-bold text-xs hover:scale-105 transition-all cursor-pointer"
             >
-              <User className="w-4 h-4" />
+              {activeAdmin.avatarInitials || "RO"}
             </Link>
-            {UserManager.isDemoUser(activeAdmin) ? (
-              <Link
-                href="/student/dashboard"
-                onClick={handleReturnToStudent}
-                title="Return to Student App (Switches to Demo Cadet)"
-                aria-label="Return to Student App"
-                className="w-10 h-10 rounded-xl bg-indigo-900 hover:bg-indigo-800 flex items-center justify-center text-cyan-400 hover:scale-105 transition-all shadow-xs cursor-pointer"
-              >
-                <ArrowLeft className="w-4 h-4" />
-              </Link>
-            ) : (
-              <Link
-                href="/login"
-                onClick={closeMobile}
-                title="Sign Out / Exit Portal"
-                aria-label="Sign Out / Exit Portal"
-                className="w-10 h-10 rounded-xl bg-indigo-900 hover:bg-indigo-800 flex items-center justify-center text-red-400 hover:scale-105 transition-all shadow-xs cursor-pointer"
-              >
-                <LogOut className="w-4 h-4" />
-              </Link>
-            )}
+            <Link
+              href="/login"
+              onClick={closeMobile}
+              title="Sign Out / Switch Account"
+              aria-label="Sign Out / Switch Account"
+              className="w-10 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-400 hover:bg-indigo-800/60 transition-colors cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+            </Link>
           </>
         ) : (
           <>
             <ThemeToggle className="w-full justify-center bg-indigo-900 border-indigo-700/80 text-cyan-300" />
-            
-            {/* Dedicated Admin Profile Card */}
-            <Link
-              href="/admin/account"
-              onClick={closeMobile}
-              className={`flex items-center gap-2.5 p-2 rounded-xl border transition-all ${
-                pathname === "/admin/account"
-                  ? "bg-cyan-500/10 border-cyan-500/50 text-cyan-300 shadow-sm"
-                  : "bg-indigo-900/60 border-indigo-800/80 hover:bg-indigo-800 text-slate-300 hover:text-white"
-              }`}
-            >
-              <div className="w-8 h-8 rounded-lg bg-indigo-800 border border-cyan-400/30 text-cyan-400 font-bold text-xs flex items-center justify-center flex-shrink-0">
-                {activeAdmin.avatarInitials || "RO"}
-              </div>
-              <div className="truncate flex-1 min-w-0">
-                <div className="text-xs font-bold text-slate-100 truncate">
-                  {activeAdmin.name}
-                </div>
-                <div className="text-[10px] text-emerald-400 font-mono truncate flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                  <span>Super Admin Settings</span>
-                </div>
-              </div>
-            </Link>
 
-            {UserManager.isDemoUser(activeAdmin) ? (
+            {/* User Profile Settings & Sign Out Row */}
+            <div className="pt-2 flex items-center justify-between px-1 text-xs border-t border-indigo-900/60">
               <Link
-                href="/student/dashboard"
-                onClick={handleReturnToStudent}
-                className="flex items-center justify-center gap-1.5 w-full py-2 rounded-lg bg-indigo-800 hover:bg-indigo-700 text-xs font-medium text-slate-200 transition-colors"
+                href="/admin/account"
+                onClick={closeMobile}
+                className={`flex items-center gap-2.5 hover:opacity-90 transition-opacity truncate flex-1 min-w-0 pr-1 group ${
+                  pathname === "/admin/account" ? "text-cyan-300" : "text-slate-300"
+                }`}
               >
-                <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Return to Student App</span>
+                <div className="w-8 h-8 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-bold text-xs flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-105">
+                  {activeAdmin.avatarInitials || "RO"}
+                </div>
+                <div className="truncate min-w-0">
+                  <div className="font-semibold text-slate-100 text-[11px] truncate">
+                    {activeAdmin.name}
+                  </div>
+                  <div className="text-[10px] text-emerald-400 font-mono truncate flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                    <span>User Profile Settings</span>
+                  </div>
+                </div>
               </Link>
-            ) : (
               <Link
                 href="/login"
                 onClick={closeMobile}
-                className="flex items-center justify-center gap-1.5 w-full py-2 rounded-lg bg-indigo-900/80 hover:bg-indigo-800 text-xs font-medium text-red-300 hover:text-white transition-colors border border-indigo-700/40"
+                title="Sign Out / Switch Account"
+                aria-label="Sign Out / Switch Account"
+                className="hover:text-red-400 p-1.5 hover:bg-indigo-900 rounded transition-colors text-slate-400 flex-shrink-0"
               >
-                <LogOut className="w-3.5 h-3.5 text-red-400" />
-                <span>Sign Out of Console</span>
+                <LogOut className="w-3.5 h-3.5" />
               </Link>
-            )}
+            </div>
           </>
         )}
       </div>

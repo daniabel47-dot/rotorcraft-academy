@@ -6,9 +6,11 @@ import { useParams, useRouter } from "next/navigation";
 import { SUBJECTS } from "@/lib/data/subjects";
 import { TelemetryManager } from "@/lib/telemetry";
 import { ProfileManager } from "@/lib/profileManager";
-import { SubjectCode, TestSession } from "@/types";
+import { SubjectCode, TestSession, UserProfile } from "@/types";
+import { formatExamDate, getSubjectScheduleInfo } from "@/lib/studyReminders";
 import { 
   ArrowLeft, 
+  Bell,
   Calendar, 
   Clock, 
   TrendingUp, 
@@ -24,7 +26,8 @@ import {
   ShieldCheck,
   AlertTriangle,
   History,
-  FileText
+  FileText,
+  X
 } from "lucide-react";
 import { formatScoreBg } from "@/lib/utils";
 
@@ -35,6 +38,8 @@ export default function SubjectHistoryPage() {
   const rawCode = (params?.subjectCode as string)?.toUpperCase() as SubjectCode;
   const currentSubject = SUBJECTS.find((s) => s.code === rawCode) || SUBJECTS[0];
 
+  const [profile, setProfile] = useState<UserProfile>(() => ProfileManager.getProfile());
+  const [dateSavedToast, setDateSavedToast] = useState(false);
   const [attempts, setAttempts] = useState<
     { session: TestSession; attemptNumber: number; scoreDelta: number | null }[]
   >([]);
@@ -42,7 +47,9 @@ export default function SubjectHistoryPage() {
 
   useEffect(() => {
     const syncData = () => {
-      const activeUid = ProfileManager.getProfile()?.id;
+      const p = ProfileManager.getProfile();
+      setProfile(p);
+      const activeUid = p?.id;
       const list = TelemetryManager.getSessionsForSubject(currentSubject.code, activeUid);
       setAttempts(list);
       const scores = TelemetryManager.getSubjectScores(activeUid);
@@ -51,8 +58,30 @@ export default function SubjectHistoryPage() {
 
     syncData();
     window.addEventListener("rotorcraft_telemetry_updated", syncData);
-    return () => window.removeEventListener("rotorcraft_telemetry_updated", syncData);
+    window.addEventListener("rotorcraft_profile_updated", syncData);
+    return () => {
+      window.removeEventListener("rotorcraft_telemetry_updated", syncData);
+      window.removeEventListener("rotorcraft_profile_updated", syncData);
+    };
   }, [currentSubject.code]);
+
+  const subjectExamDate = profile.subjectExamDates?.[currentSubject.code] || "";
+  const scheduleInfo = getSubjectScheduleInfo(currentSubject.code, subjectExamDate || undefined);
+
+  const handleExamDateChange = (newDate: string) => {
+    const updatedDates: Partial<Record<SubjectCode, string>> = {
+      ...(profile.subjectExamDates || {}),
+    };
+    if (newDate.trim()) {
+      updatedDates[currentSubject.code] = newDate.trim();
+    } else {
+      delete updatedDates[currentSubject.code];
+    }
+    const saved = ProfileManager.saveProfile({ subjectExamDates: updatedDates });
+    setProfile(saved);
+    setDateSavedToast(true);
+    setTimeout(() => setDateSavedToast(false), 2500);
+  };
 
   const formatDateTime = (iso?: string) => {
     if (!iso) return "Recent Session";
@@ -134,6 +163,68 @@ export default function SubjectHistoryPage() {
             <span>Time Limit: <strong>{currentSubject.timeLimitMinutes} Minutes</strong></span>
             <span>•</span>
             <span>Moving Mastery: <strong className={isPassing ? "text-emerald-600" : totalAttempts > 0 ? "text-amber-600" : "text-slate-500"}>{subjectData.score}% {totalAttempts === 0 && "(Not Started)"}</strong></span>
+          </div>
+
+          {/* Individual Subject Scheduled SACAA Exam Date & Reminder Trigger */}
+          <div className="pt-3 mt-2 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center gap-3">
+            <div className="flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-cyan-600 dark:text-cyan-400 flex-shrink-0" />
+              <label
+                htmlFor="subject-sacaa-exam-date"
+                className="text-xs font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap"
+              >
+                Scheduled SACAA Exam Date ({currentSubject.code}):
+              </label>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                id="subject-sacaa-exam-date"
+                type="date"
+                value={subjectExamDate}
+                onChange={(e) => handleExamDateChange(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-mono font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 cursor-pointer"
+              />
+              {subjectExamDate && (
+                <button
+                  type="button"
+                  onClick={() => handleExamDateChange("")}
+                  title="Clear scheduled exam date"
+                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-600 hover:border-rose-300 transition-colors cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+              {scheduleInfo.isScheduled ? (
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold border ${
+                    scheduleInfo.urgency === "URGENT" || scheduleInfo.urgency === "OVERDUE"
+                      ? "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-700"
+                      : scheduleInfo.urgency === "HIGH"
+                      ? "bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700"
+                      : scheduleInfo.urgency === "MEDIUM"
+                      ? "bg-cyan-50 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700"
+                      : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                  }`}
+                >
+                  {scheduleInfo.isReminderActive && <Bell className="w-3 h-3 animate-pulse" />}
+                  <span>
+                    {scheduleInfo.isReminderActive
+                      ? `Daily Reminder Active • ${scheduleInfo.statusLabel}`
+                      : scheduleInfo.statusLabel}
+                  </span>
+                </span>
+              ) : (
+                <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                  Set date to activate 14-day daily study reminders
+                </span>
+              )}
+              {dateSavedToast && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 animate-fadeIn">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  Saved
+                </span>
+              )}
+            </div>
           </div>
         </div>
 

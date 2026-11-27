@@ -6,16 +6,14 @@ import { useRouter } from "next/navigation";
 import { Navbar } from "@/components/navigation/Navbar";
 import { UserManager } from "@/lib/userManager";
 import { ProfileManager } from "@/lib/profileManager";
-import { openSignUpModal } from "@/components/auth/SignUpModal";
-import { 
-  RotateCw, 
-  Building2, 
-  ShieldCheck, 
-  ArrowRight, 
-  Lock, 
+import { NewUserTourManager } from "@/lib/newUserTour";
+import {
+  RotateCw,
+  ArrowRight,
+  Lock,
   Mail,
   Sparkles,
-  AlertCircle
+  AlertCircle,
 } from "lucide-react";
 
 export default function LoginPage() {
@@ -26,24 +24,11 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
 
   React.useEffect(() => {
+    UserManager.purgeLegacyDemoStorage();
+    ProfileManager.clearProfile();
+    NewUserTourManager.clearSessionTour();
     UserManager.fetchUsersFromServer();
   }, []);
-
-  const handleRoleLaunch = async (destination: string, userId?: string) => {
-    if (userId) {
-      await UserManager.fetchUsersFromServer();
-      const user = UserManager.getUserById(userId);
-      if (user) {
-        ProfileManager.setActiveProfile(user);
-        if (user.role === "ATO_MANAGER") {
-          UserManager.setActiveAtoUser(user.id);
-        } else if (user.role === "ADMIN") {
-          UserManager.setActiveAdminUser(user.id);
-        }
-      }
-    }
-    router.push(destination);
-  };
 
   const handleFormLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,7 +57,6 @@ export default function LoginPage() {
         (u) => u.email.trim().toLowerCase() === cleanEmail
       );
 
-      // STRICT VALIDATION: If credentials are not directly associated with an account, DO NOT log in and DO NOT take them to demo profile
       if (!matchedUser) {
         setErrorMessage(
           "Invalid credentials: No account was found matching this email address. Please check your spelling or contact your ATO / administrator."
@@ -81,15 +65,13 @@ export default function LoginPage() {
         return;
       }
 
-      // Password validation
-      const expectedPassword = matchedUser.password || matchedUser.initialPassword || "Rotorcraft2026!";
-      if (cleanPassword !== expectedPassword) {
-        setErrorMessage("Incorrect password. Please verify the credentials provided in your onboarding notification.");
+      const expectedPassword = matchedUser.password || matchedUser.initialPassword;
+      if (!expectedPassword || cleanPassword !== expectedPassword) {
+        setErrorMessage("Incorrect password. Please verify your account credentials.");
         setIsLoading(false);
         return;
       }
 
-      // Check account status: Revoked accounts are directed to the secure Access Extension Terminal
       if (matchedUser.status === "REVOKED" || matchedUser.status === "SUSPENDED") {
         ProfileManager.setActiveProfile(matchedUser);
         if (matchedUser.role === "ATO_MANAGER") {
@@ -104,22 +86,20 @@ export default function LoginPage() {
         return;
       }
 
-      // Set active profile cleanly to the specific logged-in user (not leaking any other profile's mock data)
       ProfileManager.setActiveProfile(matchedUser);
 
-      // Update role-specific active user pointers
       if (matchedUser.role === "ATO_MANAGER") {
         UserManager.setActiveAtoUser(matchedUser.id);
       } else if (matchedUser.role === "ADMIN") {
         UserManager.setActiveAdminUser(matchedUser.id);
       }
 
-      // Update last login timestamp in directory
+      NewUserTourManager.prepareLoginSession(matchedUser);
+
       UserManager.updateUser(matchedUser.id, {
         lastLoginAt: new Date().toISOString(),
       });
 
-      // Navigate to appropriate platform destination based on user's role
       if (matchedUser.role === "ATO_MANAGER") {
         router.push("/ato/dashboard");
       } else if (matchedUser.role === "ADMIN") {
@@ -140,7 +120,7 @@ export default function LoginPage() {
       <Navbar />
 
       <main className="flex-1 max-w-4xl mx-auto px-4 py-12 flex flex-col justify-center items-center w-full">
-        <div className="w-full max-w-md bg-white p-8 rounded-2xl border border-canvas-border shadow-card mb-8">
+        <div className="w-full max-w-md bg-white p-8 rounded-2xl border border-canvas-border shadow-card">
           <div className="text-center mb-6">
             <div className="h-12 w-12 rounded-xl bg-indigo-900 text-cyan-400 flex items-center justify-center mx-auto mb-3 shadow-sm">
               <RotateCw className="h-6 w-6 animate-[spin_8s_linear_infinite]" />
@@ -175,7 +155,7 @@ export default function LoginPage() {
                     setEmail(e.target.value);
                     if (errorMessage) setErrorMessage(null);
                   }}
-                  placeholder="student@rotorcraft.co.za"
+                  placeholder="you@domain.com"
                   className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-slate-300 text-xs text-slate-800 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
                 />
               </div>
@@ -203,9 +183,10 @@ export default function LoginPage() {
 
             <button
               type="submit"
-              className="w-full py-2.5 px-4 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              disabled={isLoading}
+              className="w-full py-2.5 px-4 rounded-xl bg-indigo-900 hover:bg-indigo-800 disabled:opacity-60 text-cyan-400 font-bold text-xs shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
-              <span>Sign In with Account Credentials</span>
+              <span>{isLoading ? "Signing In..." : "Sign In with Account Credentials"}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
 
@@ -221,79 +202,6 @@ export default function LoginPage() {
               </Link>
             </div>
           </form>
-        </div>
-
-        {/* Quick Testing Role Switcher Box */}
-        <div className="w-full max-w-md bg-indigo-900 text-white p-6 rounded-2xl border border-indigo-950 shadow-md">
-          <div className="flex items-center gap-2 text-cyan-400 font-bold text-xs uppercase tracking-wider mb-2">
-            <Sparkles className="w-4 h-4" />
-            <span>Interactive Demo Role Switcher</span>
-          </div>
-          <p className="text-xs text-slate-300 mb-4 leading-relaxed">
-            Jump directly into any of the 3 system roles to explore role-based permissions and test engines:
-          </p>
-
-          <div className="space-y-2">
-            <button
-              onClick={() => handleRoleLaunch("/student/dashboard", "usr_student_01")}
-              className="w-full p-3 rounded-xl bg-indigo-800/80 hover:bg-indigo-700 text-left border border-indigo-700 flex items-center justify-between transition-colors group cursor-pointer"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-cyan-500/20 text-cyan-300 flex items-center justify-center font-bold text-xs">
-                  S
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-white group-hover:text-cyan-300">
-                    Direct Student Persona
-                  </div>
-                  <div className="text-[10px] text-slate-300">
-                    C. van der Merwe (Active 180-Day Pass)
-                  </div>
-                </div>
-              </div>
-              <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-cyan-400" />
-            </button>
-
-            <button
-              onClick={() => handleRoleLaunch("/ato/dashboard", "usr_ato_01")}
-              className="w-full p-3 rounded-xl bg-indigo-800/80 hover:bg-indigo-700 text-left border border-indigo-700 flex items-center justify-between transition-colors group cursor-pointer"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-indigo-700 text-cyan-400 flex items-center justify-center font-bold text-xs">
-                  <Building2 className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-white group-hover:text-cyan-300">
-                    ATO Flight School Manager
-                  </div>
-                  <div className="text-[10px] text-slate-300">
-                    CFI Mark Thorne (Pretoria Heli ATO 0184)
-                  </div>
-                </div>
-              </div>
-              <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-cyan-400" />
-            </button>
-
-            <button
-              onClick={() => handleRoleLaunch("/admin/dashboard", "usr_admin_01")}
-              className="w-full p-3 rounded-xl bg-indigo-800/80 hover:bg-indigo-700 text-left border border-indigo-700 flex items-center justify-between transition-colors group cursor-pointer"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-emerald-950 text-emerald-400 flex items-center justify-center font-bold text-xs">
-                  <ShieldCheck className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-white group-hover:text-cyan-300">
-                    Super Admin Console
-                  </div>
-                  <div className="text-[10px] text-slate-300">
-                    Question CRUD, RAG Vector Knowledge Base
-                  </div>
-                </div>
-              </div>
-              <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-cyan-400" />
-            </button>
-          </div>
         </div>
       </main>
     </div>

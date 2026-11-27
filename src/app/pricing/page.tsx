@@ -8,6 +8,7 @@ import { ModalPortal } from "@/components/ui/ModalPortal";
 import { SignUpModal, openSignUpModal } from "@/components/auth/SignUpModal";
 import { UserManager } from "@/lib/userManager";
 import { ProfileManager } from "@/lib/profileManager";
+import { NewUserTourManager } from "@/lib/newUserTour";
 import { 
   CheckCircle2, 
   ShieldCheck, 
@@ -153,7 +154,7 @@ export default function PricingPage() {
         "Unlimited Practice Mode with option rationales",
         "Timed SACAA Exam Simulator (75% pass standard)",
         "Weak Area Auto-Drill targeting sub-topics < 75%",
-        "Closed RAG AI Ground Tutor assistant",
+        "Closed RAG Ground Tutor",
         "Detailed subject readiness score meters",
         "Instant student access provisioning",
       ],
@@ -170,7 +171,7 @@ export default function PricingPage() {
         "Everything in the 6-Month Pass",
         "Extended 1-Year access guarantee",
         "Free syllabus updates for regulatory CAR changes",
-        "Priority AI vector search grounding queue",
+        "Priority RAG Ground Tutor search grounding queue",
         "Downloadable revision summary sheets",
         "Seamless transfer to ATO tracking account",
       ],
@@ -229,19 +230,10 @@ export default function PricingPage() {
         readiness_status: "APPROACHING",
       });
 
-      // 2. Also sync to active profile session
-      ProfileManager.saveProfile({
-        name: newUser.name,
-        email: newUser.email,
-        flightSchool: schoolName,
-        ato_name: schoolName,
-        role: "ATO_MANAGER",
-        status: "ACTIVE",
-        access_expires_at: expiresAt,
-        active_pass_type: "ATO_BUNDLE",
-        student_seat_limit: 10,
-        ato_seat_limit: 20,
-      });
+      // 2. Also sync to active profile & ATO session and prepare first-login tour
+      UserManager.setActiveAtoUser(newUser.id);
+      ProfileManager.setActiveProfile(newUser);
+      NewUserTourManager.prepareLoginSession(newUser);
 
       const txId = `RCT-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
 

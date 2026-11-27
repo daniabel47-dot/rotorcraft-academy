@@ -8,6 +8,7 @@ import { UserManager } from "@/lib/userManager";
 import { ProfileManager } from "@/lib/profileManager";
 import { AdminNotificationBell } from "@/components/navigation/AdminNotificationBell";
 import { RevokedAccessLockout } from "@/components/auth/RevokedAccessLockout";
+import { NewUserTour } from "@/components/tour/NewUserTour";
 import { Menu, Ban } from "lucide-react";
 
 export default function AtoLayout({
@@ -22,11 +23,14 @@ export default function AtoLayout({
 
   React.useEffect(() => {
     const checkAuthAndSync = () => {
+      UserManager.purgeLegacyDemoStorage();
       const current = UserManager.getCurrentUser() || ProfileManager.getProfile();
-      const isAtoOrAdmin = current && (current.role === "ATO_MANAGER" || current.role === "ADMIN");
+      if (!current || !current.id || !current.email) {
+        router.replace("/login");
+        return;
+      }
+      const isAtoOrAdmin = current.role === "ATO_MANAGER" || current.role === "ADMIN";
 
-      // Students (both demo and registered) must NOT access ATO portal directly.
-      // Access to ATO is strictly restricted to ATO Manager or Admin profiles via /login.
       if (!isAtoOrAdmin) {
         router.replace("/student/dashboard");
         return;
@@ -72,7 +76,7 @@ export default function AtoLayout({
             </button>
             <span className="font-semibold text-slate-500 dark:text-slate-400 hidden sm:inline">ATO Supervision Portal</span>
             <span className="text-slate-300 dark:text-slate-600 hidden sm:inline">/</span>
-            <span className="font-mono text-indigo-900 dark:text-cyan-400 font-bold truncate">{activeAto.flightSchool || activeAto.ato_name || "Pretoria Helicopter Training Academy (ATO 0184)"}</span>
+            <span className="font-mono text-indigo-900 dark:text-cyan-400 font-bold truncate">{activeAto.flightSchool || activeAto.ato_name || "Flight School Portal"}</span>
           </div>
           <div className="flex items-center gap-3">
             {activeAto.status === "REVOKED" || activeAto.status === "SUSPENDED" ? (
@@ -82,11 +86,11 @@ export default function AtoLayout({
               </span>
             ) : (
               <span className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold font-mono border ${
-                activeAto.canAddUsers !== false
+                UserManager.canUserAddUsers(activeAto)
                   ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800"
                   : "bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800"
               }`}>
-                {activeAto.canAddUsers !== false ? "Can add users" : "Cant add users"}
+                {UserManager.canUserAddUsers(activeAto) ? "Can add users" : "Cant add users"}
               </span>
             )}
             <div className="flex items-center gap-1.5">
@@ -117,6 +121,9 @@ export default function AtoLayout({
           </div>
         </main>
       </div>
+
+      {/* First-Login Interactive New-User Tour */}
+      <NewUserTour portalRole="ATO_MANAGER" user={activeAto} />
     </div>
   );
 }

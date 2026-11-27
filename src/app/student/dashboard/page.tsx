@@ -28,11 +28,14 @@ import {
   Play,
   RotateCcw,
   BookOpenCheck,
-  AlertCircle
+  AlertCircle,
+  Bell
 } from "lucide-react";
 import { formatScoreBg } from "@/lib/utils";
 import { ModalPortal } from "@/components/ui/ModalPortal";
 import { SchoolAccessRequestBanner } from "@/components/student/SchoolAccessRequestBanner";
+import { StudyRemindersBanner } from "@/components/student/StudyRemindersBanner";
+import { formatExamDate, getSubjectScheduleInfo } from "@/lib/studyReminders";
 
 export default function StudentDashboardPage() {
   const router = useRouter();
@@ -87,6 +90,19 @@ export default function StudentDashboardPage() {
     } catch {
       return iso;
     }
+  };
+
+  const handleSubjectExamDateChange = (subjectCode: SubjectCode, newDate: string) => {
+    const updatedDates: Partial<Record<SubjectCode, string>> = {
+      ...(profile.subjectExamDates || {}),
+    };
+    if (newDate.trim()) {
+      updatedDates[subjectCode] = newDate.trim();
+    } else {
+      delete updatedDates[subjectCode];
+    }
+    const saved = ProfileManager.saveProfile({ subjectExamDates: updatedDates });
+    setProfile(saved);
   };
 
   useEffect(() => {
@@ -187,6 +203,9 @@ export default function StudentDashboardPage() {
           </Link>
         </div>
       </div>
+
+      {/* Active Daily Study Reminders (Triggered 14 days before each scheduled SACAA subject exam) */}
+      <StudyRemindersBanner profile={profile} />
 
       {/* Flight School Supervision Access Request Banner */}
       {profile && (
@@ -332,6 +351,8 @@ export default function StudentDashboardPage() {
             const data = subjectScores[s.code] || { score: 0, hours: 0, totalAnswered: 0 };
             const hasStarted = (data.totalAnswered && data.totalAnswered > 0) || data.hours > 0;
             const isPassing = data.score >= 75;
+            const scheduledDate = profile.subjectExamDates?.[s.code] || "";
+            const scheduleInfo = getSubjectScheduleInfo(s.code, scheduledDate || undefined);
 
             return (
               <div
@@ -410,6 +431,65 @@ export default function StudentDashboardPage() {
                     </div>
                   </div>
 
+                  {/* Per-Subject SACAA Exam Date Picker & Countdown */}
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="mb-3 p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-1 text-[10px] font-mono">
+                      <span className="font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1 uppercase">
+                        <Calendar className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
+                        <span>SACAA Exam Date</span>
+                      </span>
+                      {scheduleInfo.isScheduled && (
+                        <span
+                          className={`font-bold px-1.5 py-0.5 rounded ${
+                            scheduleInfo.urgency === "URGENT" || scheduleInfo.urgency === "OVERDUE"
+                              ? "bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300"
+                              : scheduleInfo.urgency === "HIGH"
+                              ? "bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300"
+                              : scheduleInfo.urgency === "MEDIUM"
+                              ? "bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300"
+                              : "bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
+                          }`}
+                        >
+                          {scheduleInfo.isReminderActive && (
+                            <Bell className="w-2.5 h-2.5 inline mr-0.5 -mt-0.5" />
+                          )}
+                          {scheduleInfo.isToday
+                            ? "Today"
+                            : scheduleInfo.isPastDue
+                            ? `${Math.abs(scheduleInfo.daysRemaining || 0)}d past`
+                            : `${scheduleInfo.daysRemaining}d left`}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="date"
+                        aria-label={`Scheduled SACAA exam date for ${s.name}`}
+                        value={scheduledDate}
+                        onChange={(e) => handleSubjectExamDateChange(s.code, e.target.value)}
+                        className="w-full px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-mono text-slate-800 dark:text-slate-100 focus:outline-none focus:border-cyan-500 cursor-pointer"
+                      />
+                      {scheduledDate && (
+                        <button
+                          type="button"
+                          onClick={() => handleSubjectExamDateChange(s.code, "")}
+                          title={`Clear ${s.code} exam date`}
+                          className="p-1 rounded border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-600 cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                    {scheduleInfo.isReminderActive && (
+                      <div className="text-[10px] text-cyan-700 dark:text-cyan-300 font-semibold">
+                        Daily study reminder active ({formatExamDate(scheduledDate)})
+                      </div>
+                    )}
+                  </div>
+
                   <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
                     <span className="flex items-center gap-1">
                       <Clock className="w-3 h-3 text-slate-400" />
@@ -458,7 +538,7 @@ export default function StudentDashboardPage() {
               Unlimited Practice Engine
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400">
-              Immediate option-by-option rationale & AI drawer
+              Immediate option-by-option rationale & RAG Ground Tutor drawer
             </div>
           </div>
         </Link>
@@ -495,7 +575,7 @@ export default function StudentDashboardPage() {
               Closed RAG
             </div>
             <div className="font-bold text-slate-900 dark:text-white text-sm">
-              Grounded AI Ground Tutor
+              RAG Ground Tutor
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400">
               FAA-H-8083-21B & SACAA syllabi citations

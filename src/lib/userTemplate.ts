@@ -22,7 +22,7 @@ export const ROTORCRAFT_USER_IMPORT_TEMPLATE_CSV = `# ==========================
 #      * Unlimited Practice Mode with immediate answer rationales and SACAA CAR references.
 #      * Timed SACAA Mock Examination Simulator (75% pass mark threshold, exact CAR Part 61 time allocations).
 #      * Weak Area Auto-Drill targeting individual sub-topics where candidate scores < 75%.
-#      * Closed-Loop RAG AI Ground Theory Tutor grounded strictly in approved helicopter syllabi.
+#      * Closed-Loop RAG Ground Tutor grounded strictly in approved helicopter syllabi.
 #      * Personal readiness meters and audit-ready test history.
 #    - Security & Constraints:
 #      * Strictly bound to single concurrent session (PRD 3.3 audit compliance).
@@ -52,7 +52,7 @@ export const ROTORCRAFT_USER_IMPORT_TEMPLATE_CSV = `# ==========================
 #      * Super ATO Authorization: Authority to toggle Super ATO privileges for any flight school manager.
 #      * License Pool Governance: Adjust seat limits and extend/revoke access validity.
 #      * Question Bank Management: Full CRUD across all 8 SACAA subjects.
-#      * AI Question Generator: Generate scenario-based rotary wing questions with verified CAR distractors.
+#      * RAG Question Generator: Generate scenario-based rotary wing questions with verified CAR distractors.
 #      * RAG Vector Knowledge Base: Ingest syllabus PDFs, manage knowledge chunks, and test semantic retrieval.
 #      * Flagged Questions Workflow: Review cadet-reported questions, verify citations, and apply errata.
 #    - Security & Constraints:
@@ -104,7 +104,7 @@ export const USER_ROLE_KEY_DEFINITIONS: RoleKeyDefinition[] = [
       "Unlimited Practice Mode with instant answer rationales & SACAA CAR citations",
       "Timed SACAA Mock Examination Simulator (exact CAR Part 61 question limits & time allocations)",
       "Weak Area Auto-Drill generator targeting sub-topics scoring below 75%",
-      "Closed-Loop RAG AI Ground Theory Tutor assistant (grounded in approved helicopter syllabi)",
+      "Closed-Loop RAG Ground Tutor (grounded in approved helicopter syllabi)",
       "Personal readiness score meter, exam preparedness audit log, and weakness diagnostics",
     ],
     restrictions: [
@@ -145,7 +145,7 @@ export const USER_ROLE_KEY_DEFINITIONS: RoleKeyDefinition[] = [
       "Super ATO Authorization: Elevate or revoke Super ATO governance privileges for any ATO manager",
       "License Pool Management: Allocate seat quotas and manage institutional validity tiers",
       "Question Bank Management: Full CRUD across all 8 SACAA subjects",
-      "AI Question Generator: Produce scenario-based rotary wing questions with CAR distractors and rationales",
+      "RAG Question Generator: Produce scenario-based rotary wing questions with CAR distractors and rationales",
       "RAG Vector Knowledge Base: Ingest syllabus PDFs, manage chunk citations, and audit semantic retrieval",
       "Flagged Question Review & Errata Workflow: Review cadet-reported questions and update questions",
     ],

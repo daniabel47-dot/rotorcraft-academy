@@ -347,7 +347,7 @@ export default function HomePage() {
 
             {/* Subheading */}
             <p className="mt-6 text-base sm:text-lg text-slate-300 leading-relaxed max-w-2xl">
-              Generic aviation prep platforms default to fixed-wing examples, leaving helicopter students guessing. Rotorcraft Academy isolates rotary-wing dynamics across all 8 SACAA subjects—backed by an isolated, syllabus-grounded RAG AI Tutor.
+              Generic aviation prep platforms default to fixed-wing examples, leaving helicopter students guessing. Rotorcraft Academy isolates rotary-wing dynamics across all 8 SACAA subjects—backed by an isolated, syllabus-grounded RAG Ground Tutor.
             </p>
 
             {/* CTA Buttons - Open Screen-Centered Demo Simulators */}
@@ -387,7 +387,7 @@ export default function HomePage() {
                 <span className="text-slate-400">Rotary Isolated Theory</span>
               </div>
               <div>
-                <span className="block font-mono text-2xl font-bold text-cyan-400">RAG AI</span>
+                <span className="block font-mono text-2xl font-bold text-cyan-400">RAG Tutor</span>
                 <span className="text-slate-400">FAA & SACAA Grounded</span>
               </div>
             </div>
@@ -426,9 +426,9 @@ export default function HomePage() {
             <div className="w-12 h-12 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 flex items-center justify-center mb-6">
               <Bot className="w-6 h-6 text-cyan-600" />
             </div>
-            <h4 className="text-lg font-bold text-indigo-950 mb-2">Closed RAG Ground School AI</h4>
+            <h4 className="text-lg font-bold text-indigo-950 mb-2">Closed RAG Ground Tutor</h4>
             <p className="text-slate-600 text-xs sm:text-sm leading-relaxed">
-              Our AI Ground Tutor draws strictly from verified textbooks: FAA-H-8083-21B, SACAA syllabi, and official POHs. Hallucinations and generic AI babble are strictly locked out with citation enforcement.
+              Our RAG Ground Tutor draws strictly from verified textbooks: FAA-H-8083-21B, SACAA syllabi, and official POHs. Hallucinations and generic unverified responses are strictly locked out with citation enforcement.
             </p>
           </div>
 
@@ -520,7 +520,7 @@ export default function HomePage() {
             </span>
             <h4 className="text-lg font-bold text-indigo-950 mt-4 mb-2">Practice Mode</h4>
             <p className="text-xs text-slate-600 mb-4 leading-relaxed">
-              Unlimited questions filtered by subject and sub-topic. Instant color-coded feedback with option-by-option rationale and one-click RAG AI Tutor integration.
+              Unlimited questions filtered by subject and sub-topic. Instant color-coded feedback with option-by-option rationale and one-click RAG Ground Tutor integration.
             </p>
             <button
               type="button"

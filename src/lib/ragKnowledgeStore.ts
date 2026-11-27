@@ -387,66 +387,12 @@ export class KnowledgeBaseManager {
 /**
  * Pre-verified rotary document templates for instant demonstration and verification.
  */
-export const VERIFIED_MANUAL_TEMPLATES = [
-  {
-    id: "BELL_206",
-    title: "Bell 206B JetRanger Rotorcraft Flight Manual (RFM)",
-    fileName: "Bell_206B_RFM_Rev12.pdf",
-    fileSize: 4200000,
-    subjectCode: "FPP_H" as SubjectCode,
-    description: "Official flight manual covering Allison 250-C20B turbine limits, teetering rotor coning limits, and HIGE/HOGE performance charts.",
-    sampleContent: `SECTION 1: ROTOR SYSTEM & AERODYNAMIC OPERATING LIMITS
-The Bell 206B incorporates a two-bladed, semi-rigid, teetering main rotor system. Blade coning is counterbalanced by centrifugal force generated at 395 main rotor RPM (100% N2). During high gross weight maneuvers or high density altitude operations, coning angle increases, necessitating smooth cyclic inputs to prevent mast bumping. The tail rotor provides anti-torque thrust via a delta-hinge (pitch-flap coupling) design to automatically minimize flapping excursions.
-
-SECTION 4: NORMAL PROCEDURES & HOVER PERFORMANCE
-Before takeoff, verify maximum allowable gross weight against the Hover In-Ground-Effect (HIGE) and Hover Out-of-Ground-Effect (HOGE) charts. At 5,000 feet pressure altitude and 30°C outside air temperature, density altitude reduces rotor thrust significantly, increasing collective pitch requirements and transmission mast torque. Minimum autorotation RPM is 90% (red line), and maximum transient is 107%.
-
-SECTION 5: EMERGENCY PROCEDURES & HYDRAULIC SYSTEM
-In the event of hydraulic boost failure, maintain airspeed between 60 and 70 knots where control forces are lowest. Do not attempt hover or low-speed tactical maneuvers without hydraulic assist due to feedback forces from the rotating swashplate.`
-  },
-  {
-    id: "R44_POH",
-    title: "Robinson R44 Raven II Pilot's Operating Handbook (POH)",
-    fileName: "R44_Raven_II_POH_2026.docx",
-    fileSize: 3100000,
-    subjectCode: "ATG_H" as SubjectCode,
-    description: "POH sections covering the Lycoming IO-540, sprag clutch freewheeling unit, rotor brake limits, and low-RPM warning horn.",
-    sampleContent: `SECTION 7: POWERTRAIN & DRIVE SYSTEM
-The Robinson R44 is powered by a six-cylinder Lycoming IO-540-AE1A5 engine. Power is transmitted through four double-strand V-belts tensioned by an electric actuator. A sprag clutch freewheeling unit is located inside the upper pulley hub. In the event of engine power loss or throttle reduction, the sprag clutch disengages automatically, allowing the main and tail rotors to continue spinning freely in autorotation without engine drag.
-
-SECTION 3: LOW RPM WARNING & MAST BUMPING HAZARDS
-A low-RPM warning horn and caution light activate if rotor RPM drops below 97%. The pilot must immediately lower collective and roll throttle on to restore RPM. On teetering semi-rigid heads, low-G pushover conditions cause the tail rotor to roll the helicopter right without cyclic roll control authority; pilot must gently apply aft cyclic first to reload the rotor disc before lateral corrections to prevent mast bumping.`
-  },
-  {
-    id: "SACAA_SYLLABUS",
-    title: "SACAA PPL(H) Ground Training Syllabus & CAR Matrix",
-    fileName: "SACAA_PPL_H_Theory_Manual_2026.pdf",
-    fileSize: 2800000,
-    subjectCode: "ALW_H" as SubjectCode,
-    description: "Official South African Civil Aviation Authority helicopter ground examination regulations and operational rules of the air.",
-    sampleContent: `CAR PART 61.02: HELICOPTER THEORETICAL EXAMINATION STANDARDS
-Candidates for the Private Pilot License (Helicopter) must pass 8 independent theoretical examinations administered by the SACAA: Principles of Flight (Rotary), Aircraft Technical & General (Helicopter), Flight Planning & Performance (Rotary), Air Law & Flight Procedures, Meteorology, Human Performance, Navigation, and Radiotelephony. The pass mark for each subject is strictly 75.0%. All exams must be completed within an 18-month rolling window.
-
-CAR PART 91.06.32: MINIMUM SAFE ALTITUDES FOR HELICOPTERS
-Except when necessary for takeoff or landing, helicopters operating Day VFR shall not be flown over congested areas below 1,000 feet above the highest obstacle within a 600m radius, except when authorized, provided an autorotative landing can be executed without danger to persons or property on the ground in the event of power failure. Day VFR flights require a minimum final fuel reserve of 20 minutes at normal cruising speed.`
-  },
-  {
-    id: "MIXED_GA_BENCHMARK",
-    title: "Mixed Aviation Flight Manual (Guardrail Benchmark)",
-    fileName: "General_Aviation_Composite_Manual.pdf",
-    fileSize: 1800000,
-    subjectCode: "POF_H" as SubjectCode,
-    description: "Benchmark test document containing 2 authentic helicopter sections AND 2 fixed-wing sections (ailerons & wing flaps) to verify Guardrail rejection.",
-    sampleContent: `CHAPTER 1: ROTARY WING LIFT EQUALIZATION
-In forward flight, the advancing rotor blade experiences higher relative wind velocity than the retreating blade, creating dissymmetry of lift across the rotor disc. Semi-rigid and articulated helicopter heads utilize blade flapping hinges and teetering bearings so the advancing blade flaps upward (decreasing its angle of attack) and retreating blade flaps down (increasing angle of attack), maintaining balance across the disc automatically.
-
-CHAPTER 2: CONVENTIONAL AIRPLANE LATERAL CONTROL (FIXED WING)
-On fixed-wing aircraft, lateral control around the longitudinal axis is achieved by ailerons located on the trailing edge of each wing. Moving the control yoke to the left deflects the left aileron upward (decreasing lift) and the right aileron downward (increasing lift), creating a rolling moment. Adverse yaw occurs due to induced drag on the downward-deflected aileron, requiring coordinated rudder pedal inputs.
-
-CHAPTER 3: ROTARY HOVER IN GROUND EFFECT (HIGE)
-When a helicopter hovers within one rotor diameter of the ground surface, the ground interferes with the formation of large tip vortices and reduces induced downwash velocity. This reduction in induced flow increases the effective angle of attack for a given blade pitch angle, allowing the helicopter to hover with substantially less engine power in HIGE than in Hover Out-of-Ground-Effect (HOGE).
-
-CHAPTER 4: AIRPLANE FLAP SYSTEMS & STALL SPEED VS0 (FIXED WING)
-Trailing edge wing flaps increase both lift coefficient and drag on airplanes. Extending slotted flaps lowers the stalling speed from Vs1 (clean configuration) to Vs0 (landing flap configuration), allowing steeper approach glide angles and shorter ground landing rolls on runway asphalt.`
-  }
-];
+export const VERIFIED_MANUAL_TEMPLATES: {
+  id: string;
+  title: string;
+  fileName: string;
+  fileSize: number;
+  subjectCode: SubjectCode;
+  description: string;
+  sampleContent: string;
+}[] = [];

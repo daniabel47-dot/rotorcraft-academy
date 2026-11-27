@@ -332,7 +332,7 @@ function MockExamContent() {
             Official Timed Mock Examination
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mb-8 leading-relaxed">
-            This simulator enforces official SACAA examination timing, question volume, navigation rules, and the strict 75% pass mark threshold. Rationales and AI Tutor assistance are disabled during the test.
+            This simulator enforces official SACAA examination timing, question volume, navigation rules, and the strict 75% pass mark threshold. Rationales and RAG Ground Tutor assistance are disabled during the test.
           </p>
 
           {/* Select Subject */}

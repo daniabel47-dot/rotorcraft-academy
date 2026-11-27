@@ -145,15 +145,22 @@ export function getSubjectScheduleInfo(subjectCode: SubjectCode, dateStr?: strin
 }
 
 /**
- * Retrieves schedule and countdown state for all 8 SACAA subjects for a user.
+ * Retrieves schedule and countdown state for each assigned SACAA subject for a user.
+ * Strictly uses each subject's individual `subjectExamDates[code]` — never assumes all subjects share one date.
  */
 export function getAllSubjectSchedules(user?: UserProfile | null): SubjectScheduleInfo[] {
   const subjectDates = user?.subjectExamDates || {};
-  const globalFallbackDate = user?.targetExamDate;
+  const assignedSet =
+    user?.assignedSubjects && user.assignedSubjects.length > 0
+      ? new Set(user.assignedSubjects)
+      : null;
 
-  return SUBJECTS.map((subject) => {
-    // Specific subject date has priority; if absent, check if a global exam date applies
-    const dateStr = subjectDates[subject.code] || (globalFallbackDate && !Object.keys(subjectDates).length ? globalFallbackDate : undefined);
+  const subjectsToCheck = assignedSet
+    ? SUBJECTS.filter((s) => assignedSet.has(s.code))
+    : SUBJECTS;
+
+  return subjectsToCheck.map((subject) => {
+    const dateStr = subjectDates[subject.code];
     return getSubjectScheduleInfo(subject.code, dateStr);
   });
 }

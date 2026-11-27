@@ -43,7 +43,7 @@ export default function AdminAccountPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordMsg, setPasswordMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  const canAddUsers = activeAdmin.canAddUsers !== false;
+  const canAddUsers = UserManager.canUserAddUsers(activeAdmin);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
