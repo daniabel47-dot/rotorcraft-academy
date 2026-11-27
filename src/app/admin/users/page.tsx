@@ -291,7 +291,7 @@ export default function AdminUsersPage() {
       setFormEmailError("Email address is required.");
       return;
     }
-    if (!cleanPhone) {
+    if (!cleanPhone && editingUser.role !== "ADMIN") {
       alert("Contact Phone is required.");
       return;
     }
@@ -335,6 +335,7 @@ export default function AdminUsersPage() {
           initialPassword: password,
           role: editingUser.role || "STUDENT",
           canAddUsers: editingUser.role === "STUDENT" ? false : (editingUser.canAddUsers !== undefined ? editingUser.canAddUsers : true),
+          isSuperAto: editingUser.role === "ADMIN" ? true : editingUser.isSuperAto,
           status: editingUser.status || "ACTIVE",
           phone: cleanPhone,
           splNumber: finalSpl,
@@ -342,7 +343,7 @@ export default function AdminUsersPage() {
           ato_name: editingUser.flightSchool || defaultSchool,
           primaryHelicopter: editingUser.role === "ADMIN" ? undefined : (editingUser.primaryHelicopter || HELICOPTER_OPTIONS[0]),
           targetExamDate: editingUser.targetExamDate || "2027-01-15",
-          access_expires_at: new Date(Date.now() + 180 * 86400000).toISOString(),
+          access_expires_at: editingUser.role === "ADMIN" ? "2099-12-31T23:59:59Z" : new Date(Date.now() + 180 * 86400000).toISOString(),
           access_until_revoked: editingUser.role === "ADMIN",
           active_pass_type: editingUser.role === "ADMIN" ? "ADMIN" : (editingUser.active_pass_type || "FULL_ACCESS"),
           student_flight_hours: editingUser.student_flight_hours || 0,
@@ -520,33 +521,64 @@ export default function AdminUsersPage() {
 
         <div className="flex flex-wrap items-center gap-3">
           {canAdminAdd && (
-            <button
-              onClick={() => {
-                setIsCreatingNew(true);
-                setEditingUser({
-                  name: "",
-                  email: "",
-                  password: "",
-                  phone: "",
-                  splNumber: "",
-                  role: "STUDENT",
-                  status: "ACTIVE",
-                  active_pass_type: "6_MONTH",
-                  flightSchool: ATO_OPTIONS[0],
-                  primaryHelicopter: HELICOPTER_OPTIONS[0],
-                  canAddUsers: false,
-                  assignedSubjects: ALL_PPLH_SUBJECTS.map((s) => s.code),
-                });
-                setFormEmailError(null);
-                setFormSubjectError(null);
-                setShowModalPassword(false);
-                setIsEditModalOpen(true);
-              }}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-black text-xs transition-all shadow-glow cursor-pointer"
-            >
-              <UserPlus className="w-4 h-4 text-indigo-950" />
-              <span>Create New User</span>
-            </button>
+            <>
+              <button
+                onClick={() => {
+                  setIsCreatingNew(true);
+                  setEditingUser({
+                    name: "",
+                    email: "",
+                    password: "",
+                    phone: "",
+                    splNumber: "N/A (Staff / Admin)",
+                    role: "ADMIN",
+                    status: "ACTIVE",
+                    active_pass_type: "ADMIN",
+                    flightSchool: "Rotorcraft Academy Operations HQ",
+                    ato_name: "Rotorcraft Academy Operations HQ",
+                    canAddUsers: true,
+                    isSuperAto: true,
+                    access_until_revoked: true,
+                  });
+                  setFormEmailError(null);
+                  setFormSubjectError(null);
+                  setShowModalPassword(false);
+                  setIsEditModalOpen(true);
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs transition-all shadow-sm cursor-pointer"
+              >
+                <ShieldCheck className="w-4 h-4 text-emerald-100" />
+                <span>Add Super Admin</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setIsCreatingNew(true);
+                  setEditingUser({
+                    name: "",
+                    email: "",
+                    password: "",
+                    phone: "",
+                    splNumber: "",
+                    role: "STUDENT",
+                    status: "ACTIVE",
+                    active_pass_type: "6_MONTH",
+                    flightSchool: ATO_OPTIONS[0],
+                    primaryHelicopter: HELICOPTER_OPTIONS[0],
+                    canAddUsers: false,
+                    assignedSubjects: ALL_PPLH_SUBJECTS.map((s) => s.code),
+                  });
+                  setFormEmailError(null);
+                  setFormSubjectError(null);
+                  setShowModalPassword(false);
+                  setIsEditModalOpen(true);
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-black text-xs transition-all shadow-glow cursor-pointer"
+              >
+                <UserPlus className="w-4 h-4 text-indigo-950" />
+                <span>Create New User</span>
+              </button>
+            </>
           )}
 
           <button
@@ -1569,7 +1601,7 @@ export default function AdminUsersPage() {
                     value={editingUser.name || ""}
                     onChange={(e) => setEditingUser({ ...editingUser, name: e.target.value })}
                     className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs focus:ring-2 focus:ring-cyan-500"
-                    placeholder="e.g., Christiaan van der Merwe"
+                    placeholder="e.g., Full Legal Name"
                   />
                 </div>
 
@@ -1648,10 +1680,13 @@ export default function AdminUsersPage() {
                       setEditingUser({
                         ...editingUser,
                         role: newRole,
+                        canAddUsers: newRole === "ADMIN" ? true : newRole === "STUDENT" ? false : (editingUser.canAddUsers ?? true),
+                        isSuperAto: newRole === "ADMIN" ? true : editingUser.isSuperAto,
+                        access_until_revoked: newRole === "ADMIN",
                         assignedSubjects: newRole === "ADMIN" ? undefined : (editingUser.assignedSubjects && editingUser.assignedSubjects.length > 0 ? editingUser.assignedSubjects : ALL_PPLH_SUBJECTS.map((s) => s.code)),
                         active_pass_type: newRole === "ADMIN" ? "ADMIN" : newRole === "ATO_MANAGER" ? "ATO_BUNDLE" : (editingUser.active_pass_type === "ADMIN" || editingUser.active_pass_type === "ATO_BUNDLE" ? "6_MONTH" : (editingUser.active_pass_type || "6_MONTH")),
-                        flightSchool: newRole === "ADMIN" ? (editingUser.flightSchool || "Rotorcraft Academy Operations HQ") : (editingUser.flightSchool === "Rotorcraft Academy Operations HQ" ? ATO_OPTIONS[0] : (editingUser.flightSchool || ATO_OPTIONS[0])),
-                        ato_name: newRole === "ADMIN" ? (editingUser.flightSchool || "Rotorcraft Academy Operations HQ") : (editingUser.flightSchool === "Rotorcraft Academy Operations HQ" ? ATO_OPTIONS[0] : (editingUser.flightSchool || ATO_OPTIONS[0])),
+                        flightSchool: newRole === "ADMIN" ? "Rotorcraft Academy Operations HQ" : (editingUser.flightSchool === "Rotorcraft Academy Operations HQ" ? ATO_OPTIONS[0] : (editingUser.flightSchool || ATO_OPTIONS[0])),
+                        ato_name: newRole === "ADMIN" ? "Rotorcraft Academy Operations HQ" : (editingUser.flightSchool === "Rotorcraft Academy Operations HQ" ? ATO_OPTIONS[0] : (editingUser.flightSchool || ATO_OPTIONS[0])),
                         splNumber: newRole === "ADMIN" ? "N/A (Staff / Admin)" : (editingUser.splNumber === "N/A (Staff / Admin)" ? "" : editingUser.splNumber),
                         primaryHelicopter: newRole === "ADMIN" ? undefined : (editingUser.primaryHelicopter || HELICOPTER_OPTIONS[0]),
                         student_seat_limit: newRole === "ATO_MANAGER" ? (editingUser.student_seat_limit || 10) : undefined,
@@ -1781,11 +1816,10 @@ export default function AdminUsersPage() {
 
                   <div>
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Contact Phone <span className="text-rose-500">*</span>
+                      Contact Phone <span className="text-slate-400 font-normal">(Optional)</span>
                     </label>
                     <input
                       type="text"
-                      required
                       value={editingUser.phone || ""}
                       onChange={(e) => setEditingUser({ ...editingUser, phone: e.target.value })}
                       className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs"

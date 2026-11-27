@@ -201,26 +201,6 @@ export class UserManager {
 
       // Sanitize admin users & ensure ATO seat defaults
       users = users.map((u) => {
-        // Migration: Non-demo flight school registrants who were previously created as ADMIN get converted to ATO_MANAGER
-        if (
-          u.role === "ADMIN" &&
-          !this.isDemoUser(u) &&
-          u.id !== "usr_admin_01" &&
-          u.id !== "usr_admin_02" &&
-          (u.flightSchool || u.ato_name) &&
-          !((u.flightSchool || "").toLowerCase().includes("operations hq")) &&
-          !((u.flightSchool || "").toLowerCase().includes("regulatory alignment"))
-        ) {
-          return {
-            ...u,
-            role: "ATO_MANAGER" as const,
-            student_seat_limit: u.student_seat_limit || 10,
-            ato_seat_limit: u.ato_seat_limit || 20,
-            active_pass_type: u.active_pass_type === "ADMIN" ? "ATO_BUNDLE" : (u.active_pass_type || "ATO_BUNDLE"),
-            canAddUsers: u.canAddUsers === true,
-            isSuperAto: u.isSuperAto !== undefined ? u.isSuperAto : true,
-          };
-        }
         if (u.role === "ADMIN") {
           const { 
             assignedSubjects, 
@@ -233,7 +213,12 @@ export class UserManager {
             cfiLicenseNumber,
             ...rest 
           } = u as any;
-          return rest;
+          return {
+            ...rest,
+            isSuperAto: true,
+            access_until_revoked: true,
+            active_pass_type: rest.active_pass_type || "ADMIN",
+          };
         }
         if (u.role === "ATO_MANAGER") {
           return {
@@ -717,9 +702,14 @@ export class UserManager {
       avatarInitials: userData.avatarInitials || initials,
       createdAt: userData.createdAt || new Date().toISOString(),
       lastLoginAt: userData.lastLoginAt || "Never",
-      access_expires_at: userData.access_expires_at || new Date(Date.now() + 180 * 86400000).toISOString(),
+      access_expires_at:
+        userData.role === "ADMIN"
+          ? "2099-12-31T23:59:59Z"
+          : userData.access_expires_at || new Date(Date.now() + 180 * 86400000).toISOString(),
       access_until_revoked: userData.access_until_revoked !== undefined ? userData.access_until_revoked : (userData.role === "ADMIN"),
       active_pass_type: userData.active_pass_type || (userData.role === "ADMIN" ? "ADMIN" : userData.role === "ATO_MANAGER" ? "ATO_BUNDLE" : "FULL_ACCESS"),
+      canAddUsers: userData.role === "STUDENT" ? false : (userData.canAddUsers !== undefined ? userData.canAddUsers : userData.role === "ADMIN"),
+      isSuperAto: userData.role === "ADMIN" ? true : userData.isSuperAto,
       student_seat_limit: userData.role === "ATO_MANAGER" ? (userData.student_seat_limit || 10) : undefined,
       ato_seat_limit: userData.role === "ATO_MANAGER" ? (userData.ato_seat_limit || 20) : undefined,
       assignedSubjects: userData.role === "ADMIN"
