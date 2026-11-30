@@ -5,6 +5,12 @@ import {
   getGeminiConfig,
   loadTextbookCatalog,
 } from "./geminiRagTutor";
+import {
+  HELICOPTER_ONLY_SYSTEM_DIRECTIVE,
+  detectFixedWingContamination,
+  isExclusivelyFixedWingExcerpt,
+  isFixedWingOnlyQuery,
+} from "./rotaryWingGuard";
 
 const GENERATOR_MODELS = Array.from(
   new Set([
@@ -133,6 +139,7 @@ function buildAuthoringSystemInstruction(params: {
   count: number;
   focusTopic?: string;
   bookDisplayName: string;
+  extraAvoidNotice?: string;
 }): string {
   const {
     subjectCode,
@@ -144,6 +151,7 @@ function buildAuthoringSystemInstruction(params: {
     count,
     focusTopic,
     bookDisplayName,
+    extraAvoidNotice,
   } = params;
 
   const subTopicListText = subTopics
@@ -164,36 +172,41 @@ function buildAuthoringSystemInstruction(params: {
   const modeGuide =
     questionType === "PRACTICE"
       ? `MODE: PRACTICE STUDY QUESTIONS (Conceptual Understanding & Learning)
-- Purpose: Help student pilots deeply understand the topic, mechanisms, and underlying concepts so they can study effectively.
-- Question Stem: Clear, pedagogical, concept-focused (testing "why", "how", or "what happens when" strictly per the excerpts).
+- Purpose: Help helicopter student pilots deeply understand the topic, mechanisms, and underlying concepts so they can study effectively.
+- Question Stem: Clear, pedagogical, concept-focused (testing "why", "how", or "what happens when" strictly for helicopters per the excerpts).
 - Options (A, B, C, D): Four clear, distinct, realistic helicopter-theory options (no absurd jokes).
-- Explanations: Write clear, educational rationales for EVERY option (A, B, C, D) teaching the textbook principle behind why the correct option is right and why each incorrect option is wrong.`
+- Explanations: Write clear, educational rationales for EVERY option (A, B, C, D) teaching the textbook principle for helicopters behind why the correct option is right and why each incorrect option is wrong.`
       : `MODE: TIMED SACAA MOCK EXAM QUESTIONS (High-Precision Minor-Technicality Discrimination)
-- Purpose: Replicate official timed SACAA PPL(H) examinations designed to ensure students have a VERY in-depth, exact understanding of the textbook content.
+- Purpose: Replicate official timed SACAA PPL(H) examinations designed to ensure helicopter students have a VERY in-depth, exact understanding of the textbook content.
 - CRITICAL STRUCTURE OF OPTIONS (A, B, C, D):
   * All 4 answer choices MUST be VERY SIMILAR in wording, sentence structure, length, and technical plausibility!
   * Only MINOR, EXACT TECHNICALITIES directly verified in the provided textbook excerpts should separate the 1 strictly correct option from the 3 subtly incorrect options (e.g., exact numeric limits/altitudes/minima/distances/times, subtle phrasing shifts like "not less than" vs "not more than", "increases" vs "decreases", "clockwise" vs "counter-clockwise", "with" vs "without", specific regulatory condition or exception, or exact component/process distinction).
-  * NEVER write obviously wrong or wildly different distractors. All 4 options must look convincing at a glance so ONLY a pilot with VERY in-depth mastery of the textbook can identify the exact correct technicality!
-- Explanations: For EVERY option (A, B, C, D), pinpoint the exact minor technicality from the textbook excerpt that makes that option strictly correct or subtly incorrect.`;
+  * NEVER write obviously wrong or wildly different distractors. All 4 options must look convincing at a glance so ONLY a helicopter pilot with VERY in-depth mastery of the textbook can identify the exact correct technicality!
+- Explanations: For EVERY option (A, B, C, D), pinpoint the exact minor technicality from the textbook excerpt that makes that option strictly correct or subtly incorrect for helicopters.`;
 
   const focusBlock = focusTopic?.trim()
     ? `\nADMIN FOCUS DIRECTIVE: "${focusTopic.trim()}"`
     : "";
 
-  return `You are the Rotorcraft Academy SACAA PPL(H) Examination Author.
+  const avoidBlock = extraAvoidNotice
+    ? `\nSTRICT CORRECTION REQUIREMENT: ${extraAvoidNotice}`
+    : "";
+
+  return `You are the Rotorcraft Academy SACAA PPL(H) Helicopter Examination Author.
 You will be given VERBATIM EXCERPTS retrieved directly from the uploaded "${bookDisplayName}" textbook (${subjectCode} — ${subjectName}).
 
 ABSOLUTE RULES:
-1. SOURCES-ONLY (ZERO OUTSIDE KNOWLEDGE): Every question, number, regulation, limit, definition, correct answer, distractor technicality, and explanation MUST be derived EXCLUSIVELY from the provided verbatim textbook excerpts below. NEVER use outside memory, NEVER fabricate numbers or regulations not in the excerpts, and NEVER include fixed-wing aeroplane concepts (no ailerons, wing flaps, fixed-wing stall speeds).
-2. SUBTOPIC ALIGNMENT:
+1. SOURCES-ONLY (ZERO OUTSIDE KNOWLEDGE): Every question, number, regulation, limit, definition, correct answer, distractor technicality, and explanation MUST be derived EXCLUSIVELY from the provided verbatim textbook excerpts below. NEVER use outside memory and NEVER fabricate numbers or regulations not in the excerpts.
+2. ${HELICOPTER_ONLY_SYSTEM_DIRECTIVE}
+3. SUBTOPIC ALIGNMENT:
 ${subTopicDirective}
-3. DIFFICULTY STANDARD:
+4. DIFFICULTY STANDARD:
 ${difficultyGuide}
-4. QUESTION MODE:
-${modeGuide}${focusBlock}
-5. VARIED CORRECT ANSWERS: Distribute which letter (A, B, C, or D) is correct across the ${count} question(s). Every question MUST have exactly 4 options (A, B, C, D) with EXACTLY ONE option having "is_correct": true.
-6. CITATION & VERBATIM QUOTE: For every question, set "source_index" to the integer [N] of the excerpt used, copy a concise 1–2 sentence verbatim quote from that excerpt into "source_quote", include its page number in "source_page" (if given), and write an accurate "syllabus_reference" naming the textbook, chapter/regulation, and page.
-7. ZERO "AI" WORDING: Never mention "AI", "Gemini", or "Google" anywhere in the output.
+5. QUESTION MODE:
+${modeGuide}${focusBlock}${avoidBlock}
+6. VARIED CORRECT ANSWERS: Distribute which letter (A, B, C, or D) is correct across the ${count} question(s). Every question MUST have exactly 4 options (A, B, C, D) with EXACTLY ONE option having "is_correct": true.
+7. CITATION & VERBATIM QUOTE: For every question, set "source_index" to the integer [N] of the excerpt used, copy a concise 1–2 sentence helicopter-applicable verbatim quote from that excerpt into "source_quote" (NEVER quote an aeroplane-only sentence), include its page number in "source_page" (if given), and write an accurate "syllabus_reference" naming the textbook, chapter/regulation, and page.
+8. ZERO "AI" WORDING: Never mention "AI", "Gemini", or "Google" anywhere in the output.
 
 Return ONLY a valid JSON array of exactly ${count} question object(s) matching this schema:
 [
@@ -238,6 +251,12 @@ export async function generateTextbookGroundedQuestions(
     );
   }
 
+  if (req.focusTopic && isFixedWingOnlyQuery(req.focusTopic)) {
+    throw new Error(
+      "Fixed-wing aeroplane topics are strictly excluded from the SACAA PPL(H) Helicopter Question Generator. Please enter a helicopter-applicable focus topic."
+    );
+  }
+
   const safeCount = Math.min(10, Math.max(1, Math.floor(req.count || 3)));
   const selectedSubTopic =
     req.subTopicId && req.subTopicId !== "ALL"
@@ -247,7 +266,7 @@ export async function generateTextbookGroundedQuestions(
   const ai = new GoogleGenAI({ apiKey });
 
   // =========================================================================
-  // STAGE 1: Plain-Prose Retrieval via Gemini File Search
+  // STAGE 1: Plain-Prose Retrieval via Gemini File Search (HELICOPTER ONLY)
   // (Plain prose guarantees Gemini populates groundingMetadata.groundingChunks
   // with verbatim textbook excerpts + exact PDF page numbers!)
   // =========================================================================
@@ -258,14 +277,14 @@ export async function generateTextbookGroundedQuestions(
     ? ` Specifically focus on: ${req.focusTopic.trim()}.`
     : "";
 
-  const stage1Query = `From the uploaded ${bookEntry.displayName} textbook, summarize the key examinable rules, definitions, exact numerical limits, conditions, exceptions, and technical mechanisms for: ${topicPhrase}.${focusPhrase} Include exact regulatory numbers, values, and technical details directly from the textbook.`;
+  const stage1Query = `From the uploaded ${bookEntry.displayName} textbook, summarize ONLY the helicopter (SACAA PPL(H)) examinable rules, definitions, exact numerical limits, conditions, exceptions, and technical mechanisms for: ${topicPhrase}.${focusPhrase} Include exact regulatory numbers, values, and technical details directly from the textbook that apply to HELICOPTERS (or general aviation theory applicable to helicopters). COMPLETELY SKIP and IGNORE any section, table, or note stated in the textbook to apply only to fixed-wing aeroplanes / PPL(A).`;
 
   const stage1 = await callWithFallback(ai, (model) => ({
     model,
     contents: stage1Query,
     config: {
       systemInstruction:
-        "You are a factual textbook research assistant. Retrieve and summarize exact rules, figures, procedures, and technical mechanisms strictly from the File Search textbook passages. Respond in clear prose.",
+        "You are a factual SACAA PPL(H) helicopter textbook research assistant. Retrieve and summarize exact rules, figures, procedures, and technical mechanisms strictly for HELICOPTERS from the File Search textbook passages. Completely ignore any passage, table, or rule explicitly marked for fixed-wing aeroplanes / PPL(A) only. Respond in clear prose.",
       temperature: 0.1,
       abortSignal: AbortSignal.timeout(30000),
       tools: [
@@ -273,7 +292,7 @@ export async function generateTextbookGroundedQuestions(
           fileSearch: {
             fileSearchStoreNames: [storeName],
             metadataFilter: `subject_code = "${req.subjectCode}"`,
-            topK: 10,
+            topK: 14,
           },
         },
       ],
@@ -290,6 +309,8 @@ export async function generateTextbookGroundedQuestions(
     if (!rc || !rc.text?.trim()) continue;
     const title = (rc.title || bookEntry.displayName).trim();
     const excerpt = rc.text.trim();
+    // Drop passages that are exclusively about fixed-wing aeroplanes
+    if (isExclusivelyFixedWingExcerpt(excerpt)) continue;
     const pageNumber = typeof rc.pageNumber === "number" ? rc.pageNumber : undefined;
     const key = `${title}|${pageNumber ?? ""}|${excerpt.slice(0, 100)}`;
     if (seenKeys.has(key)) continue;
@@ -302,29 +323,18 @@ export async function generateTextbookGroundedQuestions(
     });
   }
 
-  // Strict sources-only guardrail: refuse if ZERO textbook passages were retrieved
+  // Strict sources-only guardrail: refuse if ZERO helicopter-applicable textbook passages were retrieved
   if (sources.length === 0) {
     throw new Error(
-      `No matching passages were retrieved from the uploaded ${req.subjectCode} textbook for this topic. Try broadening the focus directive or selecting another chapter.`
+      `No helicopter-applicable passages were retrieved from the uploaded ${req.subjectCode} textbook for this topic (fixed-wing-only sections are automatically excluded). Try broadening the focus directive or selecting another chapter.`
     );
   }
 
   // =========================================================================
-  // STAGE 2: Author Strictly Grounded Practice or SACAA Mock Questions (JSON)
+  // STAGE 2: Author Strictly Grounded Helicopter Practice or SACAA Mock Questions
   // Using ONLY the verified verbatim textbook excerpts retrieved in Stage 1!
+  // Includes post-generation rotary-wing validation & clean retry.
   // =========================================================================
-  const systemInstruction = buildAuthoringSystemInstruction({
-    subjectCode: req.subjectCode,
-    subjectName: subjectObj.name,
-    subTopics: subjectObj.subTopics,
-    selectedSubTopic,
-    difficulty: req.difficulty || "EXAM_STANDARD",
-    questionType: req.questionType || "PRACTICE",
-    count: safeCount,
-    focusTopic: req.focusTopic,
-    bookDisplayName: bookEntry.displayName,
-  });
-
   const formattedExcerpts = sources
     .map(
       (s) =>
@@ -332,113 +342,177 @@ export async function generateTextbookGroundedQuestions(
     )
     .join("\n\n");
 
-  const stage2Contents = `Using EXCLUSIVELY the verbatim SACAA textbook excerpts below, author exactly ${safeCount} ${req.difficulty || "EXAM_STANDARD"} ${
-    req.questionType === "MOCK" ? "Timed SACAA Mock Exam" : "Practice Study"
-  } multiple-choice question(s) as a valid JSON array.\n\n${formattedExcerpts}`;
+  const normalizeAndFilterBatch = (
+    parsedItems: any[],
+    startSeq: number
+  ): { clean: Question[]; nextSeq: number; rejectedTerms: string[] } => {
+    let seq = startSeq;
+    const clean: Question[] = [];
+    const rejectedTerms: string[] = [];
 
-  const stage2 = await callWithFallback(ai, (model) => ({
-    model,
-    contents: stage2Contents,
-    config: {
-      systemInstruction,
-      temperature: req.questionType === "MOCK" ? 0.2 : 0.25,
-      responseMimeType: "application/json",
-      abortSignal: AbortSignal.timeout(40000),
-    },
-  }));
+    for (const item of parsedItems) {
+      if (!item || typeof item.question_text !== "string" || !Array.isArray(item.options)) {
+        continue;
+      }
 
-  const rawJsonText = (stage2.response.text || "").trim();
-  const parsedItems = extractJsonArray(rawJsonText);
+      const matchedSub =
+        selectedSubTopic ||
+        subjectObj.subTopics.find(
+          (st) =>
+            st.id.toLowerCase() === String(item.sub_topic_id || "").toLowerCase() ||
+            st.name.toLowerCase() === String(item.sub_topic_name || "").toLowerCase()
+        ) ||
+        subjectObj.subTopics[0];
 
-  let nextSeq = computeNextSequenceNumber(req.subjectCode, req.existingQuestionIds || []);
-  const normalizedQuestions: Question[] = [];
+      const letters: ("A" | "B" | "C" | "D")[] = ["A", "B", "C", "D"];
+      const normalizedOptions = letters.map((letter, idx) => {
+        const srcOpt =
+          item.options.find(
+            (o: any) => String(o?.option_id || "").toUpperCase() === letter
+          ) || item.options[idx];
+        return {
+          option_id: letter,
+          text: String(srcOpt?.text || "").trim(),
+          is_correct: Boolean(srcOpt?.is_correct),
+          explanation: String(srcOpt?.explanation || "").trim(),
+        };
+      });
 
-  for (const item of parsedItems) {
-    if (!item || typeof item.question_text !== "string" || !Array.isArray(item.options)) {
-      continue;
-    }
-
-    const matchedSub =
-      selectedSubTopic ||
-      subjectObj.subTopics.find(
-        (st) =>
-          st.id.toLowerCase() === String(item.sub_topic_id || "").toLowerCase() ||
-          st.name.toLowerCase() === String(item.sub_topic_name || "").toLowerCase()
-      ) ||
-      subjectObj.subTopics[0];
-
-    const letters: ("A" | "B" | "C" | "D")[] = ["A", "B", "C", "D"];
-    const normalizedOptions = letters.map((letter, idx) => {
-      const srcOpt =
-        item.options.find(
-          (o: any) => String(o?.option_id || "").toUpperCase() === letter
-        ) || item.options[idx];
-      return {
-        option_id: letter,
-        text: String(srcOpt?.text || "").trim(),
-        is_correct: Boolean(srcOpt?.is_correct),
-        explanation: String(srcOpt?.explanation || "").trim(),
-      };
-    });
-
-    const correctCount = normalizedOptions.filter((o) => o.is_correct).length;
-    if (correctCount === 0) {
-      normalizedOptions[0].is_correct = true;
-    } else if (correctCount > 1) {
-      let kept = false;
-      for (const o of normalizedOptions) {
-        if (o.is_correct && !kept) {
-          kept = true;
-        } else {
-          o.is_correct = false;
+      const correctCount = normalizedOptions.filter((o) => o.is_correct).length;
+      if (correctCount === 0) {
+        normalizedOptions[0].is_correct = true;
+      } else if (correctCount > 1) {
+        let kept = false;
+        for (const o of normalizedOptions) {
+          if (o.is_correct && !kept) {
+            kept = true;
+          } else {
+            o.is_correct = false;
+          }
         }
       }
+
+      const matchedSource =
+        sources.find((s) => s.index === Number(item.source_index)) || sources[0];
+
+      const pageNum =
+        matchedSource?.pageNumber ||
+        (typeof item.source_page === "number" && item.source_page > 0
+          ? item.source_page
+          : undefined);
+
+      const rawRef = String(item.syllabus_reference || "").trim();
+      const hasPageInRef = /\b(?:p\.?|page)\s*\d+\b/i.test(rawRef);
+      const syllabusRef = rawRef
+        ? `${rawRef}${pageNum && !hasPageInRef ? ` (p. ${pageNum})` : ""}`
+        : `${bookEntry.displayName} — ${matchedSub.name}${pageNum ? ` (p. ${pageNum})` : ""}`;
+
+      const quoteText = String(item.source_quote || matchedSource?.excerpt?.slice(0, 360) || "").trim();
+
+      // Strict post-generation fixed-wing contamination check across stem, options, explanations, and quote
+      const fullQuestionText = [
+        item.question_text,
+        ...normalizedOptions.map((o) => `${o.text} ${o.explanation}`),
+        quoteText,
+      ].join(" ");
+
+      const contamination = detectFixedWingContamination(fullQuestionText);
+      if (contamination.length > 0) {
+        rejectedTerms.push(...contamination);
+        continue;
+      }
+
+      const qId = formatQuestionId(req.subjectCode, seq++);
+      clean.push({
+        question_id: qId,
+        subject_code: req.subjectCode,
+        subject_name: subjectObj.name,
+        sub_topic_id: matchedSub.id,
+        sub_topic_name: matchedSub.name,
+        difficulty_level: req.difficulty || "EXAM_STANDARD",
+        question_type: (req.questionType || "PRACTICE") as QuestionModeType,
+        question_text: item.question_text.trim(),
+        options: normalizedOptions,
+        syllabus_reference: syllabusRef,
+        source_quote: quoteText,
+        source_page: pageNum,
+        status: "DRAFT", // Mandatory Super Admin review before publishing!
+        is_active: true,
+      });
     }
 
-    // Match back to the verified Stage 1 textbook source chunk for accurate page & quote
-    const matchedSource =
-      sources.find((s) => s.index === Number(item.source_index)) || sources[0];
+    return { clean, nextSeq: seq, rejectedTerms: Array.from(new Set(rejectedTerms)) };
+  };
 
-    const pageNum =
-      matchedSource?.pageNumber ||
-      (typeof item.source_page === "number" && item.source_page > 0
-        ? item.source_page
-        : undefined);
-
-    const rawRef = String(item.syllabus_reference || "").trim();
-    const hasPageInRef = /\b(?:p\.?|page)\s*\d+\b/i.test(rawRef);
-    const syllabusRef = rawRef
-      ? `${rawRef}${pageNum && !hasPageInRef ? ` (p. ${pageNum})` : ""}`
-      : `${bookEntry.displayName} — ${matchedSub.name}${pageNum ? ` (p. ${pageNum})` : ""}`;
-
-    const qId = formatQuestionId(req.subjectCode, nextSeq++);
-
-    normalizedQuestions.push({
-      question_id: qId,
-      subject_code: req.subjectCode,
-      subject_name: subjectObj.name,
-      sub_topic_id: matchedSub.id,
-      sub_topic_name: matchedSub.name,
-      difficulty_level: req.difficulty || "EXAM_STANDARD",
-      question_type: (req.questionType || "PRACTICE") as QuestionModeType,
-      question_text: item.question_text.trim(),
-      options: normalizedOptions,
-      syllabus_reference: syllabusRef,
-      source_quote: String(item.source_quote || matchedSource?.excerpt?.slice(0, 360) || "").trim(),
-      source_page: pageNum,
-      status: "DRAFT", // Mandatory Super Admin review before publishing!
-      is_active: true,
+  const runStage2 = async (neededCount: number, extraAvoidNotice?: string) => {
+    const systemInstruction = buildAuthoringSystemInstruction({
+      subjectCode: req.subjectCode,
+      subjectName: subjectObj.name,
+      subTopics: subjectObj.subTopics,
+      selectedSubTopic,
+      difficulty: req.difficulty || "EXAM_STANDARD",
+      questionType: req.questionType || "PRACTICE",
+      count: neededCount,
+      focusTopic: req.focusTopic,
+      bookDisplayName: bookEntry.displayName,
+      extraAvoidNotice,
     });
+
+    const stage2Contents = `Using EXCLUSIVELY the helicopter-applicable facts in the verbatim SACAA textbook excerpts below, author exactly ${neededCount} ${req.difficulty || "EXAM_STANDARD"} ${
+      req.questionType === "MOCK" ? "Timed SACAA Mock Exam" : "Practice Study"
+    } HELICOPTER PPL(H) multiple-choice question(s) as a valid JSON array. Always refer to helicopters and NEVER reference any fixed-wing/aeroplane-only information.\n\n${formattedExcerpts}`;
+
+    const stage2 = await callWithFallback(ai, (model) => ({
+      model,
+      contents: stage2Contents,
+      config: {
+        systemInstruction,
+        temperature: req.questionType === "MOCK" ? 0.2 : 0.25,
+        responseMimeType: "application/json",
+        abortSignal: AbortSignal.timeout(40000),
+      },
+    }));
+
+    const rawJsonText = (stage2.response.text || "").trim();
+    return {
+      parsedItems: extractJsonArray(rawJsonText),
+      model: stage2.model,
+    };
+  };
+
+  let nextSeq = computeNextSequenceNumber(req.subjectCode, req.existingQuestionIds || []);
+  const firstPass = await runStage2(safeCount);
+  const firstFiltered = normalizeAndFilterBatch(firstPass.parsedItems, nextSeq);
+  let normalizedQuestions = [...firstFiltered.clean];
+  nextSeq = firstFiltered.nextSeq;
+  let usedModel = firstPass.model;
+
+  // If any questions were dropped due to fixed-wing/aeroplane contamination, run one clean retry pass
+  const remainingNeeded = safeCount - normalizedQuestions.length;
+  if (remainingNeeded > 0 && firstFiltered.rejectedTerms.length > 0) {
+    try {
+      const retryPass = await runStage2(
+        remainingNeeded,
+        `Your previous draft was rejected because it referenced fixed-wing / aeroplane content (${firstFiltered.rejectedTerms.join(", ")}). Generate strictly HELICOPTER-ONLY questions that never mention aeroplanes, airplanes, fixed-wing aircraft, or aeroplane-only rules.`
+      );
+      usedModel = retryPass.model;
+      const retryFiltered = normalizeAndFilterBatch(retryPass.parsedItems, nextSeq);
+      normalizedQuestions = [...normalizedQuestions, ...retryFiltered.clean].slice(0, safeCount);
+    } catch {
+      // Keep any already-validated clean questions from pass 1
+    }
   }
 
   if (normalizedQuestions.length === 0) {
-    throw new Error("The generator did not return valid multiple-choice questions. Please retry.");
+    throw new Error(
+      "Could not generate strictly helicopter-only questions from the retrieved passages (fixed-wing/aeroplane-only content was automatically blocked). Please try another chapter or focus directive."
+    );
   }
 
   return {
     questions: normalizedQuestions,
     sources,
-    model: stage2.model,
+    model: usedModel,
     subjectCode: req.subjectCode,
     questionType: req.questionType || "PRACTICE",
     difficulty: req.difficulty || "EXAM_STANDARD",

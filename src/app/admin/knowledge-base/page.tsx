@@ -12,6 +12,9 @@ import {
   RefreshCw,
   Terminal,
   AlertTriangle,
+  ChevronDown,
+  ChevronUp,
+  ListChecks,
 } from "lucide-react";
 
 interface IndexedTextbook {
@@ -53,6 +56,11 @@ const INITIAL_CORPUS: CloudCorpusResponse = {
 export default function AdminKnowledgeBasePage() {
   const [corpus, setCorpus] = useState<CloudCorpusResponse>(INITIAL_CORPUS);
   const [loading, setLoading] = useState(false);
+  const [expandedChapters, setExpandedChapters] = useState<Record<string, boolean>>({});
+
+  const toggleChapters = (code: string) => {
+    setExpandedChapters((prev) => ({ ...prev, [code]: !prev[code] }));
+  };
 
   const loadCorpus = async () => {
     setLoading(true);
@@ -82,26 +90,29 @@ export default function AdminKnowledgeBasePage() {
   const indexedSet = new Set(corpus?.indexedSubjects || []);
   const indexedCount = corpus?.textbooks?.length ?? 0;
   const totalSubjects = corpus?.totalSubjects ?? 8;
+  const totalChaptersCount = SUBJECTS.reduce((acc, s) => acc + s.subTopics.length, 0);
 
   return (
     <div className="space-y-6 animate-fadeIn pb-12">
       {/* Top Banner */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 p-6 shadow-card flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex flex-wrap items-center gap-2 mb-1">
             <span className="font-mono text-xs font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded uppercase tracking-wider">
               {corpus?.configured ? "Live File Search Store Connected" : "Store Status"}
             </span>
-            <span className="text-xs text-slate-400">•</span>
+            <span className="font-mono text-xs font-bold text-indigo-900 bg-cyan-100 px-2 py-0.5 rounded uppercase tracking-wider">
+              Helicopter PPL(H) Only • Fixed-Wing Excluded
+            </span>
             <span className="text-xs font-semibold text-cyan-700">
-              Strict Textbook-Only Grounding (Zero Demo Data)
+              {totalChaptersCount} Textbook Chapters Mapped
             </span>
           </div>
           <h1 className="text-2xl font-black text-indigo-950 dark:text-white tracking-tight">
             SACAA PPL(H) Approved Textbook Library
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            All responses from the RAG Ground Tutor are grounded exclusively in the verified SACAA-approved helicopter textbooks indexed below.
+            Both the RAG Ground Tutor and Question Generator search all chapters below strictly for helicopters and automatically exclude any textbook sections explicitly marked as fixed-wing aeroplane only.
           </p>
         </div>
 
@@ -147,10 +158,10 @@ export default function AdminKnowledgeBasePage() {
           <div>
             <h2 className="text-base font-bold text-indigo-950 dark:text-white flex items-center gap-2">
               <BookOpen className="w-5 h-5 text-cyan-600" />
-              <span>Indexed SACAA PPL(H) Textbooks ({indexedCount})</span>
+              <span>Indexed SACAA PPL(H) Textbooks ({indexedCount}) &amp; All Extracted Chapters ({totalChaptersCount})</span>
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Verified PDF textbooks actively powering NotebookLM-style inline citations in the RAG Ground Tutor.
+              Verified PDF textbooks actively powering inline citations in the RAG Ground Tutor and helicopter-only Question Generator.
             </p>
           </div>
           {corpus?.updatedAt && (
@@ -160,10 +171,11 @@ export default function AdminKnowledgeBasePage() {
           )}
         </div>
 
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 items-start">
           {SUBJECTS.map((subj) => {
             const book = corpus?.textbooks?.find((t) => t.subjectCode === subj.code);
             const isLoaded = indexedSet.has(subj.code) && Boolean(book);
+            const isExpanded = Boolean(expandedChapters[subj.code]);
 
             return (
               <div
@@ -211,6 +223,43 @@ export default function AdminKnowledgeBasePage() {
                       No PDF textbook uploaded yet for {subj.code}. Add the PDF to your textbooks folder and re-run the ingestion script.
                     </p>
                   )}
+
+                  {/* Full Chapter Coverage Drawer */}
+                  <div className="pt-2 border-t border-slate-200/80 dark:border-slate-700/70">
+                    <button
+                      type="button"
+                      onClick={() => toggleChapters(subj.code)}
+                      className="w-full flex items-center justify-between text-[11px] font-bold text-indigo-900 dark:text-cyan-300 hover:underline cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <ListChecks className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                        <span>All {subj.subTopics.length} Chapters / Parts</span>
+                      </span>
+                      {isExpanded ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+
+                    {isExpanded && (
+                      <ul className="mt-2 space-y-1.5 max-h-56 overflow-y-auto pr-1 text-[11px] text-slate-700 dark:text-slate-300">
+                        {subj.subTopics.map((ch) => (
+                          <li
+                            key={ch.id}
+                            className="p-2 rounded-lg bg-white/80 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-700/70"
+                          >
+                            <div className="font-bold text-slate-900 dark:text-white leading-snug">
+                              {ch.name}
+                            </div>
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                              {ch.description}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
                 </div>
               </div>
             );

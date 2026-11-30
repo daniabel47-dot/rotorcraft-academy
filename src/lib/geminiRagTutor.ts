@@ -10,6 +10,12 @@ import {
   TutorChatTurn,
 } from "@/types";
 import { executeRagGroundTutorQuery } from "./ragEngine";
+import {
+  HELICOPTER_ONLY_SYSTEM_DIRECTIVE,
+  isFixedWingOnlyQuery,
+  detectFixedWingContamination,
+  isExclusivelyFixedWingExcerpt,
+} from "./rotaryWingGuard";
 
 export const DEFAULT_FILE_SEARCH_STORE_NAME =
   "fileSearchStores/rotorcraft-academy-sacaa-pp-uiwo4swnon7y";
@@ -48,28 +54,6 @@ export const MODEL_FALLBACK_CHAIN = Array.from(
     "gemini-3.7-flash",
   ])
 );
-
-const FIXED_WING_FORBIDDEN = [
-  "wing flap",
-  "wing flaps",
-  "leading edge slat",
-  "slats",
-  "aileron",
-  "aileron roll",
-  "stall speed vs0",
-  "vs0",
-  "vs1",
-  "jet turbine bypass ratio",
-  "taildragger ground loop",
-  "fixed-wing stall",
-  "fixed wing stall",
-  "rudder trim tab",
-  "elevator trim",
-  "v1 vr v2",
-  "boeing 737",
-  "airbus a320",
-  "cessna 172",
-];
 
 const SUBJECT_LABELS: Record<SubjectCode, string> = {
   POF_H: "Principles of Flight — Helicopter",
@@ -147,11 +131,10 @@ STRICT RULES YOU MUST OBEY WITHOUT EXCEPTION:
    - NEVER use outside memory, general aviation trivia, or unverified assumptions to fill gaps.
    - Every regulation number, limit, altitude, speed, formula, definition, or procedure you state MUST come directly from the retrieved textbook text.
 2. STRICT REFUSAL WHEN NOT IN TEXTBOOKS:
-   - If the File Search tool does not return relevant passages answering the student's question, OR if the question is outside the uploaded SACAA PPL(H) textbooks (including non-aviation topics or unsupported subjects), you MUST start your response with the exact token [OUT_OF_SYLLABUS] followed by a concise, helpful refusal advising the student to consult their flight instructor.
-3. ROTARY-WING ISOLATION (NO FIXED-WING):
-   - You ONLY teach helicopter (rotary-wing) PPL(H) theory. If asked about fixed-wing aeroplanes (ailerons, wing flaps, fixed-wing stall speeds, taildraggers, jet airliners), start with [OUT_OF_SYLLABUS] and politely explain that fixed-wing concepts are outside the PPL(H) syllabus.
+   - If the File Search tool does not return relevant helicopter-applicable passages answering the student's question, OR if the only matching passages in the textbook are explicitly marked as fixed-wing/aeroplane-only, OR if the question is outside the uploaded SACAA PPL(H) textbooks, you MUST start your response with the exact token [OUT_OF_SYLLABUS] followed by a concise, helpful refusal advising the student to consult their flight instructor.
+3. ${HELICOPTER_ONLY_SYSTEM_DIRECTIVE}
 4. CLEAR, PEDAGOGICAL STYLE:
-   - Explain concepts clearly, accurately, and concisely for a student pilot preparing for SACAA exams.
+   - Explain concepts clearly, accurately, and concisely for a helicopter student pilot preparing for SACAA PPL(H) exams.
    - Use structured bullet points or numbered steps where helpful.
    - Do NOT invent fake "[1]" citation brackets inside your prose (citation badges are rendered automatically from grounding metadata).
    - Never refer to yourself as "AI", "Gemini", or "Google" — always refer to yourself simply as the "RAG Ground Tutor".`;
@@ -173,12 +156,10 @@ export async function executeGeminiFileSearchTutor(
   const combinedQuery = `${questionText || ""} ${userPrompt || ""}`.trim();
 
   // Guardrail 1: Fast fixed-wing prohibition check
-  const lowerQuery = combinedQuery.toLowerCase();
-  const isFixedWing = FIXED_WING_FORBIDDEN.some((term) => lowerQuery.includes(term));
-  if (isFixedWing) {
+  if (isFixedWingOnlyQuery(combinedQuery)) {
     return {
       answer:
-        "I am restricted strictly to SACAA PPL(H) helicopter theory and rotary-wing operations. Fixed-wing aircraft concepts (such as wing flaps, ailerons, or aeroplane stall speeds) are outside the rotary-wing syllabus. Please consult your flight instructor for further guidance.",
+        "I am restricted strictly to SACAA PPL(H) helicopter theory and rotary-wing operations. Information or procedures specific to fixed-wing aeroplanes are outside the PPL(H) helicopter syllabus. Please ask a helicopter-specific question or consult your flight instructor.",
       citations: ["Rotorcraft Academy Guardrail: Rotary-Wing Isolated Grounding"],
       source_citations: [],
       grounded_chunks: [],
@@ -346,6 +327,10 @@ export async function executeGeminiFileSearchTutor(
       if (match) detectedSubject = match[1];
     }
 
+    if (isExclusivelyFixedWingExcerpt(excerpt)) {
+      return;
+    }
+
     const dedupKey = `${title}|${pageNumber ?? ""}|${excerpt.slice(0, 120)}`;
     if (dedupKeyToCitationIndex.has(dedupKey)) {
       chunkIndexToCitationIndex.set(originalIdx, dedupKeyToCitationIndex.get(dedupKey)!);
@@ -365,9 +350,9 @@ export async function executeGeminiFileSearchTutor(
     });
   });
 
-  // Check for explicit model refusal OR missing textbook grounding (strict zero-hallucination enforcement)
+  // Check for explicit model refusal OR missing helicopter-applicable textbook grounding
   const modelRefused = rawText.startsWith("[OUT_OF_SYLLABUS]") || rawText.includes("[OUT_OF_SYLLABUS]");
-  const cleanedAnswer = rawText.replace(/\[OUT_OF_SYLLABUS\]\s*/g, "").trim();
+  let cleanedAnswer = rawText.replace(/\[OUT_OF_SYLLABUS\]\s*/g, "").trim();
 
   if (modelRefused || sourceCitations.length === 0) {
     const pendingBookNote =
@@ -378,7 +363,7 @@ export async function executeGeminiFileSearchTutor(
     const refusalText =
       modelRefused && cleanedAnswer
         ? `${cleanedAnswer}${pendingBookNote}`
-        : `I could not find this covered in the uploaded SACAA PPL(H) approved textbooks.${pendingBookNote} I am strictly grounded in your official ground school textbooks so I never guess or fabricate exam material. Please consult your flight instructor for further guidance on this topic.`;
+        : `I could not find helicopter-applicable information covering this in the uploaded SACAA PPL(H) textbooks.${pendingBookNote} I am strictly grounded in helicopter PPL(H) syllabus material and exclude fixed-wing-only textbook sections. Please consult your flight instructor for further guidance.`;
 
     return {
       answer: refusalText,
@@ -394,32 +379,90 @@ export async function executeGeminiFileSearchTutor(
     };
   }
 
+  // Post-generation rotary-wing verification: if shared textbook text leaked any fixed-wing-only
+  // terminology or aeroplane-only clause, run one strict helicopter-only rewrite pass.
+  let wasRewritten = false;
+  const fixedWingHits = detectFixedWingContamination(cleanedAnswer);
+  if (fixedWingHits.length > 0) {
+    try {
+      const excerptContext = sourceCitations
+        .map((c) => `[${c.index}] ${c.title}${c.pageNumber ? ` (p. ${c.pageNumber})` : ""}:\n${c.excerpt}`)
+        .join("\n\n");
+      const rewriteResp = await ai.models.generateContent({
+        model: usedModel,
+        contents: `Rewrite the following draft answer for a SACAA PPL(H) helicopter student pilot using ONLY the helicopter-applicable facts in the provided textbook excerpts. Remove EVERY mention of aeroplanes, airplanes, fixed-wing aircraft, or any rule stated to apply only to fixed-wing aeroplanes (detected terms to eliminate: ${fixedWingHits.join(", ")}). Always refer strictly to helicopters. If no helicopter-applicable answer exists in the excerpts, respond ONLY with [OUT_OF_SYLLABUS].\n\nTEXTBOOK EXCERPTS:\n${excerptContext}\n\nDRAFT ANSWER:\n${cleanedAnswer}`,
+        config: {
+          abortSignal: AbortSignal.timeout(15000),
+          systemInstruction: HELICOPTER_ONLY_SYSTEM_DIRECTIVE,
+          temperature: 0.1,
+        },
+      });
+      const rewritten = (rewriteResp.text || "").trim();
+      if (!rewritten || rewritten.includes("[OUT_OF_SYLLABUS]")) {
+        return {
+          answer:
+            "This specific textbook section applies only to fixed-wing aeroplanes and is excluded from SACAA PPL(H) helicopter instruction. Please ask a helicopter-specific question or consult your flight instructor.",
+          citations: [],
+          source_citations: [],
+          grounding_supports: [],
+          grounded_chunks: [],
+          is_grounded: false,
+          refusal: true,
+          engine: "GEMINI_FILE_SEARCH",
+          active_subject_filter: metadataFilter ? subjectCode : "ALL",
+          model: usedModel,
+        };
+      }
+      cleanedAnswer = rewritten;
+      wasRewritten = true;
+    } catch {
+      // If rewrite fails transiently, fall back cleanly rather than returning fixed-wing content
+      if (fixedWingHits.some((h) => h.includes("aeroplane-only") || h.includes("PPL(A)"))) {
+        return {
+          answer:
+            "This textbook passage is specific to fixed-wing aeroplanes and is excluded from SACAA PPL(H) helicopter training. Please consult your flight instructor for helicopter-specific guidance.",
+          citations: [],
+          source_citations: [],
+          grounding_supports: [],
+          grounded_chunks: [],
+          is_grounded: false,
+          refusal: true,
+          engine: "GEMINI_FILE_SEARCH",
+          active_subject_filter: metadataFilter ? subjectCode : "ALL",
+          model: usedModel,
+        };
+      }
+    }
+  }
+
   // Convert groundingSupports into UTF-16 spans referencing our 1-based sourceCitations
   const groundingSupports: GroundingSupportSpan[] = [];
-  for (const sup of rawSupports) {
-    const seg = sup?.segment;
-    const indices = sup?.groundingChunkIndices;
-    if (!seg || typeof seg.endIndex !== "number" || !Array.isArray(indices) || indices.length === 0) {
-      continue;
-    }
-    const mapped = Array.from(
-      new Set(
-        indices
-          .map((i) => chunkIndexToCitationIndex.get(i))
-          .filter((n): n is number => typeof n === "number")
-      )
-    ).sort((a, b) => a - b);
+  if (!wasRewritten) {
+    for (const sup of rawSupports) {
+      const seg = sup?.segment;
+      const indices = sup?.groundingChunkIndices;
+      if (!seg || typeof seg.endIndex !== "number" || !Array.isArray(indices) || indices.length === 0) {
+        continue;
+      }
+      const mapped = Array.from(
+        new Set(
+          indices
+            .map((i) => chunkIndexToCitationIndex.get(i))
+            .filter((n): n is number => typeof n === "number")
+        )
+      ).sort((a, b) => a - b);
 
-    if (mapped.length === 0) continue;
+      if (mapped.length === 0) continue;
 
-    const startChar = utf8ByteOffsetToCharIndex(cleanedAnswer, seg.startIndex || 0);
-    const endChar = utf8ByteOffsetToCharIndex(cleanedAnswer, seg.endIndex);
-    if (endChar > startChar && endChar <= cleanedAnswer.length) {
-      groundingSupports.push({
-        startIndex: startChar,
-        endIndex: endChar,
-        citationIndices: mapped,
-      });
+      const startChar = utf8ByteOffsetToCharIndex(cleanedAnswer, seg.startIndex || 0);
+      const endChar = utf8ByteOffsetToCharIndex(cleanedAnswer, seg.endIndex);
+      if (endChar > startChar && endChar <= cleanedAnswer.length) {
+        groundingSupports.push({
+          startIndex: startChar,
+          endIndex: endChar,
+          citationIndices: mapped,
+        });
+      }
     }
   }
 
