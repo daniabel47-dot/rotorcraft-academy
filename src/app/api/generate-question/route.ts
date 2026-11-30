@@ -3,6 +3,7 @@ import { generateTextbookGroundedQuestions } from "@/lib/geminiQuestionGenerator
 import { SubjectCode } from "@/types";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 120;
 
 export async function POST(req: NextRequest) {
   try {
@@ -10,6 +11,7 @@ export async function POST(req: NextRequest) {
     const {
       subjectCode,
       subTopicId,
+      subTopicIds,
       difficulty,
       questionType,
       count,
@@ -25,12 +27,26 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const numericCount = Number(count);
+    const boundedCount = Number.isFinite(numericCount)
+      ? Math.min(30, Math.max(1, Math.floor(numericCount)))
+      : 3;
+
+    const normalizedDiff = String(difficulty || "EXAM_STANDARD").trim().toUpperCase();
+    const validDifficulty: "STANDARD" | "EXAM_STANDARD" | "ADVANCED" =
+      normalizedDiff === "STANDARD" || normalizedDiff === "ADVANCED" || normalizedDiff === "EXAM_STANDARD"
+        ? normalizedDiff
+        : "EXAM_STANDARD";
+
     const result = await generateTextbookGroundedQuestions({
       subjectCode: subjectCode as SubjectCode,
       subTopicId,
-      difficulty: difficulty || "EXAM_STANDARD",
+      subTopicIds: Array.isArray(subTopicIds)
+        ? subTopicIds.map((id: unknown) => String(id)).filter(Boolean)
+        : undefined,
+      difficulty: validDifficulty,
       questionType: questionType === "MOCK" ? "MOCK" : "PRACTICE",
-      count: typeof count === "number" ? count : 3,
+      count: boundedCount,
       focusTopic: focusTopic || prompt || "",
       existingQuestionIds: Array.isArray(existingQuestionIds)
         ? existingQuestionIds

@@ -1,5 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
-import { Question, QuestionModeType, SubjectCode } from "@/types";
+import { Question, QuestionModeType, SubjectCode, SubTopic } from "@/types";
 import { SUBJECTS } from "./data/subjects";
 import {
   getGeminiConfig,
@@ -11,6 +11,7 @@ import {
   isExclusivelyFixedWingExcerpt,
   isFixedWingOnlyQuery,
 } from "./rotaryWingGuard";
+import { loadMergedTextbookChapters } from "./textbookChapters";
 
 const GENERATOR_MODELS = Array.from(
   new Set([
@@ -24,6 +25,7 @@ const GENERATOR_MODELS = Array.from(
 export interface GenerateQuestionsRequest {
   subjectCode: SubjectCode;
   subTopicId?: string;
+  subTopicIds?: string[];
   difficulty: "STANDARD" | "EXAM_STANDARD" | "ADVANCED";
   questionType: "PRACTICE" | "MOCK";
   count?: number;
@@ -129,12 +131,82 @@ async function callWithFallback(
   throw lastError || new Error("All Gemini models are temporarily unavailable.");
 }
 
+export type DifficultyLevel = "STANDARD" | "EXAM_STANDARD" | "ADVANCED";
+
+export const DIFFICULTY_PROFILES: Record<
+  DifficultyLevel,
+  {
+    label: string;
+    stage1RetrievalFocus: string;
+    authoringRubric: string;
+    stage2Reminder: string;
+    chunkAngles: [string, string, string];
+    temperature: number;
+  }
+> = {
+  STANDARD: {
+    label: "STANDARD (Foundational Study — Recall & Core Comprehension)",
+    stage1RetrievalFocus:
+      "Prioritize CORE DEFINITIONS, fundamental helicopter terminology, primary rules, basic component functions, and straightforward single-concept principles clearly stated in the textbook.",
+    authoringRubric: `DIFFICULTY LEVEL: STANDARD (Foundational Study — Bloom's Level 1–2: Remember & Understand)
+- Cognitive Rigor: Test ONE clear, foundational helicopter concept, definition, primary rule, or basic mechanism per question.
+- Question Stem Style: Direct, concise, unambiguous 1-sentence question (e.g., "What is the primary purpose of...", "Which aerodynamic effect causes...", "According to the textbook, what defines..."). DO NOT write multi-variable compound flight scenarios, convoluted exceptions, or double-negative trick stems.
+- Option & Distractor Standard: Provide 4 clear, distinct, realistic helicopter options representing genuinely different textbook concepts or values so a student who understands the core principle can identify the correct answer cleanly without falling for pedantic word-play traps.
+- Explanation Style: Clear, foundational step-by-step teaching explanations defining the core concept in plain aviation language.`,
+    stage2Reminder:
+      "STRICTLY enforce STANDARD (foundational single-concept) difficulty: direct 1-sentence stems, core textbook definitions/rules, and clearly distinct (non-trick) helicopter options.",
+    chunkAngles: [
+      "Focus strictly on foundational helicopter definitions, key terminology, and basic classifications.",
+      "Focus strictly on primary helicopter principles, straightforward cause-and-effect mechanisms, and component functions.",
+      "Focus strictly on core everyday SACAA helicopter rules, standard procedures, and fundamental safety limits.",
+    ],
+    temperature: 0.2,
+  },
+  EXAM_STANDARD: {
+    label: "EXAM_STANDARD (Official SACAA PPL(H) 75%-Pass Exam Standard)",
+    stage1RetrievalFocus:
+      "Prioritize OFFICIAL SACAA PPL(H) EXAMINABLE RULES, exact numerical limits/minima/altitudes/times/distances, standard operational helicopter procedures, and key aerodynamic or regulatory distinctions frequently tested on SACAA exams.",
+    authoringRubric: `DIFFICULTY LEVEL: EXAM_STANDARD (Official SACAA PPL(H) 75% Exam Standard — Bloom's Level 3: Application)
+- Cognitive Rigor: Match the exact technical depth, regulatory precision, and rotary-wing specificity of the official SACAA PPL(H) examination. Require applying textbook rules, exact figures, or aerodynamic principles to realistic VFR helicopter flight situations.
+- Question Stem Style: Crisp, exam-authentic 1–2 sentence technical or operational stem testing exact syllabus knowledge, numerical thresholds, directional relationships, or regulatory compliance in helicopter operations.
+- Option & Distractor Standard: Provide 4 highly plausible, technically tight options of similar length and structure where distractors reflect classic SACAA exam confusions (e.g., adjacent numerical thresholds, opposite aerodynamic direction, wrong airspace class, or misapplied rule).
+- Explanation Style: Concise, exam-calibrated breakdown pinpointing the exact SACAA textbook rule, figure, or aerodynamic mechanism for every option.`,
+    stage2Reminder:
+      "STRICTLY enforce EXAM_STANDARD (official SACAA PPL(H) 75% exam) difficulty: realistic application stems, exact textbook numbers/rules, and high-plausibility SACAA exam distractors.",
+    chunkAngles: [
+      "Focus on core SACAA examinable helicopter regulations, operational procedures, and applied principles.",
+      "Focus on exact numerical limits, minima, speeds, altitudes, and performance thresholds tested on SACAA exams.",
+      "Focus on applied helicopter flight situations, directional cause-and-effect, and common SACAA exam distinctions.",
+    ],
+    temperature: 0.22,
+  },
+  ADVANCED: {
+    label: "ADVANCED (High-Rigor Multi-Variable Operational & Technical Mastery)",
+    stage1RetrievalFocus:
+      "Prioritize COMPLEX MULTI-VARIABLE INTERACTIONS, regulatory exceptions/provisos/exemptions, compound helicopter performance/aerodynamic trade-offs, boundary/edge conditions, abnormal/emergency failure chains, and subtle technical distinctions.",
+    authoringRubric: `DIFFICULTY LEVEL: ADVANCED (High-Rigor Mastery — Bloom's Level 4–5: Analysis & Evaluation)
+- Cognitive Rigor: Test DEEP analytical mastery requiring synthesis of TWO OR MORE interacting textbook variables, a specific regulatory exception/proviso, an edge-case flight envelope boundary, or a second-order aerodynamic/system failure consequence.
+- MANDATORY PROHIBITION: NEVER write simple 1-line "What is the definition of X?" or basic single-fact recall questions at ADVANCED level! Every question MUST demand multi-step technical reasoning or operational judgment grounded strictly in the excerpts.
+- Question Stem Style: Detailed, realistic 2–3 sentence helicopter operational scenario, compound flight condition (e.g., combining density altitude, weight, wind/airspeed, or system/regulatory conditions), or high-rigor technical analysis problem.
+- Option & Distractor Standard: All 4 options MUST be expert-level, tightly parallel, and highly convincing—differing only by a subtle regulatory proviso/exception, a critical secondary variable, an exact boundary condition, or a nuanced aerodynamic consequence so ONLY a pilot with thorough mastery of the textbook can solve it.
+- Explanation Style: Rigorous technical analysis walking through the interaction of variables or exact regulatory proviso and proving precisely why each near-correct distractor fails.`,
+    stage2Reminder:
+      "STRICTLY enforce ADVANCED (high-rigor analytical) difficulty: NO simple definition/recall questions! Every stem MUST present a multi-variable helicopter scenario, edge-case boundary, or regulatory exception with expert-level near-identical distractors.",
+    chunkAngles: [
+      "Focus strictly on multi-variable helicopter aerodynamic, weather, or performance interactions and compound flight conditions.",
+      "Focus strictly on regulatory exceptions, provisos, exact boundary conditions, and high-precision numerical/operational edge cases.",
+      "Focus strictly on complex operational judgment scenarios, system/emergency failure chains, and second-order technical consequences.",
+    ],
+    temperature: 0.25,
+  },
+};
+
 function buildAuthoringSystemInstruction(params: {
   subjectCode: SubjectCode;
   subjectName: string;
-  subTopics: { id: string; name: string; description: string }[];
-  selectedSubTopic?: { id: string; name: string; description: string };
-  difficulty: "STANDARD" | "EXAM_STANDARD" | "ADVANCED";
+  subTopics: SubTopic[];
+  selectedSubTopics?: SubTopic[];
+  difficulty: DifficultyLevel;
   questionType: "PRACTICE" | "MOCK";
   count: number;
   focusTopic?: string;
@@ -145,7 +217,7 @@ function buildAuthoringSystemInstruction(params: {
     subjectCode,
     subjectName,
     subTopics,
-    selectedSubTopic,
+    selectedSubTopics,
     difficulty,
     questionType,
     count,
@@ -154,35 +226,38 @@ function buildAuthoringSystemInstruction(params: {
     extraAvoidNotice,
   } = params;
 
-  const subTopicListText = subTopics
+  const activeList =
+    selectedSubTopics && selectedSubTopics.length > 0 ? selectedSubTopics : subTopics;
+
+  const subTopicListText = activeList
     .map((st) => `  - id: "${st.id}" | name: "${st.name}" (${st.description})`)
     .join("\n");
 
-  const subTopicDirective = selectedSubTopic
-    ? `Assign EVERY question strictly to:\n  - sub_topic_id: "${selectedSubTopic.id}"\n  - sub_topic_name: "${selectedSubTopic.name}"`
-    : `Assign each question the single most accurate sub_topic_id and sub_topic_name from this verified textbook chapter list:\n${subTopicListText}`;
+  const subTopicDirective =
+    selectedSubTopics && selectedSubTopics.length === 1
+      ? `Assign EVERY question strictly to:\n  - sub_topic_id: "${selectedSubTopics[0].id}"\n  - sub_topic_name: "${selectedSubTopics[0].name}"`
+      : selectedSubTopics && selectedSubTopics.length > 1
+      ? `Generate questions ONLY from these specifically selected textbook chapters and assign each question its exact matching sub_topic_id and sub_topic_name from this list (distribute questions across the selected chapters where excerpts allow):\n${subTopicListText}`
+      : `Assign each question the single most accurate sub_topic_id and sub_topic_name from this verified textbook chapter list:\n${subTopicListText}`;
 
-  const difficultyGuide =
-    difficulty === "STANDARD"
-      ? `STANDARD (Foundational Study): Test core definitions, primary rules, and fundamental mechanisms directly stated in the provided textbook excerpts.`
-      : difficulty === "ADVANCED"
-      ? `ADVANCED (High-Rigor Operational / Technical Mastery): Test complex multi-variable relationships, edge-case regulatory exceptions, numerical precision, and operational judgment grounded strictly in the provided textbook excerpts.`
-      : `EXAM_STANDARD (Official SACAA PPL(H) Exam Standard): Match the exact technical depth, regulatory precision, and rotary-wing specificity expected on the official SACAA 75%-pass PPL(H) examination.`;
+  const difficultyProfile = DIFFICULTY_PROFILES[difficulty] || DIFFICULTY_PROFILES.EXAM_STANDARD;
 
   const modeGuide =
     questionType === "PRACTICE"
-      ? `MODE: PRACTICE STUDY QUESTIONS (Conceptual Understanding & Learning)
-- Purpose: Help helicopter student pilots deeply understand the topic, mechanisms, and underlying concepts so they can study effectively.
-- Question Stem: Clear, pedagogical, concept-focused (testing "why", "how", or "what happens when" strictly for helicopters per the excerpts).
-- Options (A, B, C, D): Four clear, distinct, realistic helicopter-theory options (no absurd jokes).
-- Explanations: Write clear, educational rationales for EVERY option (A, B, C, D) teaching the textbook principle for helicopters behind why the correct option is right and why each incorrect option is wrong.`
-      : `MODE: TIMED SACAA MOCK EXAM QUESTIONS (High-Precision Minor-Technicality Discrimination)
-- Purpose: Replicate official timed SACAA PPL(H) examinations designed to ensure helicopter students have a VERY in-depth, exact understanding of the textbook content.
-- CRITICAL STRUCTURE OF OPTIONS (A, B, C, D):
-  * All 4 answer choices MUST be VERY SIMILAR in wording, sentence structure, length, and technical plausibility!
-  * Only MINOR, EXACT TECHNICALITIES directly verified in the provided textbook excerpts should separate the 1 strictly correct option from the 3 subtly incorrect options (e.g., exact numeric limits/altitudes/minima/distances/times, subtle phrasing shifts like "not less than" vs "not more than", "increases" vs "decreases", "clockwise" vs "counter-clockwise", "with" vs "without", specific regulatory condition or exception, or exact component/process distinction).
-  * NEVER write obviously wrong or wildly different distractors. All 4 options must look convincing at a glance so ONLY a helicopter pilot with VERY in-depth mastery of the textbook can identify the exact correct technicality!
-- Explanations: For EVERY option (A, B, C, D), pinpoint the exact minor technicality from the textbook excerpt that makes that option strictly correct or subtly incorrect for helicopters.`;
+      ? `MODE: PRACTICE STUDY QUESTIONS (Learning & Concept Mastery — Calibrated to ${difficulty})
+- Purpose: Help helicopter student pilots understand the topic at the exact ${difficulty} difficulty level specified above.
+- Explanations: Write rich, pedagogical explanations for EVERY option (A, B, C, D) teaching the underlying helicopter textbook principle behind why the correct option is right and why each incorrect option is wrong.
+- Harmony with Difficulty: Strictly preserve the ${difficulty} stem complexity and distractor rigor defined in Rule 4 above.`
+      : `MODE: TIMED SACAA MOCK EXAM QUESTIONS (Exam-Authentic Discrimination — Calibrated to ${difficulty})
+- Purpose: Replicate timed SACAA PPL(H) exam conditions while strictly honoring the selected ${difficulty} Difficulty Standard in Rule 4 above.
+- Structure of Options (A, B, C, D): Keep all 4 answer choices parallel in tone, grammar, and length so test-taking shortcuts cannot guess the answer. For ${
+          difficulty === "STANDARD"
+            ? "STANDARD difficulty, keep options concise and focused on core foundational distinctions without obscure trick exceptions."
+            : difficulty === "ADVANCED"
+            ? "ADVANCED difficulty, make all 4 options extraordinarily close—separated only by subtle multi-variable interactions, exact boundary thresholds, or specific regulatory provisos."
+            : "EXAM_STANDARD difficulty, separate the 1 strictly correct option from the 3 distractors using exact SACAA technicalities (numeric limits, directional shifts like 'increases' vs 'decreases', 'not less than' vs 'not more than', or specific regulatory conditions)."
+        }
+- Explanations: For EVERY option (A, B, C, D), pinpoint the exact textbook technicality that makes that option strictly correct or incorrect for helicopters.`;
 
   const focusBlock = focusTopic?.trim()
     ? `\nADMIN FOCUS DIRECTIVE: "${focusTopic.trim()}"`
@@ -200,8 +275,8 @@ ABSOLUTE RULES:
 2. ${HELICOPTER_ONLY_SYSTEM_DIRECTIVE}
 3. SUBTOPIC ALIGNMENT:
 ${subTopicDirective}
-4. DIFFICULTY STANDARD:
-${difficultyGuide}
+4. MANDATORY DIFFICULTY STANDARD (MUST DIRECTLY SHAPE EVERY QUESTION'S DEPTH, STEM & DISTRACTORS):
+${difficultyProfile.authoringRubric}
 5. QUESTION MODE:
 ${modeGuide}${focusBlock}${avoidBlock}
 6. VARIED CORRECT ANSWERS: Distribute which letter (A, B, C, or D) is correct across the ${count} question(s). Every question MUST have exactly 4 options (A, B, C, D) with EXACTLY ONE option having "is_correct": true.
@@ -257,34 +332,58 @@ export async function generateTextbookGroundedQuestions(
     );
   }
 
-  const safeCount = Math.min(10, Math.max(1, Math.floor(req.count || 3)));
-  const selectedSubTopic =
-    req.subTopicId && req.subTopicId !== "ALL"
-      ? subjectObj.subTopics.find((st) => st.id === req.subTopicId)
-      : undefined;
+  const MAX_BATCH_SIZE = 30;
+  const STAGE2_CHUNK_SIZE = 10;
+  const safeCount = Math.min(MAX_BATCH_SIZE, Math.max(1, Math.floor(req.count || 3)));
+  const resolvedDifficulty: DifficultyLevel =
+    req.difficulty === "STANDARD" || req.difficulty === "ADVANCED" || req.difficulty === "EXAM_STANDARD"
+      ? req.difficulty
+      : "EXAM_STANDARD";
+  const difficultyProfile = DIFFICULTY_PROFILES[resolvedDifficulty];
+
+  const mergedData = await loadMergedTextbookChapters();
+  const allSubTopics: SubTopic[] =
+    mergedData.chaptersBySubject[req.subjectCode] || subjectObj.subTopics;
+
+  const requestedIds =
+    Array.isArray(req.subTopicIds) && req.subTopicIds.length > 0
+      ? req.subTopicIds.filter((id) => id && id !== "ALL")
+      : req.subTopicId && req.subTopicId !== "ALL"
+      ? [req.subTopicId]
+      : [];
+
+  const selectedSubTopics: SubTopic[] = requestedIds
+    .map((id) => allSubTopics.find((st) => st.id === id))
+    .filter((st): st is SubTopic => Boolean(st));
 
   const ai = new GoogleGenAI({ apiKey });
 
   // =========================================================================
   // STAGE 1: Plain-Prose Retrieval via Gemini File Search (HELICOPTER ONLY)
-  // (Plain prose guarantees Gemini populates groundingMetadata.groundingChunks
-  // with verbatim textbook excerpts + exact PDF page numbers!)
+  // Tailored to the selected Difficulty Standard so STANDARD retrieves core
+  // foundational facts, EXAM_STANDARD retrieves exact SACAA rules/limits, and
+  // ADVANCED retrieves complex interactions, exceptions, and edge cases!
   // =========================================================================
-  const topicPhrase = selectedSubTopic
-    ? `${selectedSubTopic.name}: ${selectedSubTopic.description}`
-    : subjectObj.subTopics.map((s) => s.name).join("; ");
+  const topicPhrase =
+    selectedSubTopics.length > 0
+      ? selectedSubTopics.map((st) => `${st.name} (${st.description})`).join("; ")
+      : allSubTopics.map((s) => s.name).join("; ");
   const focusPhrase = req.focusTopic?.trim()
     ? ` Specifically focus on: ${req.focusTopic.trim()}.`
     : "";
 
-  const stage1Query = `From the uploaded ${bookEntry.displayName} textbook, summarize ONLY the helicopter (SACAA PPL(H)) examinable rules, definitions, exact numerical limits, conditions, exceptions, and technical mechanisms for: ${topicPhrase}.${focusPhrase} Include exact regulatory numbers, values, and technical details directly from the textbook that apply to HELICOPTERS (or general aviation theory applicable to helicopters). COMPLETELY SKIP and IGNORE any section, table, or note stated in the textbook to apply only to fixed-wing aeroplanes / PPL(A).`;
+  const stage1Query = `From the uploaded ${bookEntry.displayName} textbook, retrieve and summarize ONLY the helicopter (SACAA PPL(H)) content for: ${topicPhrase}.${focusPhrase}
+
+TARGET DIFFICULTY RETRIEVAL STANDARD (${difficultyProfile.label}):
+${difficultyProfile.stage1RetrievalFocus}
+
+Include exact regulatory numbers, values, and technical details directly from the textbook that apply to HELICOPTERS (or general aviation theory applicable to helicopters). COMPLETELY SKIP and IGNORE any section, table, or note stated in the textbook to apply only to fixed-wing aeroplanes / PPL(A).`;
 
   const stage1 = await callWithFallback(ai, (model) => ({
     model,
     contents: stage1Query,
     config: {
-      systemInstruction:
-        "You are a factual SACAA PPL(H) helicopter textbook research assistant. Retrieve and summarize exact rules, figures, procedures, and technical mechanisms strictly for HELICOPTERS from the File Search textbook passages. Completely ignore any passage, table, or rule explicitly marked for fixed-wing aeroplanes / PPL(A) only. Respond in clear prose.",
+      systemInstruction: `You are a factual SACAA PPL(H) helicopter textbook research assistant preparing source material specifically for ${difficultyProfile.label}. ${difficultyProfile.stage1RetrievalFocus} Completely ignore any passage, table, or rule explicitly marked for fixed-wing aeroplanes / PPL(A) only. Respond in clear prose.`,
       temperature: 0.1,
       abortSignal: AbortSignal.timeout(30000),
       tools: [
@@ -292,7 +391,7 @@ export async function generateTextbookGroundedQuestions(
           fileSearch: {
             fileSearchStoreNames: [storeName],
             metadataFilter: `subject_code = "${req.subjectCode}"`,
-            topK: 14,
+            topK: safeCount > 10 || resolvedDifficulty === "ADVANCED" ? 20 : 14,
           },
         },
       ],
@@ -333,7 +432,8 @@ export async function generateTextbookGroundedQuestions(
   // =========================================================================
   // STAGE 2: Author Strictly Grounded Helicopter Practice or SACAA Mock Questions
   // Using ONLY the verified verbatim textbook excerpts retrieved in Stage 1!
-  // Includes post-generation rotary-wing validation & clean retry.
+  // Supports up to 30 questions per batch via parallel <=10-question chunks,
+  // cross-chunk deduplication, and post-generation rotary-wing validation.
   // =========================================================================
   const formattedExcerpts = sources
     .map(
@@ -341,6 +441,14 @@ export async function generateTextbookGroundedQuestions(
         `=== EXCERPT [${s.index}] | Source: ${s.title}${s.pageNumber ? ` | Page ${s.pageNumber}` : ""} ===\n${s.excerpt}`
     )
     .join("\n\n");
+
+  const normalizeStem = (text: string) =>
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+
+  const seenQuestionStems = new Set<string>();
 
   const normalizeAndFilterBatch = (
     parsedItems: any[],
@@ -355,14 +463,27 @@ export async function generateTextbookGroundedQuestions(
         continue;
       }
 
+      const normStem = normalizeStem(item.question_text);
+      if (!normStem || seenQuestionStems.has(normStem)) {
+        continue;
+      }
+
+      const candidatePool =
+        selectedSubTopics.length > 0 ? selectedSubTopics : allSubTopics;
       const matchedSub =
-        selectedSubTopic ||
-        subjectObj.subTopics.find(
-          (st) =>
-            st.id.toLowerCase() === String(item.sub_topic_id || "").toLowerCase() ||
-            st.name.toLowerCase() === String(item.sub_topic_name || "").toLowerCase()
-        ) ||
-        subjectObj.subTopics[0];
+        selectedSubTopics.length === 1
+          ? selectedSubTopics[0]
+          : candidatePool.find(
+              (st) =>
+                st.id.toLowerCase() === String(item.sub_topic_id || "").toLowerCase() ||
+                st.name.toLowerCase() === String(item.sub_topic_name || "").toLowerCase()
+            ) ||
+            allSubTopics.find(
+              (st) =>
+                st.id.toLowerCase() === String(item.sub_topic_id || "").toLowerCase() ||
+                st.name.toLowerCase() === String(item.sub_topic_name || "").toLowerCase()
+            ) ||
+            candidatePool[0];
 
       const letters: ("A" | "B" | "C" | "D")[] = ["A", "B", "C", "D"];
       const normalizedOptions = letters.map((letter, idx) => {
@@ -422,6 +543,7 @@ export async function generateTextbookGroundedQuestions(
         continue;
       }
 
+      seenQuestionStems.add(normStem);
       const qId = formatQuestionId(req.subjectCode, seq++);
       clean.push({
         question_id: qId,
@@ -429,7 +551,7 @@ export async function generateTextbookGroundedQuestions(
         subject_name: subjectObj.name,
         sub_topic_id: matchedSub.id,
         sub_topic_name: matchedSub.name,
-        difficulty_level: req.difficulty || "EXAM_STANDARD",
+        difficulty_level: resolvedDifficulty,
         question_type: (req.questionType || "PRACTICE") as QuestionModeType,
         question_text: item.question_text.trim(),
         options: normalizedOptions,
@@ -448,9 +570,9 @@ export async function generateTextbookGroundedQuestions(
     const systemInstruction = buildAuthoringSystemInstruction({
       subjectCode: req.subjectCode,
       subjectName: subjectObj.name,
-      subTopics: subjectObj.subTopics,
-      selectedSubTopic,
-      difficulty: req.difficulty || "EXAM_STANDARD",
+      subTopics: allSubTopics,
+      selectedSubTopics: selectedSubTopics.length > 0 ? selectedSubTopics : undefined,
+      difficulty: resolvedDifficulty,
       questionType: req.questionType || "PRACTICE",
       count: neededCount,
       focusTopic: req.focusTopic,
@@ -458,18 +580,26 @@ export async function generateTextbookGroundedQuestions(
       extraAvoidNotice,
     });
 
-    const stage2Contents = `Using EXCLUSIVELY the helicopter-applicable facts in the verbatim SACAA textbook excerpts below, author exactly ${neededCount} ${req.difficulty || "EXAM_STANDARD"} ${
+    const stage2Contents = `Using EXCLUSIVELY the helicopter-applicable facts in the verbatim SACAA textbook excerpts below, author exactly ${neededCount} distinct, non-repetitive ${difficultyProfile.label} ${
       req.questionType === "MOCK" ? "Timed SACAA Mock Exam" : "Practice Study"
-    } HELICOPTER PPL(H) multiple-choice question(s) as a valid JSON array. Always refer to helicopters and NEVER reference any fixed-wing/aeroplane-only information.\n\n${formattedExcerpts}`;
+    } HELICOPTER PPL(H) multiple-choice question(s) as a valid JSON array.
+
+${difficultyProfile.stage2Reminder}
+Always refer to helicopters and NEVER reference any fixed-wing/aeroplane-only information.
+
+${formattedExcerpts}`;
 
     const stage2 = await callWithFallback(ai, (model) => ({
       model,
       contents: stage2Contents,
       config: {
         systemInstruction,
-        temperature: req.questionType === "MOCK" ? 0.2 : 0.25,
+        temperature:
+          req.questionType === "MOCK"
+            ? Math.min(0.22, difficultyProfile.temperature)
+            : difficultyProfile.temperature,
         responseMimeType: "application/json",
-        abortSignal: AbortSignal.timeout(40000),
+        abortSignal: AbortSignal.timeout(45000),
       },
     }));
 
@@ -480,28 +610,85 @@ export async function generateTextbookGroundedQuestions(
     };
   };
 
-  let nextSeq = computeNextSequenceNumber(req.subjectCode, req.existingQuestionIds || []);
-  const firstPass = await runStage2(safeCount);
-  const firstFiltered = normalizeAndFilterBatch(firstPass.parsedItems, nextSeq);
-  let normalizedQuestions = [...firstFiltered.clean];
-  nextSeq = firstFiltered.nextSeq;
-  let usedModel = firstPass.model;
+  // Split large batches (up to 30) into balanced <=10-question chunks to avoid JSON token truncation & timeouts
+  const chunkCount = Math.ceil(safeCount / STAGE2_CHUNK_SIZE);
+  const chunkSizes: number[] = [];
+  const baseSize = Math.floor(safeCount / chunkCount);
+  const remainder = safeCount % chunkCount;
+  for (let i = 0; i < chunkCount; i++) {
+    chunkSizes.push(baseSize + (i < remainder ? 1 : 0));
+  }
 
-  // If any questions were dropped due to fixed-wing/aeroplane contamination, run one clean retry pass
-  const remainingNeeded = safeCount - normalizedQuestions.length;
-  if (remainingNeeded > 0 && firstFiltered.rejectedTerms.length > 0) {
-    try {
-      const retryPass = await runStage2(
-        remainingNeeded,
-        `Your previous draft was rejected because it referenced fixed-wing / aeroplane content (${firstFiltered.rejectedTerms.join(", ")}). Generate strictly HELICOPTER-ONLY questions that never mention aeroplanes, airplanes, fixed-wing aircraft, or aeroplane-only rules.`
+  const chunkAngles = difficultyProfile.chunkAngles;
+
+  const chunkPromises = chunkSizes.map((size, idx) => {
+    let directive: string | undefined;
+    if (chunkCount > 1) {
+      const startEx = Math.floor((idx * sources.length) / chunkCount) + 1;
+      const endEx = Math.max(
+        startEx,
+        Math.floor(((idx + 1) * sources.length) / chunkCount)
       );
+      const angle = chunkAngles[idx % chunkAngles.length];
+      directive = `Batch Part ${idx + 1} of ${chunkCount} (${resolvedDifficulty} standard): Prioritize EXCERPTS [${startEx}] through [${endEx}] first (using other excerpts only if needed). ${angle} Ensure every single question tests a unique textbook fact with zero repetition.`;
+    }
+    return runStage2(size, directive);
+  });
+
+  const chunkResults = await Promise.allSettled(chunkPromises);
+
+  let nextSeq = computeNextSequenceNumber(req.subjectCode, req.existingQuestionIds || []);
+  let normalizedQuestions: Question[] = [];
+  const allRejectedTerms = new Set<string>();
+  let usedModel = stage1.model;
+  let firstChunkError: unknown = null;
+
+  for (const res of chunkResults) {
+    if (res.status === "fulfilled") {
+      usedModel = res.value.model;
+      const filtered = normalizeAndFilterBatch(res.value.parsedItems, nextSeq);
+      normalizedQuestions.push(...filtered.clean);
+      nextSeq = filtered.nextSeq;
+      for (const term of filtered.rejectedTerms) allRejectedTerms.add(term);
+    } else if (!firstChunkError) {
+      firstChunkError = res.reason;
+    }
+  }
+
+  if (normalizedQuestions.length === 0 && firstChunkError && allRejectedTerms.size === 0) {
+    throw firstChunkError;
+  }
+
+  // If any questions were dropped (due to fixed-wing contamination or cross-chunk duplicates), run one clean top-up pass
+  const remainingNeeded = safeCount - normalizedQuestions.length;
+  if (remainingNeeded > 0) {
+    try {
+      const topUpCount = Math.min(STAGE2_CHUNK_SIZE, remainingNeeded);
+      const existingSummary = normalizedQuestions
+        .slice(0, 20)
+        .map((q, i) => `${i + 1}. ${q.question_text.slice(0, 90)}`)
+        .join(" | ");
+      const notices: string[] = [];
+      if (allRejectedTerms.size > 0) {
+        notices.push(
+          `Previous draft items were rejected for fixed-wing/aeroplane terms (${Array.from(allRejectedTerms).join(", ")}). Generate strictly HELICOPTER-ONLY questions that never mention aeroplanes, airplanes, or fixed-wing aircraft.`
+        );
+      }
+      if (existingSummary) {
+        notices.push(
+          `Do NOT repeat or paraphrase any of these already-generated questions: ${existingSummary}`
+        );
+      }
+      const retryPass = await runStage2(topUpCount, notices.join(" "));
       usedModel = retryPass.model;
       const retryFiltered = normalizeAndFilterBatch(retryPass.parsedItems, nextSeq);
       normalizedQuestions = [...normalizedQuestions, ...retryFiltered.clean].slice(0, safeCount);
     } catch {
-      // Keep any already-validated clean questions from pass 1
+      // Keep already-validated clean questions from the primary wave
     }
   }
+
+  normalizedQuestions = normalizedQuestions.slice(0, safeCount);
 
   if (normalizedQuestions.length === 0) {
     throw new Error(
@@ -515,6 +702,6 @@ export async function generateTextbookGroundedQuestions(
     model: usedModel,
     subjectCode: req.subjectCode,
     questionType: req.questionType || "PRACTICE",
-    difficulty: req.difficulty || "EXAM_STANDARD",
+    difficulty: resolvedDifficulty,
   };
 }

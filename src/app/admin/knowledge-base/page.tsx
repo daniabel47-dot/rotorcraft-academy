@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { SUBJECTS } from "@/lib/data/subjects";
 import bundledCatalog from "@/lib/data/textbookCatalog.json";
+import { SubjectCode, SubTopic } from "@/types";
 import {
   CheckCircle2,
   ShieldCheck,
@@ -15,6 +16,7 @@ import {
   ChevronDown,
   ChevronUp,
   ListChecks,
+  Sparkles,
 } from "lucide-react";
 
 interface IndexedTextbook {
@@ -53,9 +55,23 @@ const INITIAL_CORPUS: CloudCorpusResponse = {
   updatedAt: bundledCatalog.updatedAt,
 };
 
+function buildInitialChaptersMap(): Record<SubjectCode, SubTopic[]> {
+  const map = {} as Record<SubjectCode, SubTopic[]>;
+  for (const s of SUBJECTS) {
+    map[s.code] = s.subTopics;
+  }
+  return map;
+}
+
 export default function AdminKnowledgeBasePage() {
   const [corpus, setCorpus] = useState<CloudCorpusResponse>(INITIAL_CORPUS);
+  const [chaptersBySubject, setChaptersBySubject] = useState<Record<SubjectCode, SubTopic[]>>(
+    buildInitialChaptersMap
+  );
+  const [syncedSubjects, setSyncedSubjects] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
+  const [syncingAll, setSyncingAll] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [expandedChapters, setExpandedChapters] = useState<Record<string, boolean>>({});
 
   const toggleChapters = (code: string) => {
@@ -65,15 +81,65 @@ export default function AdminKnowledgeBasePage() {
   const loadCorpus = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/knowledge-base");
-      if (res.ok) {
-        const data: CloudCorpusResponse = await res.json();
+      const [corpusRes, chaptersRes] = await Promise.all([
+        fetch("/api/knowledge-base"),
+        fetch("/api/knowledge-base/chapters", { cache: "no-store" }),
+      ]);
+      if (corpusRes.ok) {
+        const data: CloudCorpusResponse = await corpusRes.json();
         setCorpus(data);
+      }
+      if (chaptersRes.ok) {
+        const chData = await chaptersRes.json();
+        if (chData?.chaptersBySubject) {
+          setChaptersBySubject((prev) => ({ ...prev, ...chData.chaptersBySubject }));
+        }
+        if (Array.isArray(chData?.syncedSubjects)) {
+          setSyncedSubjects(chData.syncedSubjects);
+        }
       }
     } catch {
       // ignore network error
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSyncAllChaptersFromPdfs = async () => {
+    if (syncingAll) return;
+    setSyncingAll(true);
+    setSyncNotice(null);
+    try {
+      const res = await fetch("/api/knowledge-base/chapters", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "EXTRACT_FROM_TEXTBOOK", subjectCode: "ALL" }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        setSyncNotice({
+          type: "error",
+          text: data.error || "Could not extract chapters from uploaded PDFs.",
+        });
+        return;
+      }
+      if (data.chaptersBySubject) {
+        setChaptersBySubject((prev) => ({ ...prev, ...data.chaptersBySubject }));
+      }
+      if (Array.isArray(data.syncedSubjects)) {
+        setSyncedSubjects(data.syncedSubjects);
+      }
+      setSyncNotice({
+        type: "success",
+        text: "Synced all helicopter-applicable textbook chapters from your uploaded PDFs and saved them permanently for the Question Generator.",
+      });
+    } catch (err: any) {
+      setSyncNotice({
+        type: "error",
+        text: err?.message || "Network error while syncing chapters from PDFs.",
+      });
+    } finally {
+      setSyncingAll(false);
     }
   };
 
@@ -90,7 +156,10 @@ export default function AdminKnowledgeBasePage() {
   const indexedSet = new Set(corpus?.indexedSubjects || []);
   const indexedCount = corpus?.textbooks?.length ?? 0;
   const totalSubjects = corpus?.totalSubjects ?? 8;
-  const totalChaptersCount = SUBJECTS.reduce((acc, s) => acc + s.subTopics.length, 0);
+  const totalChaptersCount = SUBJECTS.reduce(
+    (acc, s) => acc + (chaptersBySubject[s.code] || s.subTopics).length,
+    0
+  );
 
   return (
     <div className="space-y-6 animate-fadeIn pb-12">
@@ -116,13 +185,23 @@ export default function AdminKnowledgeBasePage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex items-center gap-2 font-mono text-xs bg-emerald-50 dark:bg-emerald-950/60 px-3.5 py-2 rounded-xl border border-emerald-200 dark:border-emerald-800">
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
             <span className="font-bold text-emerald-900 dark:text-emerald-300">
               {indexedCount} of {totalSubjects} Textbooks Active
             </span>
           </div>
+
+          <button
+            type="button"
+            onClick={handleSyncAllChaptersFromPdfs}
+            disabled={syncingAll}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-cyan-300 dark:border-cyan-700 bg-cyan-50 dark:bg-cyan-950/50 hover:bg-cyan-100 text-cyan-900 dark:text-cyan-300 font-bold text-xs shadow-xs cursor-pointer disabled:opacity-50"
+          >
+            <Sparkles className={`w-3.5 h-3.5 ${syncingAll ? "animate-spin" : ""}`} />
+            <span>{syncingAll ? "Syncing Chapters..." : "Sync All Chapters from PDFs"}</span>
+          </button>
 
           <button
             type="button"
@@ -134,6 +213,23 @@ export default function AdminKnowledgeBasePage() {
           </button>
         </div>
       </div>
+
+      {syncNotice && (
+        <div
+          className={`p-3.5 rounded-2xl border text-xs font-semibold flex items-center gap-2.5 ${
+            syncNotice.type === "success"
+              ? "bg-emerald-50 border-emerald-300 text-emerald-900"
+              : "bg-red-50 border-red-300 text-red-900"
+          }`}
+        >
+          {syncNotice.type === "success" ? (
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+          ) : (
+            <AlertTriangle className="w-4 h-4 text-red-600 flex-shrink-0" />
+          )}
+          <span>{syncNotice.text}</span>
+        </div>
+      )}
 
       {/* Missing GEMINI_API_KEY Diagnostic Banner on Server */}
       {corpus && corpus.configured === false && (
@@ -176,6 +272,8 @@ export default function AdminKnowledgeBasePage() {
             const book = corpus?.textbooks?.find((t) => t.subjectCode === subj.code);
             const isLoaded = indexedSet.has(subj.code) && Boolean(book);
             const isExpanded = Boolean(expandedChapters[subj.code]);
+            const subjectChapters = chaptersBySubject[subj.code] || subj.subTopics;
+            const isTocSynced = syncedSubjects.includes(subj.code);
 
             return (
               <div
@@ -191,17 +289,24 @@ export default function AdminKnowledgeBasePage() {
                     <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-900 text-cyan-300">
                       {subj.code}
                     </span>
-                    {isLoaded ? (
-                      <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                        <CheckCircle2 className="w-3 h-3" />
-                        ACTIVE
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800">
-                        <Clock className="w-3 h-3" />
-                        PENDING UPLOAD
-                      </span>
-                    )}
+                    <div className="flex items-center gap-1.5">
+                      {isTocSynced && (
+                        <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-900">
+                          TOC SYNCED
+                        </span>
+                      )}
+                      {isLoaded ? (
+                        <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                          <CheckCircle2 className="w-3 h-3" />
+                          ACTIVE
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800">
+                          <Clock className="w-3 h-3" />
+                          PENDING UPLOAD
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="text-sm font-bold text-slate-900 dark:text-white">
@@ -233,7 +338,7 @@ export default function AdminKnowledgeBasePage() {
                     >
                       <span className="inline-flex items-center gap-1.5">
                         <ListChecks className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-                        <span>All {subj.subTopics.length} Chapters / Parts</span>
+                        <span>All {subjectChapters.length} Chapters / Parts</span>
                       </span>
                       {isExpanded ? (
                         <ChevronUp className="w-3.5 h-3.5" />
@@ -244,7 +349,7 @@ export default function AdminKnowledgeBasePage() {
 
                     {isExpanded && (
                       <ul className="mt-2 space-y-1.5 max-h-56 overflow-y-auto pr-1 text-[11px] text-slate-700 dark:text-slate-300">
-                        {subj.subTopics.map((ch) => (
+                        {subjectChapters.map((ch) => (
                           <li
                             key={ch.id}
                             className="p-2 rounded-lg bg-white/80 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-700/70"

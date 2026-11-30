@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
 import { SUBJECTS } from "@/lib/data/subjects";
-import { Question, SubjectCode, QuestionOption, UserProfile } from "@/types";
+import { Question, SubjectCode, QuestionOption, UserProfile, SubTopic } from "@/types";
 import { QuestionBankManager } from "@/lib/questionBank";
 import { UserManager } from "@/lib/userManager";
 import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
@@ -38,6 +38,13 @@ import {
 
 export default function AdminQuestionsPage() {
   const [questions, setQuestions] = useState<Question[]>([]);
+  const [chaptersBySubject, setChaptersBySubject] = useState<Record<SubjectCode, SubTopic[]>>(() => {
+    const map = {} as Record<SubjectCode, SubTopic[]>;
+    for (const s of SUBJECTS) {
+      map[s.code] = s.subTopics;
+    }
+    return map;
+  });
   const [selectedSubject, setSelectedSubject] = useState<SubjectCode | "ALL">("ALL");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "APPROVED" | "DRAFT" | "DEACTIVATED" | "FLAGGED" | "FLAGGED_RESOLVED" | "FLAGGED_ALL">("ALL");
   const [pendingFlags, setPendingFlags] = useState<any[]>([]);
@@ -121,6 +128,14 @@ export default function AdminQuestionsPage() {
   useEffect(() => {
     QuestionBankManager.fetchQuestionsFromServer().then(syncQuestions);
     syncQuestions();
+    fetch("/api/knowledge-base/chapters", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d && d.chaptersBySubject) {
+          setChaptersBySubject((prev) => ({ ...prev, ...d.chaptersBySubject }));
+        }
+      })
+      .catch(() => {});
     const syncFlags = () => {
       setPendingFlags(FlaggedQuestionManager.getPendingFlags());
       setResolvedFlags(FlaggedQuestionManager.getResolvedFlags());
@@ -186,8 +201,9 @@ export default function AdminQuestionsPage() {
     return true;
   });
 
-  // Available subtopics for currently selected subject in form
+  // Available subtopics for currently selected subject in form (merged with PDF-synced & custom chapters)
   const currentSubjectObj = SUBJECTS.find((s) => s.code === formSubject) || SUBJECTS[0];
+  const currentSubjectChapters = chaptersBySubject[formSubject] || currentSubjectObj.subTopics;
 
   // Open Create Modal
   const handleOpenCreateModal = () => {
@@ -1708,9 +1724,10 @@ export default function AdminQuestionsPage() {
                           const code = e.target.value as SubjectCode;
                           setFormSubject(code);
                           const subObj = SUBJECTS.find((s) => s.code === code);
-                          if (subObj && subObj.subTopics.length > 0) {
-                            setFormSubTopicId(subObj.subTopics[0].id);
-                            setFormSubTopicName(subObj.subTopics[0].name);
+                          const subjectChapters = chaptersBySubject[code] || subObj?.subTopics || [];
+                          if (subjectChapters.length > 0) {
+                            setFormSubTopicId(subjectChapters[0].id);
+                            setFormSubTopicName(subjectChapters[0].name);
                           }
                         }}
                         className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-950 focus:outline-none focus:border-cyan-500"
@@ -1742,19 +1759,19 @@ export default function AdminQuestionsPage() {
                   <div className="grid sm:grid-cols-12 gap-3">
                     <div className="sm:col-span-8">
                       <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">
-                        Sub-Topic Classification
+                        Sub-Topic / Textbook Chapter Classification ({currentSubjectChapters.length} Chapters)
                       </label>
                       <select
                         value={formSubTopicId}
                         onChange={(e) => {
                           const val = e.target.value;
                           setFormSubTopicId(val);
-                          const matched = currentSubjectObj.subTopics.find((t) => t.id === val);
+                          const matched = currentSubjectChapters.find((t) => t.id === val);
                           if (matched) setFormSubTopicName(matched.name);
                         }}
                         className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-950 focus:outline-none focus:border-cyan-500"
                       >
-                        {currentSubjectObj.subTopics.map((st) => (
+                        {currentSubjectChapters.map((st) => (
                           <option key={st.id} value={st.id}>
                             {st.name}
                           </option>

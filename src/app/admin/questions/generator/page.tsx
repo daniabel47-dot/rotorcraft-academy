@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { SUBJECTS } from "@/lib/data/subjects";
 import bundledCatalog from "@/lib/data/textbookCatalog.json";
-import { Question, QuestionModeType, SubjectCode } from "@/types";
+import { Question, QuestionModeType, SubjectCode, SubTopic } from "@/types";
 import { QuestionBankManager } from "@/lib/questionBank";
 import { UserManager } from "@/lib/userManager";
 import {
@@ -26,6 +26,11 @@ import {
   Layers,
   Target,
   GraduationCap,
+  RefreshCw,
+  Plus,
+  Search,
+  ListChecks,
+  X,
 } from "lucide-react";
 
 interface GeneratedReviewItem {
@@ -42,6 +47,14 @@ interface CorpusStatus {
   textbooks: { subjectCode: string; displayName: string; fileName: string }[];
 }
 
+function buildInitialChaptersMap(): Record<SubjectCode, SubTopic[]> {
+  const map = {} as Record<SubjectCode, SubTopic[]>;
+  for (const s of SUBJECTS) {
+    map[s.code] = s.subTopics;
+  }
+  return map;
+}
+
 export default function AdminQuestionGeneratorPage() {
   const [corpus, setCorpus] = useState<CorpusStatus>({
     configured: true,
@@ -50,9 +63,21 @@ export default function AdminQuestionGeneratorPage() {
     textbooks: bundledCatalog.textbooks,
   });
 
+  const [chaptersBySubject, setChaptersBySubject] = useState<Record<SubjectCode, SubTopic[]>>(
+    buildInitialChaptersMap
+  );
+  const [syncedSubjects, setSyncedSubjects] = useState<string[]>([]);
+  const [syncingChapters, setSyncingChapters] = useState(false);
+  const [chapterSearch, setChapterSearch] = useState("");
+  const [showAddChapter, setShowAddChapter] = useState(false);
+  const [newChapterName, setNewChapterName] = useState("");
+  const [newChapterDesc, setNewChapterDesc] = useState("");
+  const [addingChapter, setAddingChapter] = useState(false);
+
   // Default to first indexed subject (ALW_H)
   const [selectedSubject, setSelectedSubject] = useState<SubjectCode>("ALW_H");
-  const [selectedSubTopicId, setSelectedSubTopicId] = useState<string>("ALL");
+  // Empty array = "All Textbook Chapters (Auto-Align)"; 1+ IDs = specific chapter(s)
+  const [selectedSubTopicIds, setSelectedSubTopicIds] = useState<string[]>([]);
   const [difficulty, setDifficulty] = useState<"STANDARD" | "EXAM_STANDARD" | "ADVANCED">("EXAM_STANDARD");
   const [questionType, setQuestionType] = useState<"PRACTICE" | "MOCK">("PRACTICE");
   const [batchCount, setBatchCount] = useState<number>(3);
@@ -76,9 +101,32 @@ export default function AdminQuestionGeneratorPage() {
         }
       })
       .catch(() => {});
+    fetch("/api/knowledge-base/chapters", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d && d.chaptersBySubject) {
+          setChaptersBySubject((prev) => ({ ...prev, ...d.chaptersBySubject }));
+          if (Array.isArray(d.syncedSubjects)) {
+            setSyncedSubjects(d.syncedSubjects);
+          }
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const activeSubjectObj = SUBJECTS.find((s) => s.code === selectedSubject) || SUBJECTS[0];
+  const activeChapters: SubTopic[] =
+    chaptersBySubject[selectedSubject] || activeSubjectObj.subTopics;
+  const filteredChapters = chapterSearch.trim()
+    ? activeChapters.filter((ch) => {
+        const q = chapterSearch.toLowerCase();
+        return (
+          ch.name.toLowerCase().includes(q) ||
+          (ch.description || "").toLowerCase().includes(q)
+        );
+      })
+    : activeChapters;
+
   const indexedSet = new Set(corpus.indexedSubjects || []);
   const isSelectedSubjectIndexed = indexedSet.has(selectedSubject);
 
@@ -89,8 +137,94 @@ export default function AdminQuestionGeneratorPage() {
 
   const handleSubjectChange = (code: SubjectCode) => {
     setSelectedSubject(code);
-    setSelectedSubTopicId("ALL");
+    setSelectedSubTopicIds([]);
+    setChapterSearch("");
+    setShowAddChapter(false);
     setErrorMsg(null);
+  };
+
+  const toggleChapterSelection = (chapterId: string) => {
+    setSelectedSubTopicIds((prev) =>
+      prev.includes(chapterId)
+        ? prev.filter((id) => id !== chapterId)
+        : [...prev, chapterId]
+    );
+  };
+
+  const handleSyncChaptersFromPdf = async () => {
+    if (!isSelectedSubjectIndexed || syncingChapters) return;
+    setSyncingChapters(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch("/api/knowledge-base/chapters", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "EXTRACT_FROM_TEXTBOOK",
+          subjectCode: selectedSubject,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        setErrorMsg(data.error || "Could not extract chapters from uploaded PDF.");
+        return;
+      }
+      if (data.chaptersBySubject) {
+        setChaptersBySubject((prev) => ({ ...prev, ...data.chaptersBySubject }));
+      }
+      if (Array.isArray(data.syncedSubjects)) {
+        setSyncedSubjects(data.syncedSubjects);
+      }
+      const syncedCount =
+        data.chaptersBySubject?.[selectedSubject]?.length || activeChapters.length;
+      showToast(
+        `Synced ${syncedCount} helicopter textbook chapters for ${selectedSubject} directly from the uploaded PDF.`
+      );
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Network error while syncing chapters from PDF.");
+    } finally {
+      setSyncingChapters(false);
+    }
+  };
+
+  const handleAddCustomChapter = async () => {
+    const cleanName = newChapterName.trim();
+    if (!cleanName || addingChapter) return;
+    setAddingChapter(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch("/api/knowledge-base/chapters", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "ADD_CUSTOM_CHAPTER",
+          subjectCode: selectedSubject,
+          name: cleanName,
+          description: newChapterDesc.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        setErrorMsg(data.error || "Could not add custom chapter.");
+        return;
+      }
+      if (data.chaptersBySubject) {
+        setChaptersBySubject((prev) => ({ ...prev, ...data.chaptersBySubject }));
+      }
+      if (data.addedChapter?.id) {
+        setSelectedSubTopicIds((prev) =>
+          prev.includes(data.addedChapter.id) ? prev : [...prev, data.addedChapter.id]
+        );
+      }
+      setNewChapterName("");
+      setNewChapterDesc("");
+      setShowAddChapter(false);
+      showToast(`Permanently added "${cleanName}" to ${selectedSubject} chapters.`);
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Network error while adding custom chapter.");
+    } finally {
+      setAddingChapter(false);
+    }
   };
 
   const handleGenerate = async (e: React.FormEvent) => {
@@ -118,7 +252,10 @@ export default function AdminQuestionGeneratorPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           subjectCode: selectedSubject,
-          subTopicId: selectedSubTopicId,
+          subTopicId:
+            selectedSubTopicIds.length === 1 ? selectedSubTopicIds[0] : "ALL",
+          subTopicIds:
+            selectedSubTopicIds.length > 0 ? selectedSubTopicIds : undefined,
           difficulty,
           questionType,
           count: batchCount,
@@ -464,9 +601,9 @@ export default function AdminQuestionGeneratorPage() {
             </div>
           </div>
 
-          {/* Subject, Aligned Subtopic, Difficulty, Batch Count */}
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="sm:col-span-2 lg:col-span-1">
+          {/* Subject, Difficulty, Batch Count */}
+          <div className="grid sm:grid-cols-3 gap-4">
+            <div>
               <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
                 2. Target Subject
               </label>
@@ -477,62 +614,253 @@ export default function AdminQuestionGeneratorPage() {
               >
                 {SUBJECTS.map((s) => {
                   const loaded = indexedSet.has(s.code);
+                  const chCount = (chaptersBySubject[s.code] || s.subTopics).length;
                   return (
                     <option key={s.code} value={s.code}>
-                      {s.code} — {s.shortName} {loaded ? "✓ (Loaded)" : "(Pending PDF)"}
+                      {s.code} — {s.shortName} ({chCount} Ch.) {loaded ? "✓ Loaded" : "(Pending PDF)"}
                     </option>
                   );
                 })}
               </select>
             </div>
 
-            <div className="sm:col-span-2 lg:col-span-1">
-              <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                3. Textbook Subtopic / Chapter
-              </label>
-              <select
-                value={selectedSubTopicId}
-                onChange={(e) => setSelectedSubTopicId(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-white bg-slate-50 dark:bg-slate-800 focus:outline-none focus:border-cyan-500"
-              >
-                <option value="ALL">All Textbook Chapters (Auto-Align)</option>
-                {activeSubjectObj.subTopics.map((st) => (
-                  <option key={st.id} value={st.id}>
-                    {st.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
             <div>
               <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                4. Difficulty Standard
+                3. Difficulty Standard
               </label>
               <select
                 value={difficulty}
                 onChange={(e) => setDifficulty(e.target.value as any)}
                 className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-white bg-slate-50 dark:bg-slate-800 focus:outline-none focus:border-cyan-500"
               >
-                <option value="STANDARD">STANDARD (Foundational Study)</option>
-                <option value="EXAM_STANDARD">EXAM_STANDARD (SACAA 75% Standard)</option>
-                <option value="ADVANCED">ADVANCED (High-Rigor / Technical)</option>
+                <option value="STANDARD">STANDARD (Foundational — Core Concepts)</option>
+                <option value="EXAM_STANDARD">EXAM_STANDARD (SACAA 75% Exam Standard)</option>
+                <option value="ADVANCED">ADVANCED (Multi-Variable &amp; Edge-Case Mastery)</option>
               </select>
+              <p className="mt-1.5 text-[10px] leading-snug text-slate-500 dark:text-slate-400">
+                {difficulty === "STANDARD"
+                  ? "Direct 1-sentence stems testing single core definitions & rules with clearly distinct options."
+                  : difficulty === "ADVANCED"
+                  ? "Multi-variable flight scenarios, regulatory exceptions & boundary limits with near-identical expert distractors."
+                  : "Exam-authentic SACAA application stems testing exact limits, numbers & tight exam distractors."}
+              </p>
             </div>
 
             <div>
               <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                5. Questions to Draft
+                4. Questions to Draft (Up to 30)
               </label>
-              <select
-                value={batchCount}
-                onChange={(e) => setBatchCount(Number(e.target.value))}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-white bg-slate-50 dark:bg-slate-800 focus:outline-none focus:border-cyan-500"
-              >
-                <option value={1}>1 Question</option>
-                <option value={3}>3 Questions</option>
-                <option value={5}>5 Questions</option>
-                <option value={10}>10 Questions (Batch)</option>
-              </select>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={batchCount}
+                  onChange={(e) => {
+                    const parsed = parseInt(e.target.value, 10);
+                    if (Number.isNaN(parsed)) {
+                      setBatchCount(1);
+                    } else {
+                      setBatchCount(Math.min(30, Math.max(1, parsed)));
+                    }
+                  }}
+                  className="w-20 px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white bg-slate-50 dark:bg-slate-800 focus:outline-none focus:border-cyan-500 text-center"
+                />
+                <div className="flex items-center gap-1 flex-1">
+                  {[5, 10, 20, 30].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setBatchCount(preset)}
+                      className={`flex-1 py-2.5 rounded-xl border text-[11px] font-bold transition-colors cursor-pointer ${
+                        batchCount === preset
+                          ? "bg-indigo-900 text-cyan-300 border-indigo-900"
+                          : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:border-cyan-500"
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Step 5: Full-Width Textbook Chapter / Specification Selector */}
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 p-4 space-y-3">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
+                  <ListChecks className="w-4 h-4 text-cyan-600" />
+                  <span>5. Textbook Chapter / Specification Selection</span>
+                </label>
+                <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-900 dark:text-cyan-300">
+                  {activeChapters.length} Chapters Available
+                </span>
+                <span
+                  className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded ${
+                    selectedSubTopicIds.length === 0
+                      ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300"
+                      : "bg-cyan-100 text-cyan-900 dark:bg-cyan-950/70 dark:text-cyan-300"
+                  }`}
+                >
+                  {selectedSubTopicIds.length === 0
+                    ? "All Chapters (Auto-Align)"
+                    : `${selectedSubTopicIds.length} Specific Chapter${selectedSubTopicIds.length > 1 ? "s" : ""} Selected`}
+                </span>
+                {syncedSubjects.includes(selectedSubject) && (
+                  <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    PDF TOC Synced
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedSubTopicIds([])}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                    selectedSubTopicIds.length === 0
+                      ? "bg-indigo-900 text-cyan-300 border-indigo-900"
+                      : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  All Chapters (Auto-Align)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedSubTopicIds(activeChapters.map((c) => c.id))}
+                  className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 cursor-pointer"
+                >
+                  Select All ({activeChapters.length})
+                </button>
+                {selectedSubTopicIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSubTopicIds([])}
+                    className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 hover:text-red-600 cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleSyncChaptersFromPdf}
+                  disabled={!isSelectedSubjectIndexed || syncingChapters}
+                  title="Read the uploaded textbook PDF Table of Contents and sync all helicopter-applicable chapters"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-cyan-300 dark:border-cyan-700 bg-cyan-50 dark:bg-cyan-950/50 text-cyan-900 dark:text-cyan-300 hover:bg-cyan-100 disabled:opacity-50 cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncingChapters ? "animate-spin" : ""}`} />
+                  <span>{syncingChapters ? "Syncing PDF..." : "Sync Chapters from PDF"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAddChapter((v) => !v)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-indigo-900 dark:text-cyan-300 hover:bg-slate-100 cursor-pointer"
+                >
+                  {showAddChapter ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                  <span>{showAddChapter ? "Close" : "Add Chapter"}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Inline Permanent Custom Chapter Form */}
+            {showAddChapter && (
+              <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-cyan-300 dark:border-cyan-800 space-y-2.5">
+                <div className="text-[11px] font-bold text-indigo-950 dark:text-cyan-300">
+                  Add a Permanent Helicopter Chapter / Section to {selectedSubject} ({activeSubjectObj.shortName})
+                </div>
+                <div className="grid sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    value={newChapterName}
+                    onChange={(e) => setNewChapterName(e.target.value)}
+                    placeholder="e.g. Chapter 18: Helicopter Operations Appendix"
+                    className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500"
+                  />
+                  <input
+                    type="text"
+                    value={newChapterDesc}
+                    onChange={(e) => setNewChapterDesc(e.target.value)}
+                    placeholder="Short helicopter-focused description of chapter topics..."
+                    className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-800 dark:text-white focus:outline-none focus:border-cyan-500"
+                  />
+                </div>
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddChapter(false)}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleAddCustomChapter}
+                    disabled={!newChapterName.trim() || addingChapter}
+                    className="px-3.5 py-1.5 rounded-lg bg-indigo-900 hover:bg-indigo-800 text-cyan-300 text-xs font-bold disabled:opacity-50 cursor-pointer"
+                  >
+                    {addingChapter ? "Saving..." : "Save Permanent Chapter"}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Filter Chapters Input */}
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={chapterSearch}
+                onChange={(e) => setChapterSearch(e.target.value)}
+                placeholder={`Filter all ${activeChapters.length} ${activeSubjectObj.shortName} textbook chapters by number, title, or topic...`}
+                className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-white placeholder-slate-400 focus:outline-none focus:border-cyan-500"
+              />
+            </div>
+
+            {/* Interactive Multi-Chapter Specification Grid */}
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-72 overflow-y-auto pr-1">
+              {filteredChapters.map((ch) => {
+                const isSelected = selectedSubTopicIds.includes(ch.id);
+                return (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    onClick={() => toggleChapterSelection(ch.id)}
+                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-2.5 ${
+                      isSelected
+                        ? "border-cyan-500 bg-cyan-50/90 dark:bg-cyan-950/50 shadow-xs"
+                        : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-cyan-300 dark:hover:border-cyan-700"
+                    }`}
+                  >
+                    <span
+                      className={`mt-0.5 w-4 h-4 rounded flex items-center justify-center flex-shrink-0 border ${
+                        isSelected
+                          ? "bg-cyan-600 border-cyan-600 text-white"
+                          : "border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800"
+                      }`}
+                    >
+                      {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold text-slate-900 dark:text-white leading-snug">
+                        {ch.name}
+                      </div>
+                      {ch.description && (
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug line-clamp-2">
+                          {ch.description}
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+              {filteredChapters.length === 0 && (
+                <div className="sm:col-span-2 lg:col-span-3 text-center py-4 text-xs text-slate-500">
+                  No chapters match &ldquo;{chapterSearch}&rdquo;. Clear the search or click{" "}
+                  <strong>Add Chapter</strong> above.
+                </div>
+              )}
             </div>
           </div>
 
@@ -654,7 +982,15 @@ export default function AdminQuestionGeneratorPage() {
                     >
                       {q.question_type === "MOCK" ? "TIMED SACAA MOCK" : "PRACTICE STUDY"}
                     </span>
-                    <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                    <span
+                      className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded border ${
+                        q.difficulty_level === "ADVANCED"
+                          ? "bg-purple-100 text-purple-900 border-purple-300 dark:bg-purple-950/60 dark:text-purple-200 dark:border-purple-700"
+                          : q.difficulty_level === "STANDARD"
+                          ? "bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-700"
+                          : "bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-700"
+                      }`}
+                    >
                       {q.difficulty_level}
                     </span>
                     <span className="text-xs font-bold text-indigo-950 dark:text-slate-200">
@@ -729,12 +1065,14 @@ export default function AdminQuestionGeneratorPage() {
 
                       <div>
                         <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-                          Aligned Subtopic
+                          Aligned Chapter / Subtopic
                         </label>
                         <select
                           value={q.sub_topic_id}
                           onChange={(e) => {
-                            const matched = subjObj.subTopics.find((s) => s.id === e.target.value);
+                            const subjectChapters =
+                              chaptersBySubject[q.subject_code] || subjObj.subTopics;
+                            const matched = subjectChapters.find((s) => s.id === e.target.value);
                             if (!matched) return;
                             updateQueueItem(q.question_id, (prev) => ({
                               ...prev,
@@ -747,7 +1085,7 @@ export default function AdminQuestionGeneratorPage() {
                           }}
                           className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
                         >
-                          {subjObj.subTopics.map((st) => (
+                          {(chaptersBySubject[q.subject_code] || subjObj.subTopics).map((st) => (
                             <option key={st.id} value={st.id}>
                               {st.name}
                             </option>
