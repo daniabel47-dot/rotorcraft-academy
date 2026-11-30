@@ -1,19 +1,20 @@
 import { NextResponse } from "next/server";
-import fs from "fs";
-import { resolveDataFile } from "@/lib/serverDataDir";
-import { DEMO_USER_IDS } from "@/lib/userManager";
+import { readUniversalStore, writeUniversalStore } from "@/lib/universalStore";
+import { DEMO_USER_IDS, INITIAL_USERS } from "@/lib/userManager";
 import { UserProfile } from "@/types";
 
 export const dynamic = "force-dynamic";
 
-function getUserProfileFile(userId: string) {
+function profileStoreInfo(userId: string) {
   const safeId = userId.replace(/[^a-zA-Z0-9_-]/g, "_");
-  return resolveDataFile(`profiles/${safeId}.json`);
+  return {
+    key: `profile:${safeId}`,
+    file: `profiles/${safeId}.json`,
+  };
 }
 
 export async function GET(request: Request) {
   try {
-    const usersFile = resolveDataFile("users.json");
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get("userId");
 
@@ -21,20 +22,16 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "User profile not found" }, { status: 404 });
     }
 
-    const userFile = getUserProfileFile(userId);
-    if (fs.existsSync(userFile)) {
-      const data = fs.readFileSync(userFile, "utf-8");
-      return NextResponse.json(JSON.parse(data));
+    const { key, file } = profileStoreInfo(userId);
+    const profile = await readUniversalStore<UserProfile | null>(key, file, null);
+    if (profile && profile.id) {
+      return NextResponse.json(profile);
     }
 
-    if (fs.existsSync(usersFile)) {
-      try {
-        const users: UserProfile[] = JSON.parse(fs.readFileSync(usersFile, "utf-8"));
-        const matched = users.find((u) => u.id === userId && !u.isDemo);
-        if (matched) {
-          return NextResponse.json(matched);
-        }
-      } catch {}
+    const users = await readUniversalStore<UserProfile[]>("users", "users.json", INITIAL_USERS);
+    const matched = Array.isArray(users) ? users.find((u) => u.id === userId && !u.isDemo) : undefined;
+    if (matched) {
+      return NextResponse.json(matched);
     }
 
     return NextResponse.json(
@@ -49,32 +46,30 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const usersFile = resolveDataFile("users.json");
     const body: UserProfile = await request.json();
 
     if (!body || !body.id || DEMO_USER_IDS.has(body.id) || body.isDemo) {
       return NextResponse.json({ error: "Invalid profile payload" }, { status: 400 });
     }
 
-    const userFile = getUserProfileFile(body.id);
-    let mergedBody: UserProfile = { ...body };
-    if (fs.existsSync(userFile)) {
-      try {
-        const existingProfile: UserProfile = JSON.parse(fs.readFileSync(userFile, "utf-8"));
-        if (existingProfile.hasCompletedTour || existingProfile.tourCompletedAt) {
-          mergedBody = {
-            ...mergedBody,
-            hasCompletedTour: true,
-            tourCompletedAt: existingProfile.tourCompletedAt || mergedBody.tourCompletedAt,
-          };
-        }
-      } catch {}
-    }
-    fs.writeFileSync(userFile, JSON.stringify(mergedBody, null, 2), "utf-8");
+    const { key, file } = profileStoreInfo(body.id);
+    const existingProfile = await readUniversalStore<UserProfile | null>(key, file, null);
 
-    if (fs.existsSync(usersFile)) {
-      try {
-        const users: UserProfile[] = JSON.parse(fs.readFileSync(usersFile, "utf-8"));
+    let mergedBody: UserProfile = { ...body };
+    if (existingProfile && (existingProfile.hasCompletedTour || existingProfile.tourCompletedAt)) {
+      mergedBody = {
+        ...mergedBody,
+        hasCompletedTour: true,
+        tourCompletedAt: existingProfile.tourCompletedAt || mergedBody.tourCompletedAt,
+      };
+    }
+
+    await writeUniversalStore(key, file, mergedBody);
+
+    // Keep users directory synchronized universally
+    try {
+      const users = await readUniversalStore<UserProfile[]>("users", "users.json", INITIAL_USERS);
+      if (Array.isArray(users)) {
         const idx = users.findIndex((u) => u.id === mergedBody.id);
         if (idx !== -1) {
           const prev = users[idx];
@@ -84,11 +79,11 @@ export async function POST(request: Request) {
             hasCompletedTour: Boolean(prev.hasCompletedTour || mergedBody.hasCompletedTour) || undefined,
             tourCompletedAt: prev.tourCompletedAt || mergedBody.tourCompletedAt,
           };
-          fs.writeFileSync(usersFile, JSON.stringify(users, null, 2), "utf-8");
+          await writeUniversalStore("users", "users.json", users);
         }
-      } catch (e) {
-        console.error("Failed to sync profile update into users.json:", e);
       }
+    } catch (e) {
+      console.error("Failed to sync profile update into universal users store:", e);
     }
 
     return NextResponse.json({ success: true, profile: mergedBody });

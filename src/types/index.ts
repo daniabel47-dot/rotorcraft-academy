@@ -35,6 +35,8 @@ export interface QuestionOption {
   explanation: string;
 }
 
+export type QuestionModeType = 'PRACTICE' | 'MOCK' | 'BOTH';
+
 export interface Question {
   question_id: string;
   subject_code: SubjectCode;
@@ -42,9 +44,12 @@ export interface Question {
   sub_topic_id: string;
   sub_topic_name: string;
   difficulty_level: 'STANDARD' | 'EXAM_STANDARD' | 'ADVANCED';
+  question_type?: QuestionModeType;
   question_text: string;
   options: QuestionOption[];
   syllabus_reference: string;
+  source_quote?: string;
+  source_page?: number;
   status: 'APPROVED' | 'DRAFT' | 'REVIEW' | 'DEACTIVATED';
   diagram_url?: string;
   is_active?: boolean;
@@ -162,6 +167,7 @@ export interface UserProfile {
   access_until_revoked?: boolean;
   active_pass_type: '6_MONTH' | '12_MONTH' | 'ATO_BUNDLE' | 'ADMIN' | 'FULL_ACCESS' | 'PERPETUAL' | string;
   canAddUsers?: boolean; // Controls whether ATO or Admin can add/provision users
+  canAccessLiveChat?: boolean; // Controls whether an Admin / Super Admin can view & respond in Live Support Chat and create system issues
   isSuperAto?: boolean; // Super ATO Privilege - Can only be granted / turned on by Super Admin
   operatingAirfield?: string;
   cfiLicenseNumber?: string;
@@ -258,4 +264,105 @@ export interface FlaggedQuestionRecord {
   is_read_by_admin?: boolean;
   isDemo?: boolean;
 }
+
+export type SupportMessageSenderRole = 'USER' | 'ADMIN' | 'INTERNAL_PING';
+
+export interface SupportMessage {
+  id: string;
+  chatId: string;
+  senderId: string;
+  senderName: string;
+  senderEmail: string;
+  senderRole: SupportMessageSenderRole;
+  body: string;
+  createdAt: string;
+  internalOnly?: boolean;
+  pingTargetAdminId?: string;
+  pingTargetAdminName?: string;
+  pingTargetAdminEmail?: string;
+  linkedIssueId?: string;
+}
+
+export interface SupportChatThread {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  userRole: UserRole;
+  flightSchool?: string;
+  status: 'OPEN' | 'RESOLVED';
+  createdAt: string;
+  updatedAt: string;
+  lastMessageAt: string;
+  lastMessagePreview: string;
+  lastMessageBy: 'USER' | 'ADMIN';
+  lastOpenedByUserAt?: string;
+  lastOpenedByAdminAt?: string;
+  unreadForAdmin: boolean;
+  unreadForUser: boolean;
+  unreadAdminCount: number;
+  unreadUserCount: number;
+  lastAdminReminder24hAt?: string;
+  lastUserReminder24hAt?: string;
+  assignedAdminId?: string;
+  assignedAdminName?: string;
+  assignedAdminEmail?: string;
+  messages: SupportMessage[];
+}
+
+export type SystemIssuePriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+
+export interface SystemIssueCard {
+  id: string;
+  title: string;
+  description: string;
+  priority: SystemIssuePriority;
+  status: 'OPEN' | 'RESOLVED';
+  submittedByUserId?: string;
+  submittedByUserName: string;
+  submittedByUserEmail: string;
+  createdByAdminId: string;
+  createdByAdminName: string;
+  createdByAdminEmail: string;
+  assignedToUserId: string;
+  assignedToUserName: string;
+  assignedToUserEmail: string;
+  chatId?: string;
+  createdAt: string;
+  lastRemindedAt?: string;
+  reminderCount: number;
+  resolvedAt?: string;
+  resolvedByName?: string;
+  resolutionNote?: string;
+}
+
+export type SupportNotificationType =
+  | 'NEW_USER_MESSAGE'
+  | 'ADMIN_REPLY'
+  | 'ADMIN_PING'
+  | 'UNOPENED_24H_REMINDER'
+  | 'SYSTEM_ISSUE_CREATED'
+  | 'SYSTEM_ISSUE_DAILY_REMINDER';
+
+export interface SupportNotificationItem {
+  id: string;
+  type: SupportNotificationType;
+  title: string;
+  message: string;
+  createdAt: string;
+  targetRole: 'CHAT_ADMINS' | 'SPECIFIC_ADMIN' | 'DANI_ONLY' | 'SPECIFIC_USER';
+  targetUserId?: string;
+  targetEmail?: string;
+  chatId?: string;
+  issueId?: string;
+  readByIds: string[];
+}
+
+export interface SupportChatState {
+  threads: SupportChatThread[];
+  issues: SystemIssueCard[];
+  notifications: SupportNotificationItem[];
+  serverTime?: string;
+}
+
 

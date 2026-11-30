@@ -20,6 +20,7 @@ import { KnowledgeBaseManager } from "@/lib/ragKnowledgeStore";
 import { ProfileManager } from "@/lib/profileManager";
 import { TelemetryManager } from "@/lib/telemetry";
 import { SUBJECTS } from "@/lib/data/subjects";
+import bundledCatalog from "@/lib/data/textbookCatalog.json";
 import {
   AiTutorQueryResponse,
   GroundedSourceCitation,
@@ -94,7 +95,14 @@ Ask me any helicopter ground school question below — or pick a specific subjec
 }
 
 export default function AiTutorDedicatedPage() {
-  const [kbStatus, setKbStatus] = useState<KnowledgeStatus | null>(null);
+  const [kbStatus, setKbStatus] = useState<KnowledgeStatus>({
+    configured: true,
+    engine: "GEMINI_FILE_SEARCH",
+    totalSubjects: bundledCatalog.totalSubjects,
+    indexedSubjects: bundledCatalog.indexedSubjects,
+    missingSubjects: bundledCatalog.missingSubjects,
+    textbooks: bundledCatalog.textbooks,
+  });
   const [selectedSubject, setSelectedSubject] = useState<SubjectCode | "ALL">("ALL");
   const [showSourcesPanel, setShowSourcesPanel] = useState(false);
   const [messages, setMessages] = useState<Message[]>([buildWelcomeMessage(6, 8)]);

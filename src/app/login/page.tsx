@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { Navbar } from "@/components/navigation/Navbar";
 import { UserManager } from "@/lib/userManager";
 import { ProfileManager } from "@/lib/profileManager";
+import { TelemetryManager } from "@/lib/telemetry";
+import { QuestionBankManager } from "@/lib/questionBank";
 import { NewUserTourManager } from "@/lib/newUserTour";
 import {
   RotateCw,
@@ -99,6 +101,12 @@ export default function LoginPage() {
       UserManager.updateUser(matchedUser.id, {
         lastLoginAt: new Date().toISOString(),
       });
+
+      // Immediately hydrate universal question bank & user test history before entering portal
+      await Promise.allSettled([
+        QuestionBankManager.fetchQuestionsFromServer(),
+        TelemetryManager.syncWithServer(matchedUser.id),
+      ]);
 
       if (matchedUser.role === "ATO_MANAGER") {
         router.push("/ato/dashboard");

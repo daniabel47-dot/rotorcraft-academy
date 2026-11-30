@@ -85,7 +85,12 @@ function PracticeModeContent() {
   // Sync questions and flagged questions
   useEffect(() => {
     const sync = () => {
-      setAllQuestions(QuestionBankManager.getAllQuestions());
+      const approved = QuestionBankManager.getAllQuestions();
+      setAllQuestions(
+        approved.filter(
+          (q) => !q.question_type || q.question_type === "PRACTICE" || q.question_type === "BOTH"
+        )
+      );
     };
     const syncFlags = () => {
       const pending = FlaggedQuestionManager.getPendingFlags().map((f) => f.question_id);
@@ -95,6 +100,7 @@ function PracticeModeContent() {
       setProfile(ProfileManager.getProfile());
     };
 
+    QuestionBankManager.fetchQuestionsFromServer().then(sync);
     sync();
     syncFlags();
     syncProfile();

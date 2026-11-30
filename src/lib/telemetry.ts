@@ -143,6 +143,18 @@ export class TelemetryManager {
       this.recordQuestionHistory(params.questionId, params.isCorrect, uid);
       this.recalculateSubjectScore(params.subjectCode, params.isCorrect, params.timeSpentSeconds || 30, uid);
 
+      // Sync sub-topic performance, question history, and subject scores universally to server
+      fetch("/api/telemetry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: uid,
+          subTopicPerformance: history,
+          questionHistory: this.getQuestionHistory(uid),
+          subjectScores: this.getSubjectScores(uid),
+        }),
+      }).catch(() => {});
+
       window.dispatchEvent(new Event("rotorcraft_telemetry_updated"));
     } catch (err) {
       console.error("Failed to record answer telemetry:", err);
@@ -346,6 +358,38 @@ export class TelemetryManager {
             }
           }
 
+          if (data.subTopicPerformance && typeof data.subTopicPerformance === "object") {
+            const existingSub = this.getSubTopicPerformance(uid);
+            const mergedSub = { ...data.subTopicPerformance, ...existingSub };
+            for (const [subId, serverItem] of Object.entries(data.subTopicPerformance as Record<string, SubTopicPerformance>)) {
+              const localItem = existingSub[subId];
+              if (!localItem || (serverItem.total_attempted || 0) >= (localItem.total_attempted || 0)) {
+                mergedSub[subId] = serverItem;
+              }
+            }
+            localStorage.setItem(this.getUserKey(STORAGE_KEYS.SUBTOPIC_PERF, uid), JSON.stringify(mergedSub));
+          }
+
+          if (data.questionHistory && typeof data.questionHistory === "object") {
+            const existingHist = this.getQuestionHistory(uid);
+            const mergedHist = { ...data.questionHistory, ...existingHist };
+            for (const [qId, serverRec] of Object.entries(data.questionHistory as Record<string, QuestionAttemptRecord>)) {
+              const localRec = existingHist[qId];
+              if (!localRec || (serverRec.attempts || 0) >= (localRec.attempts || 0)) {
+                mergedHist[qId] = serverRec;
+              }
+            }
+            localStorage.setItem(this.getUserKey(STORAGE_KEYS.QUESTION_HISTORY, uid), JSON.stringify(mergedHist));
+          }
+
+          if (typeof data.botInteractionCount === "number") {
+            const localBot = this.getBotInteractionCount(uid);
+            localStorage.setItem(
+              `rotorcraft_bot_queries_${uid}`,
+              String(Math.max(localBot, data.botInteractionCount))
+            );
+          }
+
           window.dispatchEvent(new Event("rotorcraft_telemetry_updated"));
         }
       }
@@ -429,12 +473,22 @@ export class TelemetryManager {
     if (!this.isBrowser() || !uid) return;
     try {
       const current = this.getBotInteractionCount(uid);
-      localStorage.setItem(`rotorcraft_bot_queries_${uid}`, String(current + 1));
+      const nextCount = current + 1;
+      localStorage.setItem(`rotorcraft_bot_queries_${uid}`, String(nextCount));
 
       const hoursKey = this.getUserKey(STORAGE_KEYS.STUDY_HOURS, uid);
       const rawHours = localStorage.getItem(hoursKey);
       const prevHours = rawHours ? parseFloat(rawHours) || 0 : 0;
       localStorage.setItem(hoursKey, (prevHours + secondsSpent / 3600).toFixed(2));
+
+      fetch("/api/telemetry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: uid,
+          botInteractionCount: nextCount,
+        }),
+      }).catch(() => {});
 
       window.dispatchEvent(new Event("rotorcraft_telemetry_updated"));
     } catch {

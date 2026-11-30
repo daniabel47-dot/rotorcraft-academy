@@ -6,11 +6,15 @@ import { usePathname, useRouter } from "next/navigation";
 import { StudentSidebar } from "@/components/navigation/StudentSidebar";
 import { ProfileManager } from "@/lib/profileManager";
 import { UserManager } from "@/lib/userManager";
+import { QuestionBankManager } from "@/lib/questionBank";
+import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
+import { TelemetryManager } from "@/lib/telemetry";
 import { SidebarManager } from "@/lib/sidebarManager";
 import { ContactAtoModal } from "@/components/student/ContactAtoModal";
 import { UserProfile } from "@/types";
 import { RevokedAccessLockout } from "@/components/auth/RevokedAccessLockout";
 import { NewUserTour } from "@/components/tour/NewUserTour";
+import { LiveSupportChatWidget } from "@/components/support/LiveSupportChatWidget";
 import { PauseCircle, Ban, AlertTriangle, ShieldAlert, Menu, Clock } from "lucide-react";
 
 export default function StudentLayout({
@@ -36,6 +40,16 @@ export default function StudentLayout({
       setIsAuthorized(true);
     };
     sync();
+
+    // Universal server hydration across devices for student session
+    const active = ProfileManager.getProfile();
+    UserManager.fetchUsersFromServer();
+    QuestionBankManager.fetchQuestionsFromServer();
+    FlaggedQuestionManager.fetchFlagsFromServer();
+    if (active?.id) {
+      TelemetryManager.syncWithServer(active.id);
+    }
+
     window.addEventListener("rotorcraft_profile_updated", sync);
     window.addEventListener("rotorcraft_users_updated", sync);
     return () => {
@@ -273,6 +287,9 @@ export default function StudentLayout({
 
       {/* First-Login Interactive New-User Tour */}
       <NewUserTour portalRole="STUDENT" user={profile} />
+
+      {/* Live Customer Support Chat Floating Button */}
+      <LiveSupportChatWidget user={profile} />
     </div>
   );
 }

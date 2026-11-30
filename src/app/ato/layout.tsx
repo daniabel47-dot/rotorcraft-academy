@@ -6,9 +6,13 @@ import { AtoSidebar } from "@/components/navigation/AtoSidebar";
 import { SidebarManager } from "@/lib/sidebarManager";
 import { UserManager } from "@/lib/userManager";
 import { ProfileManager } from "@/lib/profileManager";
+import { QuestionBankManager } from "@/lib/questionBank";
+import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
+import { AdminNotificationManager } from "@/lib/adminNotifications";
 import { AdminNotificationBell } from "@/components/navigation/AdminNotificationBell";
 import { RevokedAccessLockout } from "@/components/auth/RevokedAccessLockout";
 import { NewUserTour } from "@/components/tour/NewUserTour";
+import { LiveSupportChatWidget } from "@/components/support/LiveSupportChatWidget";
 import { Menu, Ban } from "lucide-react";
 
 export default function AtoLayout({
@@ -43,6 +47,12 @@ export default function AtoLayout({
     };
 
     checkAuthAndSync();
+
+    // Universal server hydration across devices for ATO session
+    UserManager.fetchUsersFromServer().then(checkAuthAndSync);
+    QuestionBankManager.fetchQuestionsFromServer();
+    FlaggedQuestionManager.fetchFlagsFromServer();
+    AdminNotificationManager.fetchNotificationsFromServer();
 
     window.addEventListener("rotorcraft_users_updated", checkAuthAndSync);
     window.addEventListener("rotorcraft_profile_updated", checkAuthAndSync);
@@ -124,6 +134,9 @@ export default function AtoLayout({
 
       {/* First-Login Interactive New-User Tour */}
       <NewUserTour portalRole="ATO_MANAGER" user={activeAto} />
+
+      {/* Live Customer Support Chat Floating Button */}
+      <LiveSupportChatWidget user={activeAto} />
     </div>
   );
 }

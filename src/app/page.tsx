@@ -7,6 +7,9 @@ import { ModalPortal } from "@/components/ui/ModalPortal";
 import { SignUpModal, openSignUpModal } from "@/components/auth/SignUpModal";
 import { UnansweredWarningModal } from "@/components/exam/UnansweredWarningModal";
 import { SUBJECTS } from "@/lib/data/subjects";
+import { QuestionBankManager } from "@/lib/questionBank";
+import { shuffleQuestionsWithOptions } from "@/lib/utils";
+import { Question, SubjectCode } from "@/types";
 import { 
   RotateCw, 
   ShieldCheck, 
@@ -26,200 +29,55 @@ import {
   X,
   Clock,
   Check,
-  RotateCcw
+  RotateCcw,
+  FileText
 } from "lucide-react";
 
-interface RawMockQuestion {
-  id: string;
-  subjectCode: string;
-  subject: string;
-  topic: string;
-  question: string;
-  options: { text: string; isCorrect: boolean }[];
-  rationale: string;
-}
-
-interface ActiveMockQuestion {
-  id: string;
-  subjectCode: string;
-  subject: string;
-  topic: string;
-  question: string;
-  options: { id: string; text: string; isCorrect: boolean }[];
-  rationale: string;
-}
-
-const RAW_DEMO_QUESTIONS: RawMockQuestion[] = [
-  {
-    id: "DEMO-POF-01",
-    subjectCode: "POF_H",
-    subject: "Principles of Flight — Helicopter",
-    topic: "Dissymmetry of Lift & Blade Flapping",
-    question: "In forward flight, the advancing blade experiences a higher relative wind velocity than the retreating blade. How does a semi-rigid teetering rotor system automatically eliminate this dissymmetry of lift without pilot intervention?",
-    options: [
-      { text: "Through blade flapping: the advancing blade flaps upward (reducing angle of attack and lift), while the retreating blade flaps downward (increasing angle of attack and lift).", isCorrect: true },
-      { text: "The swashplate automatically feeds continuous forward cyclic pitch to the advancing blade.", isCorrect: false },
-      { text: "The centrifugal governor dynamically slows the rotor RPM on the advancing blade side.", isCorrect: false },
-      { text: "Horizontal drag hinges permit the retreating blade to accelerate ahead of the advancing blade.", isCorrect: false },
-    ],
-    rationale: "Blade flapping balances lift across the rotor disc: as the advancing blade experiences higher airspeed, it flaps up, which tilts the relative wind downward and reduces its effective angle of attack. The retreating blade flaps down, increasing its angle of attack.",
-  },
-  {
-    id: "DEMO-POF-02",
-    subjectCode: "POF_H",
-    subject: "Principles of Flight — Helicopter",
-    topic: "Vortex Ring State (Settling with Power)",
-    question: "Which combination of aerodynamic conditions is required to inadvertently enter a Vortex Ring State (VRS)?",
-    options: [
-      { text: "Descent rate > 300 fpm, airspeed below ETL (< 30 kts), and engine power applied (20–100%).", isCorrect: true },
-      { text: "High forward airspeed (> 90 kts) with collective completely lowered and engine at idle.", isCorrect: false },
-      { text: "Rapid pedal turn into a quartering tailwind during high-speed level cruise.", isCorrect: false },
-      { text: "Clean autorotation descent with zero engine power transmitted to the main rotor.", isCorrect: false },
-    ],
-    rationale: "VRS occurs when settling in one's own rotor downwash: it requires a descent rate > 300 fpm, slow airspeed (< ETL), and substantial engine power applied.",
-  },
-  {
-    id: "DEMO-ATG-01",
-    subjectCode: "ATG_H",
-    subject: "Aircraft Technical General — Helicopter",
-    topic: "Free-Wheeling Unit & Transmission",
-    question: "What is the critical mechanical function of the free-wheeling unit (sprag clutch) located between the engine and the rotor drive system?",
-    options: [
-      { text: "It automatically disengages the engine from the rotor drive system if the engine fails or throttles down, allowing the rotors to continue rotating freely in autorotation.", isCorrect: true },
-      { text: "It prevents rotor RPM from ever exceeding 100% during maximum continuous power climbs.", isCorrect: false },
-      { text: "It electronically links cyclic pitch to the engine throttle governor to prevent overtorquing.", isCorrect: false },
-      { text: "It provides hydraulic power assistance to the cyclic and collective control servos.", isCorrect: false },
-    ],
-    rationale: "The free-wheeling unit (sprag clutch) allows the rotor system to turn faster than the engine drive shaft. During engine power loss, it instantly disengages to prevent engine drag from decaying rotor RPM.",
-  },
-  {
-    id: "DEMO-FPP-01",
-    subjectCode: "FPP_H",
-    subject: "Flight Performance & Planning — Helicopter",
-    topic: "Density Altitude & Hovering Performance (HOGE vs HIGE)",
-    question: "A helicopter requires significantly more engine power to perform a Hover Out of Ground Effect (HOGE) compared to a Hover In Ground Effect (HIGE) because:",
-    options: [
-      { text: "Outside ground effect, larger rotor tip vortices and higher induced flow velocities increase induced drag and require a higher collective pitch angle.", isCorrect: true },
-      { text: "Airframe parasite drag increases exponentially once the helicopter skids leave the ground.", isCorrect: false },
-      { text: "Ground friction directly slows the downwash airflow beneath the fuselage.", isCorrect: false },
-      { text: "The tail rotor requires over 70% of total engine power once the helicopter clears 10 feet AGL.", isCorrect: false },
-    ],
-    rationale: "In ground effect (HIGE), the ground surface restricts rotor tip vortex formation and reduces induced downwash. Out of ground effect (HOGE), larger tip vortices develop and induced flow accelerates downward, demanding substantially higher power.",
-  },
-  {
-    id: "DEMO-NAV-01",
-    subjectCode: "NAV_H",
-    subject: "Navigation — Helicopter",
-    topic: "Dead Reckoning & Track Error (1-in-60 Rule)",
-    question: "Under the standard 1-in-60 navigation rule, if a pilot has flown 30 NM along track and discovers they are 2 NM off to the right of the planned track, what is their Track Error (TE) angle?",
-    options: [
-      { text: "4° to the right.", isCorrect: true },
-      { text: "2° to the right.", isCorrect: false },
-      { text: "6° to the right.", isCorrect: false },
-      { text: "8° to the right.", isCorrect: false },
-    ],
-    rationale: "Using the 1-in-60 rule: Track Error = (Distance Off Track × 60) ÷ Distance Flown. (2 NM × 60) ÷ 30 NM = 120 ÷ 30 = 4° right.",
-  },
-  {
-    id: "DEMO-MET-01",
-    subjectCode: "MET_H",
-    subject: "Meteorology",
-    topic: "Microburst Low-Level Windshear",
-    question: "What initial flight performance change will a helicopter experience when encountering the core outflow of a low-level microburst on short final approach?",
-    options: [
-      { text: "A sudden increase in headwind causing a temporary surge in airspeed and rotor thrust, followed rapidly by severe downdrafts and an abrupt tailwind transition.", isCorrect: true },
-      { text: "An instantaneous decay in rotor RPM due to sudden atmospheric pressure collapse.", isCorrect: false },
-      { text: "A continuous tailwind that gradually dampens main rotor blade teetering.", isCorrect: false },
-      { text: "Zero performance variation until the landing gear physically makes contact with the runway.", isCorrect: false },
-    ],
-    rationale: "A microburst creates a descending column of dense air that spreads radially at the surface. An aircraft penetrating the cell first encounters an increasing headwind, followed immediately by strong downdrafts and a rapid tailwind shear.",
-  },
-  {
-    id: "DEMO-ALW-01",
-    subjectCode: "ALW_H",
-    subject: "Air Law & ATC Procedures",
-    topic: "SACAA VFR Weather Minima",
-    question: "According to SACAA Part 91 regulations, what is the absolute minimum flight visibility required for a helicopter conducting day VFR flight outside controlled airspace below 1,000 ft AGL?",
-    options: [
-      { text: "1,500 meters (provided the helicopter is operated at a speed allowing adequate opportunity to see other traffic and obstacles).", isCorrect: true },
-      { text: "5,000 meters regardless of cruising airspeed.", isCorrect: false },
-      { text: "800 meters provided hover taxiing is not conducted.", isCorrect: false },
-      { text: "8,000 meters with at least 1,500 ft vertical cloud separation.", isCorrect: false },
-    ],
-    rationale: "Under SACAA Part 91 regulations, helicopters operating day VFR below 1,000 ft AGL outside controlled airspace may operate down to 1,500 m flight visibility if flown at an airspeed that permits ample time to observe and avoid terrain and traffic.",
-  },
-  {
-    id: "DEMO-HP-01",
-    subjectCode: "HP_H",
-    subject: "Human Performance & Limitations",
-    topic: "Spatial Disorientation & The Leans",
-    question: "What physiological illusion is most commonly caused by an abrupt return to level flight following a prolonged, unperceived sub-threshold turn in instrument or degraded visual conditions?",
-    options: [
-      { text: "The Leans (the pilot feels the aircraft is banking in the opposite direction when it is actually wings-level).", isCorrect: true },
-      { text: "Somatogravic illusion caused by rapid forward linear acceleration.", isCorrect: false },
-      { text: "Coriolis Illusion triggered solely by rapid yaw pedal deflection.", isCorrect: false },
-      { text: "Empty field myopia caused by looking through rain-slicked windscreen glass.", isCorrect: false },
-    ],
-    rationale: "The Leans occurs when endolymph fluid in the semicircular canals comes to rest during a gradual turn. Rapidly leveling the aircraft deflects the fluid in the opposite direction, creating a false vestibular sensation of turning or banking in the opposite direction.",
-  },
-  {
-    id: "DEMO-COM-01",
-    subjectCode: "COM_H",
-    subject: "Radiotelephony & Communications",
-    topic: "Emergency Transponder Codes & Mayday Protocol",
-    question: "In the event of an in-flight catastrophic transmission failure requiring immediate emergency landing, which SSR transponder Mode A code should be squawked?",
-    options: [
-      { text: "Squawk 7700 (General Emergency / Distress).", isCorrect: true },
-      { text: "Squawk 7600 (Radio Communications Failure).", isCorrect: false },
-      { text: "Squawk 7500 (Unlawful Interference / Hijacking).", isCorrect: false },
-      { text: "Squawk 2000 (Standard Uncontrolled VFR Transit).", isCorrect: false },
-    ],
-    rationale: "Squawk 7700 is the international emergency code for general distress/emergencies. Squawk 7600 indicates lost communications, and 7500 signifies unlawful interference.",
-  },
-];
-
-// Helper to shuffle options and prepare clean in-memory simulator questions
-const prepareSimulatorQuestions = (subjectCode?: string): ActiveMockQuestion[] => {
-  let pool = [...RAW_DEMO_QUESTIONS];
-  if (subjectCode) {
-    const matched = pool.filter((q) => q.subjectCode === subjectCode);
-    const others = pool.filter((q) => q.subjectCode !== subjectCode);
-    pool = [...matched, ...others];
-  }
-
-  return pool.map((q) => {
-    // Randomize option order so answers are not always "A"
-    const shuffled = [...q.options].sort(() => Math.random() - 0.5);
-    const assigned = shuffled.map((opt, idx) => ({
-      id: ["A", "B", "C", "D"][idx],
-      text: opt.text,
-      isCorrect: opt.isCorrect,
-    }));
-    return {
-      id: q.id,
-      subjectCode: q.subjectCode,
-      subject: q.subject,
-      topic: q.topic,
-      question: q.question,
-      options: assigned,
-      rationale: q.rationale,
-    };
+const filterQuestionsForMode = (
+  approvedQuestions: Question[],
+  mode: "PRACTICE" | "MOCK",
+  subjectCode?: SubjectCode
+): Question[] => {
+  const modeMatched = approvedQuestions.filter((q) => {
+    if (mode === "PRACTICE") {
+      return !q.question_type || q.question_type === "PRACTICE" || q.question_type === "BOTH";
+    }
+    return !q.question_type || q.question_type === "MOCK" || q.question_type === "BOTH";
   });
+
+  const subjectMatched = subjectCode
+    ? modeMatched.filter((q) => q.subject_code === subjectCode)
+    : modeMatched;
+
+  return shuffleQuestionsWithOptions(subjectMatched);
 };
 
 export default function HomePage() {
+  const [approvedQuestions, setApprovedQuestions] = useState<Question[]>([]);
   const [simulatorMode, setSimulatorMode] = useState<"PRACTICE" | "MOCK" | null>(null);
-  const [activeQuestions, setActiveQuestions] = useState<ActiveMockQuestion[]>([]);
+  const [simulatorSubjectCode, setSimulatorSubjectCode] = useState<SubjectCode | undefined>(undefined);
+  const [activeQuestions, setActiveQuestions] = useState<Question[]>([]);
   const [currentQIndex, setCurrentQIndex] = useState(0);
   const [selectedOptions, setSelectedOptions] = useState<Record<number, string>>({});
   const [isAnswerSubmitted, setIsAnswerSubmitted] = useState<Record<number, boolean>>({});
-  const [mockTimeRemaining, setMockTimeRemaining] = useState(900); // 15 mins
+  const [mockTimeRemaining, setMockTimeRemaining] = useState(900); // 15 mins default
   const [isCompleted, setIsCompleted] = useState(false);
   const [showUnansweredWarning, setShowUnansweredWarning] = useState(false);
 
+  // Sync live approved questions from the exact same QuestionBankManager & server API used by the app
+  useEffect(() => {
+    const sync = () => {
+      setApprovedQuestions(QuestionBankManager.getAllQuestions());
+    };
+    QuestionBankManager.fetchQuestionsFromServer().then(sync);
+    sync();
+    window.addEventListener("rotorcraft_questions_updated", sync);
+    return () => window.removeEventListener("rotorcraft_questions_updated", sync);
+  }, []);
+
   // Countdown timer for Mock Mode
   useEffect(() => {
-    if (simulatorMode !== "MOCK" || isCompleted) return;
+    if (simulatorMode !== "MOCK" || isCompleted || activeQuestions.length === 0) return;
     const timer = setInterval(() => {
       setMockTimeRemaining((prev) => {
         if (prev <= 1) {
@@ -231,23 +89,30 @@ export default function HomePage() {
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [simulatorMode, isCompleted]);
+  }, [simulatorMode, isCompleted, activeQuestions.length]);
 
-  const handleStartSimulator = (mode: "PRACTICE" | "MOCK", subjectCode?: string) => {
-    const freshQuestions = prepareSimulatorQuestions(subjectCode);
+  const handleStartSimulator = (mode: "PRACTICE" | "MOCK", subjectCode?: SubjectCode) => {
+    const latestApproved = QuestionBankManager.getAllQuestions();
+    setApprovedQuestions(latestApproved);
+    const freshQuestions = filterQuestionsForMode(latestApproved, mode, subjectCode);
+    const subjectSpec = subjectCode ? SUBJECTS.find((s) => s.code === subjectCode) : undefined;
+    const initialSeconds = mode === "MOCK" && subjectSpec ? subjectSpec.timeLimitMinutes * 60 : 900;
+
+    setSimulatorSubjectCode(subjectCode);
     setActiveQuestions(freshQuestions);
     setSimulatorMode(mode);
     setCurrentQIndex(0);
     setSelectedOptions({});
     setIsAnswerSubmitted({});
-    setMockTimeRemaining(900);
+    setMockTimeRemaining(initialSeconds);
     setIsCompleted(false);
     setShowUnansweredWarning(false);
   };
 
   const handleCloseSimulator = () => {
-    // Complete reset of in-memory simulator: zero persistent storage
+    // Complete reset of in-memory guest simulator: zero persistent student telemetry
     setSimulatorMode(null);
+    setSimulatorSubjectCode(undefined);
     setActiveQuestions([]);
     setCurrentQIndex(0);
     setSelectedOptions({});
@@ -301,12 +166,12 @@ export default function HomePage() {
   const currentQ = activeQuestions[currentQIndex] || activeQuestions[0];
   const totalQuestions = activeQuestions.length;
 
-  // Results calculation (pure in-memory, zero storage)
+  // Results calculation (pure in-memory, zero persistent guest telemetry)
   let correctCount = 0;
   activeQuestions.forEach((q, idx) => {
     const chosen = selectedOptions[idx];
-    const correctOpt = q.options.find((o) => o.isCorrect);
-    if (chosen && correctOpt && chosen === correctOpt.id) {
+    const correctOpt = q.options.find((o) => o.is_correct);
+    if (chosen && correctOpt && chosen === correctOpt.option_id) {
       correctCount++;
     }
   });
@@ -317,6 +182,16 @@ export default function HomePage() {
     const secs = seconds % 60;
     return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
   };
+
+  const practicePoolTotal = approvedQuestions.filter(
+    (q) => !q.question_type || q.question_type === "PRACTICE" || q.question_type === "BOTH"
+  ).length;
+  const mockPoolTotal = approvedQuestions.filter(
+    (q) => !q.question_type || q.question_type === "MOCK" || q.question_type === "BOTH"
+  ).length;
+
+  const getSubjectName = (code?: SubjectCode) =>
+    SUBJECTS.find((s) => s.code === code)?.name || code || "SACAA PPL(H)";
 
   return (
     <div className="min-h-screen flex flex-col bg-canvas">
@@ -388,7 +263,7 @@ export default function HomePage() {
               </div>
               <div>
                 <span className="block font-mono text-2xl font-bold text-cyan-400">RAG Tutor</span>
-                <span className="text-slate-400">FAA & SACAA Grounded</span>
+                <span className="text-slate-400">SACAA Textbook Grounded</span>
               </div>
             </div>
           </div>
@@ -428,7 +303,7 @@ export default function HomePage() {
             </div>
             <h4 className="text-lg font-bold text-indigo-950 mb-2">Closed RAG Ground Tutor</h4>
             <p className="text-slate-600 text-xs sm:text-sm leading-relaxed">
-              Our RAG Ground Tutor draws strictly from verified textbooks: FAA-H-8083-21B, SACAA syllabi, and official POHs. Hallucinations and generic unverified responses are strictly locked out with citation enforcement.
+              Our RAG Ground Tutor draws strictly from your uploaded SACAA-approved PPL(H) ground school textbooks. Hallucinations and external unverified responses are strictly locked out with inline page citations.
             </p>
           </div>
 
@@ -467,37 +342,44 @@ export default function HomePage() {
           </div>
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {SUBJECTS.map((s) => (
-              <div
-                key={s.code}
-                className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs hover:border-cyan-400 transition-all group"
-              >
-                <div className="flex items-center justify-between mb-3">
-                  <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-indigo-900 text-cyan-400">
-                    {s.code}
-                  </span>
-                  <span className="text-[11px] font-mono text-slate-400">
-                    {s.sacaaQuestionCount} Qs • {s.timeLimitMinutes}m
-                  </span>
+            {SUBJECTS.map((s) => {
+              const liveSubjectCount = approvedQuestions.filter(
+                (q) => q.subject_code === s.code
+              ).length;
+              return (
+                <div
+                  key={s.code}
+                  className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs hover:border-cyan-400 transition-all group"
+                >
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-indigo-900 text-cyan-400">
+                      {s.code}
+                    </span>
+                    <span className="text-[11px] font-mono text-slate-400">
+                      {s.sacaaQuestionCount} Qs • {s.timeLimitMinutes}m
+                    </span>
+                  </div>
+                  <h4 className="font-bold text-indigo-950 text-sm mb-2 group-hover:text-cyan-600 transition-colors">
+                    {s.name}
+                  </h4>
+                  <p className="text-slate-600 text-xs line-clamp-2 leading-relaxed">
+                    {s.description}
+                  </p>
+                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px]">
+                    <span className="text-slate-500 font-medium">
+                      {s.subTopics.length} Sub-topics{liveSubjectCount > 0 ? ` • ${liveSubjectCount} Live` : ""}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleStartSimulator("PRACTICE", s.code)}
+                      className="text-cyan-600 font-bold hover:underline flex items-center gap-1 cursor-pointer"
+                    >
+                      Practice <ChevronRight className="w-3 h-3" />
+                    </button>
+                  </div>
                 </div>
-                <h4 className="font-bold text-indigo-950 text-sm mb-2 group-hover:text-cyan-600 transition-colors">
-                  {s.name}
-                </h4>
-                <p className="text-slate-600 text-xs line-clamp-2 leading-relaxed">
-                  {s.description}
-                </p>
-                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                  <span className="text-slate-500 font-medium">{s.subTopics.length} Sub-topics</span>
-                  <button
-                    type="button"
-                    onClick={() => handleStartSimulator("PRACTICE", s.code)}
-                    className="text-cyan-600 font-bold hover:underline flex items-center gap-1 cursor-pointer"
-                  >
-                    Practice <ChevronRight className="w-3 h-3" />
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </section>
@@ -564,14 +446,14 @@ export default function HomePage() {
               onClick={() => handleStartSimulator("PRACTICE")}
               className="text-xs font-bold text-cyan-600 hover:text-cyan-700 flex items-center gap-1 cursor-pointer"
             >
-              Run Demo Drill <ArrowRight className="w-3.5 h-3.5" />
+              Launch Practice Drill <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
       </section>
 
-      {/* POPUP SIMULATOR MODAL (Screen-Centered via ModalPortal, Resets Completely, Non-Persistent) */}
-      {simulatorMode && currentQ && (
+      {/* POPUP SIMULATOR MODAL (Aligned Live with App QuestionBankManager, Non-Persistent Guest Session) */}
+      {simulatorMode && (
         <ModalPortal isOpen={!!simulatorMode} onClose={handleCloseSimulator} maxWidth="max-w-2xl">
           <div className="relative p-6 sm:p-7">
             {/* Header */}
@@ -581,20 +463,26 @@ export default function HomePage() {
                   {simulatorMode === "PRACTICE" ? <Sparkles className="w-5 h-5" /> : <Gauge className="w-5 h-5" />}
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950/80 text-cyan-800 dark:text-cyan-300">
-                      {simulatorMode === "PRACTICE" ? "GUEST PRACTICE ENGINE" : "TIMED MOCK SIMULATOR"}
+                      {simulatorMode === "PRACTICE" ? "LIVE PRACTICE ENGINE" : "SACAA TIMED MOCK SIMULATOR"}
                     </span>
-                    <span className="text-[10px] text-slate-400 font-mono">Demo Mode • Temporary Data Only</span>
+                    <span className="text-[10px] text-slate-400 font-mono">
+                      Synced with Live Question Bank • Guest Session
+                    </span>
                   </div>
                   <h3 className="font-bold text-base text-slate-900 dark:text-white">
-                    {simulatorMode === "PRACTICE" ? "Rotary Helicopter Theory Practice" : "SACAA Timed Mock Exam Simulation"}
+                    {simulatorSubjectCode
+                      ? `${getSubjectName(simulatorSubjectCode)} — ${simulatorMode === "PRACTICE" ? "Practice" : "Timed Mock"}`
+                      : simulatorMode === "PRACTICE"
+                      ? "Rotary Helicopter Theory Practice"
+                      : "SACAA Timed Mock Exam Simulation"}
                   </h3>
                 </div>
               </div>
 
               <div className="flex items-center gap-3">
-                {simulatorMode === "MOCK" && !isCompleted && (
+                {simulatorMode === "MOCK" && !isCompleted && totalQuestions > 0 && (
                   <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-indigo-950 text-cyan-400 font-mono text-xs font-bold border border-indigo-900">
                     <Clock className="w-3.5 h-3.5 animate-pulse" />
                     <span>{formatTimer(mockTimeRemaining)}</span>
@@ -612,7 +500,75 @@ export default function HomePage() {
             </div>
 
             {/* Modal Body */}
-            {isCompleted ? (
+            {totalQuestions === 0 || !currentQ ? (
+              <div className="py-8 text-center space-y-4 animate-fadeIn">
+                <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center mx-auto">
+                  <FileText className="w-7 h-7" />
+                </div>
+                <div className="max-w-md mx-auto space-y-2">
+                  <h4 className="font-bold text-base text-slate-900 dark:text-white">
+                    {simulatorSubjectCode
+                      ? `No Approved ${simulatorMode === "PRACTICE" ? "Practice" : "Timed Mock"} Questions for ${getSubjectName(simulatorSubjectCode)} Yet`
+                      : `No Approved ${simulatorMode === "PRACTICE" ? "Practice" : "Timed SACAA Mock"} Questions Published Yet`}
+                  </h4>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    This simulator draws directly from the same live, admin-approved SACAA question bank as the student portal. As soon as approved {simulatorMode === "PRACTICE" ? "Practice" : "Timed Mock"} questions are uploaded or published via the Admin Question Bank, they will appear here automatically.
+                  </p>
+                </div>
+
+                <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
+                  {simulatorSubjectCode && (simulatorMode === "PRACTICE" ? practicePoolTotal : mockPoolTotal) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleStartSimulator(simulatorMode)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold text-xs cursor-pointer transition-all"
+                    >
+                      <span>Try All Published Subjects ({simulatorMode === "PRACTICE" ? practicePoolTotal : mockPoolTotal} Qs)</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+
+                  {!simulatorSubjectCode && simulatorMode === "MOCK" && practicePoolTotal > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleStartSimulator("PRACTICE")}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold text-xs cursor-pointer transition-all"
+                    >
+                      <span>Try Published Practice Questions ({practicePoolTotal} Qs)</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+
+                  {!simulatorSubjectCode && simulatorMode === "PRACTICE" && mockPoolTotal > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleStartSimulator("MOCK")}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold text-xs cursor-pointer transition-all"
+                    >
+                      <span>Try Published Timed Mock Questions ({mockPoolTotal} Qs)</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+
+                  <Link
+                    href="/login"
+                    onClick={handleCloseSimulator}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs transition-all"
+                  >
+                    <span>Portal Sign In</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+
+                  <button
+                    type="button"
+                    onClick={handleCloseSimulator}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer transition-all"
+                  >
+                    <span>Close</span>
+                  </button>
+                </div>
+              </div>
+            ) : isCompleted ? (
               <div className="py-6 text-center space-y-4 animate-fadeIn">
                 <div className={`w-16 h-16 rounded-2xl flex items-center justify-center mx-auto ${
                   scorePercentage >= 75 ? "bg-emerald-100 text-emerald-600" : "bg-amber-100 text-amber-600"
@@ -632,17 +588,17 @@ export default function HomePage() {
                 </div>
 
                 <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 max-w-md mx-auto leading-relaxed">
-                  <strong>Temporary Simulator Notice:</strong> This guest simulator runs purely in temporary browser memory with mock data. Zero telemetry, questions, or scores are stored to any permanent database, and all data is wiped upon closing.
+                  <strong>Guest Simulator Notice:</strong> These questions were loaded directly from the live SACAA-approved Rotorcraft Academy question bank. Guest session results run in browser memory only and are not saved to a student profile.
                 </div>
 
                 <div className="pt-3 flex flex-wrap items-center justify-center gap-3">
                   <button
                     type="button"
-                    onClick={() => handleStartSimulator(simulatorMode)}
+                    onClick={() => handleStartSimulator(simulatorMode, simulatorSubjectCode)}
                     className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer transition-all"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Try Again (Reset)</span>
+                    <span>Try Again (Reshuffle)</span>
                   </button>
 
                   <button
@@ -651,7 +607,7 @@ export default function HomePage() {
                     className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer transition-all"
                   >
                     <X className="w-3.5 h-3.5" />
-                    <span>Done (Reset & Exit)</span>
+                    <span>Done (Close)</span>
                   </button>
 
                   <button
@@ -670,31 +626,36 @@ export default function HomePage() {
             ) : (
               <div className="space-y-4 text-xs">
                 {/* Question Info Bar */}
-                <div className="flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-2">
+                <div className="flex items-center justify-between gap-2 text-xs flex-wrap">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-mono font-bold px-2 py-0.5 rounded bg-indigo-900 text-cyan-400">
                       Q {currentQIndex + 1} / {totalQuestions}
                     </span>
-                    <span className="font-bold text-slate-800 dark:text-slate-200">{currentQ.topic}</span>
+                    <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                      {currentQ.question_id}
+                    </span>
+                    <span className="font-bold text-slate-800 dark:text-slate-200">{currentQ.sub_topic_name}</span>
                   </div>
-                  <span className="text-[11px] text-slate-400 font-mono hidden sm:inline">{currentQ.subject}</span>
+                  <span className="text-[11px] text-slate-400 font-mono hidden sm:inline">
+                    {getSubjectName(currentQ.subject_code)}
+                  </span>
                 </div>
 
                 {/* Prompt */}
                 <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-900 dark:text-white leading-relaxed">
-                  {currentQ.question}
+                  {currentQ.question_text}
                 </div>
 
                 {/* Options List */}
                 <div className="space-y-2">
                   {currentQ.options.map((opt) => {
-                    const isSelected = selectedOptions[currentQIndex] === opt.id;
+                    const isSelected = selectedOptions[currentQIndex] === opt.option_id;
                     const showFeedback = simulatorMode === "PRACTICE" && isAnswerSubmitted[currentQIndex];
 
                     let optionStyle = "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 hover:border-slate-300";
 
                     if (showFeedback) {
-                      if (opt.isCorrect) {
+                      if (opt.is_correct) {
                         optionStyle = "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-950 dark:text-emerald-100 font-bold";
                       } else if (isSelected) {
                         optionStyle = "border-red-500 bg-red-50 dark:bg-red-950/60 text-red-950 dark:text-red-100";
@@ -707,9 +668,9 @@ export default function HomePage() {
 
                     return (
                       <button
-                        key={opt.id}
+                        key={opt.option_id}
                         type="button"
-                        onClick={() => handleSelectOption(opt.id)}
+                        onClick={() => handleSelectOption(opt.option_id)}
                         className={`w-full text-left p-3 rounded-xl border text-xs flex items-start gap-3 transition-all cursor-pointer ${optionStyle}`}
                       >
                         <span className={`w-6 h-6 rounded-lg flex items-center justify-center font-mono font-bold text-xs flex-shrink-0 border ${
@@ -717,10 +678,10 @@ export default function HomePage() {
                             ? "bg-cyan-500 text-indigo-950 border-cyan-500"
                             : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
                         }`}>
-                          {opt.id}
+                          {opt.option_id}
                         </span>
                         <span className="flex-1 mt-0.5">{opt.text}</span>
-                        {showFeedback && opt.isCorrect && (
+                        {showFeedback && opt.is_correct && (
                           <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
                         )}
                       </button>
@@ -728,15 +689,35 @@ export default function HomePage() {
                   })}
                 </div>
 
-                {/* Practice Mode Rationale Display */}
-                {simulatorMode === "PRACTICE" && isAnswerSubmitted[currentQIndex] && (
-                  <div className="p-3.5 rounded-xl bg-cyan-50/80 dark:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-800 text-xs text-cyan-950 dark:text-cyan-200 animate-fadeIn">
-                    <strong className="block mb-1 text-[11px] uppercase tracking-wider text-cyan-800 dark:text-cyan-300">
-                      Aerodynamic Theory Rationale:
-                    </strong>
-                    <p className="leading-relaxed">{currentQ.rationale}</p>
-                  </div>
-                )}
+                {/* Practice Mode Rationale & Textbook Citation Display */}
+                {simulatorMode === "PRACTICE" && isAnswerSubmitted[currentQIndex] && (() => {
+                  const correctOpt = currentQ.options.find((o) => o.is_correct);
+                  const chosenOpt = currentQ.options.find((o) => o.option_id === selectedOptions[currentQIndex]);
+                  const showChosenMismatch = chosenOpt && !chosenOpt.is_correct && chosenOpt.explanation;
+                  return (
+                    <div className="p-3.5 rounded-xl bg-cyan-50/80 dark:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-800 text-xs text-cyan-950 dark:text-cyan-200 animate-fadeIn space-y-2">
+                      <div>
+                        <strong className="block mb-1 text-[11px] uppercase tracking-wider text-cyan-800 dark:text-cyan-300">
+                          Verified Explanation ({currentQ.syllabus_reference}):
+                        </strong>
+                        <p className="leading-relaxed">
+                          {correctOpt?.explanation || "See the SACAA textbook reference above for the verified rule."}
+                        </p>
+                      </div>
+                      {showChosenMismatch && (
+                        <p className="text-[11px] text-red-800 dark:text-red-300 leading-relaxed pt-1.5 border-t border-cyan-200/70 dark:border-cyan-800/70">
+                          <strong>Why Option {chosenOpt.option_id} is incorrect:</strong> {chosenOpt.explanation}
+                        </p>
+                      )}
+                      {currentQ.source_quote && (
+                        <blockquote className="text-[11px] italic text-slate-700 dark:text-slate-300 pl-2.5 border-l-2 border-cyan-500">
+                          &ldquo;{currentQ.source_quote}&rdquo;
+                          {currentQ.source_page ? ` (p. ${currentQ.source_page})` : ""}
+                        </blockquote>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {/* Mock Mode Question Grid Navigation */}
                 {simulatorMode === "MOCK" && (
@@ -800,7 +781,7 @@ export default function HomePage() {
                         onClick={handleRequestFinishSimulator}
                         className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer shadow-glow"
                       >
-                        {simulatorMode === "MOCK" ? "Submit & Grade Exam" : "Finish & Grade Demo"}
+                        {simulatorMode === "MOCK" ? "Submit & Grade Exam" : "Finish & Grade Session"}
                       </button>
                     )}
                   </div>

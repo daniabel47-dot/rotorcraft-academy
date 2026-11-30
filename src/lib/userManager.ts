@@ -43,6 +43,7 @@ export const SUPER_ADMIN_USER: UserProfile = {
   isDemo: false,
   isSuperAto: true,
   canAddUsers: true,
+  canAccessLiveChat: true,
   flightSchool: "Rotorcraft Academy Operations HQ",
   avatarInitials: "DA",
   bio: "Rotorcraft Academy Platform Super Administrator.",
@@ -709,6 +710,7 @@ export class UserManager {
       access_until_revoked: userData.access_until_revoked !== undefined ? userData.access_until_revoked : (userData.role === "ADMIN"),
       active_pass_type: userData.active_pass_type || (userData.role === "ADMIN" ? "ADMIN" : userData.role === "ATO_MANAGER" ? "ATO_BUNDLE" : "FULL_ACCESS"),
       canAddUsers: userData.role === "STUDENT" ? false : (userData.canAddUsers !== undefined ? userData.canAddUsers : userData.role === "ADMIN"),
+      canAccessLiveChat: userData.role === "ADMIN" ? Boolean(userData.canAccessLiveChat) : false,
       isSuperAto: userData.role === "ADMIN" ? true : userData.isSuperAto,
       student_seat_limit: userData.role === "ATO_MANAGER" ? (userData.student_seat_limit || 10) : undefined,
       ato_seat_limit: userData.role === "ATO_MANAGER" ? (userData.ato_seat_limit || 20) : undefined,
@@ -1178,7 +1180,15 @@ export class UserManager {
     const filtered = users.filter((u) => u.id !== id);
     if (filtered.length === users.length) return false;
 
-    this.saveUsers(filtered);
+    if (this.isBrowser()) {
+      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(filtered));
+      window.dispatchEvent(new Event("rotorcraft_users_updated"));
+      fetch("/api/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete", id }),
+      }).catch(() => {});
+    }
     return true;
   }
 
@@ -1265,6 +1275,27 @@ export class UserManager {
     if (latest.status === "REVOKED" || latest.status === "SUSPENDED") return false;
     // STRICT ENFORCEMENT: Must be explicitly true
     return latest.canAddUsers === true;
+  }
+
+  public static canAccessLiveChat(userOrId?: UserProfile | string | null): boolean {
+    if (!userOrId) return false;
+    const raw = typeof userOrId === "string" ? this.getUserById(userOrId) : userOrId;
+    if (!raw) return false;
+    const latest = raw.id ? this.getUserById(raw.id) || raw : raw;
+    if (latest.role !== "ADMIN") return false;
+    if (latest.status === "REVOKED" || latest.status === "SUSPENDED") return false;
+    const isDani =
+      latest.id === SUPER_ADMIN_USER.id ||
+      (latest.email || "").trim().toLowerCase() === SUPER_ADMIN_USER.email.toLowerCase();
+    if (isDani) {
+      return latest.canAccessLiveChat !== false;
+    }
+    return latest.canAccessLiveChat === true;
+  }
+
+  public static getChatEnabledAdmins(): UserProfile[] {
+    const all = this.getAllStoredUsers();
+    return all.filter((u) => this.canAccessLiveChat(u));
   }
 
   /**

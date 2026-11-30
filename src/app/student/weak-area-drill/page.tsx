@@ -59,10 +59,16 @@ export default function WeakAreaDrillPage() {
   const [drillQuestions, setDrillQuestions] = useState<Question[]>([]);
 
   useEffect(() => {
-    const all = QuestionBankManager.getAllQuestions();
-    const matched = all.filter((q) => weakTopicIds.has(q.sub_topic_id));
-    const list = matched.length > 0 ? matched : all.slice(0, 5);
-    setDrillQuestions(shuffleQuestionsWithOptions(list));
+    const syncDrill = () => {
+      const all = QuestionBankManager.getAllQuestions();
+      const matched = all.filter((q) => weakTopicIds.has(q.sub_topic_id));
+      const list = matched.length > 0 ? matched : all.slice(0, 5);
+      setDrillQuestions(shuffleQuestionsWithOptions(list));
+    };
+    QuestionBankManager.fetchQuestionsFromServer().then(syncDrill);
+    syncDrill();
+    window.addEventListener("rotorcraft_questions_updated", syncDrill);
+    return () => window.removeEventListener("rotorcraft_questions_updated", syncDrill);
   }, [weakTopicIds]);
 
   const currentQuestion = drillQuestions[currentIndex] || drillQuestions[0];

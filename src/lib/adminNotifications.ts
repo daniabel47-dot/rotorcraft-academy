@@ -44,6 +44,56 @@ export class AdminNotificationManager {
     }
   }
 
+  private static syncToServer(list: AdminNotification[]): void {
+    if (typeof window === "undefined") return;
+    fetch("/api/notifications", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(list),
+    }).catch(() => {});
+  }
+
+  private static persistAll(list: AdminNotification[]): void {
+    if (typeof window === "undefined") return;
+    try {
+      localStorage.setItem(ADMIN_NOTIFICATIONS_STORAGE_KEY, JSON.stringify(list));
+      this.syncToServer(list);
+      window.dispatchEvent(new Event("rotorcraft_admin_notifications_updated"));
+    } catch (e) {
+      console.error("Failed to persist admin notifications:", e);
+    }
+  }
+
+  public static async fetchNotificationsFromServer(): Promise<AdminNotification[]> {
+    if (typeof window === "undefined") return [];
+    try {
+      const res = await fetch("/api/notifications", { cache: "no-store" });
+      if (res.ok) {
+        const serverList: AdminNotification[] = await res.json();
+        if (Array.isArray(serverList)) {
+          const localList = this.getAllStored();
+          const map = new Map<string, AdminNotification>();
+          serverList.forEach((n) => {
+            if (n && n.id && !n.id.includes("_demo") && !n.isDemo) map.set(n.id, n);
+          });
+          localList.forEach((n) => {
+            if (n && n.id && !map.has(n.id) && !n.id.includes("_demo") && !n.isDemo) {
+              map.set(n.id, n);
+            }
+          });
+          const merged = Array.from(map.values());
+          localStorage.setItem(ADMIN_NOTIFICATIONS_STORAGE_KEY, JSON.stringify(merged));
+          window.dispatchEvent(new Event("rotorcraft_admin_notifications_updated"));
+          if (merged.length > serverList.length) {
+            this.syncToServer(merged);
+          }
+          return merged;
+        }
+      }
+    } catch {}
+    return this.getAllStored();
+  }
+
   public static getAll(_options?: { includeDemo?: boolean }): AdminNotification[] {
     return this.getAllStored();
   }
@@ -71,42 +121,26 @@ export class AdminNotificationManager {
     };
 
     const updated = [newNotif, ...filteredList];
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem(ADMIN_NOTIFICATIONS_STORAGE_KEY, JSON.stringify(updated));
-        window.dispatchEvent(new Event("rotorcraft_admin_notifications_updated"));
-      } catch (e) {
-        console.error("Failed to save admin notification:", e);
-      }
-    }
+    this.persistAll(updated);
     return newNotif;
   }
 
   public static markAsRead(id: string): void {
     const list = this.getAllStored();
     const updated = list.map((n) => (n.id === id ? { ...n, read: true } : n));
-    if (typeof window !== "undefined") {
-      localStorage.setItem(ADMIN_NOTIFICATIONS_STORAGE_KEY, JSON.stringify(updated));
-      window.dispatchEvent(new Event("rotorcraft_admin_notifications_updated"));
-    }
+    this.persistAll(updated);
   }
 
   public static markAllAsRead(): void {
     const list = this.getAllStored();
     const updated = list.map((n) => ({ ...n, read: true }));
-    if (typeof window !== "undefined") {
-      localStorage.setItem(ADMIN_NOTIFICATIONS_STORAGE_KEY, JSON.stringify(updated));
-      window.dispatchEvent(new Event("rotorcraft_admin_notifications_updated"));
-    }
+    this.persistAll(updated);
   }
 
   public static removeNotification(id: string): void {
     const list = this.getAllStored();
     const updated = list.filter((n) => n.id !== id);
-    if (typeof window !== "undefined") {
-      localStorage.setItem(ADMIN_NOTIFICATIONS_STORAGE_KEY, JSON.stringify(updated));
-      window.dispatchEvent(new Event("rotorcraft_admin_notifications_updated"));
-    }
+    this.persistAll(updated);
   }
 
   public static resolvePassExpiredNotification(userIdentifier: string): void {
@@ -119,10 +153,7 @@ export class AdminNotificationManager {
         (n.userName && n.userName.toLowerCase() === clean);
       return !(matchUser && (n.type === "PASS_EXPIRED" || n.type === "PASS_EXPIRING_SOON"));
     });
-    if (typeof window !== "undefined") {
-      localStorage.setItem(ADMIN_NOTIFICATIONS_STORAGE_KEY, JSON.stringify(updated));
-      window.dispatchEvent(new Event("rotorcraft_admin_notifications_updated"));
-    }
+    this.persistAll(updated);
   }
 
   public static getPendingExtensionRequests(flightSchool?: string): AdminNotification[] {
@@ -150,10 +181,7 @@ export class AdminNotificationManager {
       }
       return n;
     });
-    if (typeof window !== "undefined") {
-      localStorage.setItem(ADMIN_NOTIFICATIONS_STORAGE_KEY, JSON.stringify(updated));
-      window.dispatchEvent(new Event("rotorcraft_admin_notifications_updated"));
-    }
+    this.persistAll(updated);
   }
 
   public static resolveSeatIncreaseRequest(idOrUserId: string): void {
@@ -166,10 +194,7 @@ export class AdminNotificationManager {
       }
       return n;
     });
-    if (typeof window !== "undefined") {
-      localStorage.setItem(ADMIN_NOTIFICATIONS_STORAGE_KEY, JSON.stringify(updated));
-      window.dispatchEvent(new Event("rotorcraft_admin_notifications_updated"));
-    }
+    this.persistAll(updated);
   }
 
   public static resolveAddUsersPermissionRequest(idOrUserId: string, status: 'APPROVED' | 'REJECTED' = 'APPROVED'): void {
@@ -179,10 +204,7 @@ export class AdminNotificationManager {
       const isMatch = n.id === clean || (n.userId && n.userId.toLowerCase() === clean);
       return !(isMatch && n.type === "ADD_USERS_PERMISSION_REQUEST");
     });
-    if (typeof window !== "undefined") {
-      localStorage.setItem(ADMIN_NOTIFICATIONS_STORAGE_KEY, JSON.stringify(updated));
-      window.dispatchEvent(new Event("rotorcraft_admin_notifications_updated"));
-    }
+    this.persistAll(updated);
     void status;
   }
 }

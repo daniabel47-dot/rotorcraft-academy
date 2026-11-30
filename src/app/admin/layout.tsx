@@ -7,8 +7,20 @@ import { AdminNotificationBell } from "@/components/navigation/AdminNotification
 import { SidebarManager } from "@/lib/sidebarManager";
 import { UserManager } from "@/lib/userManager";
 import { ProfileManager } from "@/lib/profileManager";
+import { QuestionBankManager } from "@/lib/questionBank";
+import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
+import { AdminNotificationManager } from "@/lib/adminNotifications";
+import { SupportChatManager } from "@/lib/supportChatManager";
 import { NewUserTour } from "@/components/tour/NewUserTour";
-import { Menu } from "lucide-react";
+import { LiveSupportChatWidget } from "@/components/support/LiveSupportChatWidget";
+import { Menu, AlertTriangle, Database } from "lucide-react";
+
+interface StorageHealthStatus {
+  mode: "UPSTASH_REDIS" | "LOCAL_DISK" | "EPHEMERAL_TMP";
+  persistentAcrossDevices: boolean;
+  providerLabel: string;
+  warning?: string;
+}
 
 export default function AdminLayout({
   children,
@@ -17,6 +29,7 @@ export default function AdminLayout({
 }) {
   const router = useRouter();
   const [isAuthorized, setIsAuthorized] = useState(false);
+  const [storageHealth, setStorageHealth] = useState<StorageHealthStatus | null>(null);
 
   useEffect(() => {
     const checkAuth = () => {
@@ -42,6 +55,19 @@ export default function AdminLayout({
     };
 
     checkAuth();
+
+    // Universal server hydration across all devices
+    UserManager.fetchUsersFromServer();
+    QuestionBankManager.fetchQuestionsFromServer();
+    FlaggedQuestionManager.fetchFlagsFromServer();
+    AdminNotificationManager.fetchNotificationsFromServer();
+    SupportChatManager.fetchState();
+    fetch("/api/storage-health", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d && d.mode) setStorageHealth(d);
+      })
+      .catch(() => {});
 
     window.addEventListener("rotorcraft_users_updated", checkAuth);
     window.addEventListener("rotorcraft_profile_updated", checkAuth);
@@ -78,12 +104,33 @@ export default function AdminLayout({
             <span className="font-mono text-indigo-900 dark:text-cyan-400 font-bold truncate">Rotorcraft Academy Operations</span>
           </div>
           <div className="flex items-center gap-3">
-            <span className="hidden sm:inline-block px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700 text-[11px] font-bold font-mono">
-              System Health: Nominal
+            <span
+              title={storageHealth?.providerLabel || "Universal Server Persistence"}
+              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold font-mono ${
+                storageHealth?.mode === "EPHEMERAL_TMP"
+                  ? "bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700"
+                  : "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-700"
+              }`}
+            >
+              <Database className="w-3 h-3" />
+              {storageHealth?.mode === "UPSTASH_REDIS"
+                ? "Cloud Sync: Active"
+                : storageHealth?.mode === "EPHEMERAL_TMP"
+                ? "Cloud DB Not Connected"
+                : "Server Sync: Active"}
             </span>
             <AdminNotificationBell />
           </div>
         </header>
+
+        {storageHealth?.mode === "EPHEMERAL_TMP" && storageHealth.warning && (
+          <div className="flex-shrink-0 bg-amber-500/15 dark:bg-amber-950/60 border-b border-amber-400/50 px-6 py-2.5 flex items-center gap-2.5 text-xs text-amber-950 dark:text-amber-200">
+            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+            <span>
+              <strong>Cross-Device Cloud Storage Setup Needed:</strong> {storageHealth.warning}
+            </span>
+          </div>
+        )}
 
         <main className="flex-1 overflow-y-auto min-h-0 p-4 sm:p-6 lg:p-8">
           <div className="max-w-7xl w-full mx-auto">
@@ -94,6 +141,9 @@ export default function AdminLayout({
 
       {/* First-Login Interactive New-User Tour */}
       <NewUserTour portalRole="ADMIN" />
+
+      {/* Live Customer Support Chat (auto-hidden for chat-enabled support admins) */}
+      <LiveSupportChatWidget />
     </div>
   );
 }

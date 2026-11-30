@@ -8,6 +8,7 @@ import { SidebarManager } from "@/lib/sidebarManager";
 import { QuestionBankManager } from "@/lib/questionBank";
 import { UserManager } from "@/lib/userManager";
 import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
+import { SupportChatManager } from "@/lib/supportChatManager";
 import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
 import { 
   ShieldCheck, 
@@ -19,7 +20,8 @@ import {
   PanelLeftOpen,
   X,
   LogOut,
-  User
+  User,
+  Headphones
 } from "lucide-react";
 
 export function AdminSidebar() {
@@ -30,6 +32,7 @@ export function AdminSidebar() {
   const [questionsCount, setQuestionsCount] = useState(INITIAL_QUESTIONS.length);
   const [usersCount, setUsersCount] = useState(1);
   const [pendingFlagsCount, setPendingFlagsCount] = useState(0);
+  const [supportAlertCount, setSupportAlertCount] = useState(0);
   const [activeAdmin, setActiveAdmin] = useState(() => UserManager.getActiveAdminUser());
 
   useEffect(() => {
@@ -54,6 +57,18 @@ export function AdminSidebar() {
     const syncFlags = () => {
       setPendingFlagsCount(FlaggedQuestionManager.getPendingFlags().length);
     };
+    const syncSupport = () => {
+      const admin = UserManager.getActiveAdminUser();
+      const st = SupportChatManager.getCachedState();
+      const unreadChats = UserManager.canAccessLiveChat(admin)
+        ? st.threads.filter((t) => t.unreadForAdmin).length
+        : 0;
+      const openDaniIssues = SupportChatManager.isDaniAbel(admin)
+        ? st.issues.filter((i) => i.status === "OPEN").length
+        : 0;
+      const unreadNotifs = SupportChatManager.getUnreadNotificationCount(st, admin);
+      setSupportAlertCount(Math.max(unreadChats + openDaniIssues, unreadNotifs));
+    };
     const handleSidebarToggle = (e: any) => {
       setIsCollapsed(e.detail?.collapsed ?? SidebarManager.isCollapsed());
     };
@@ -62,23 +77,33 @@ export function AdminSidebar() {
     };
 
     syncKnowledge();
+    QuestionBankManager.fetchQuestionsFromServer().then(syncQuestions);
+    SupportChatManager.fetchState().then(syncSupport);
     syncQuestions();
     syncUsers();
     syncFlags();
+    syncSupport();
+
+    const supportPoll = setInterval(() => {
+      SupportChatManager.fetchState().then(syncSupport);
+    }, 8000);
 
     window.addEventListener("rotorcraft_knowledge_updated", syncKnowledge);
     window.addEventListener("rotorcraft_questions_updated", syncQuestions);
     window.addEventListener("rotorcraft_users_updated", syncUsers);
     window.addEventListener("rotorcraft_profile_updated", syncUsers);
     window.addEventListener("rotorcraft_flagged_questions_updated", syncFlags);
+    window.addEventListener("rotorcraft_support_chat_updated", syncSupport);
     window.addEventListener("rotorcraft_sidebar_toggled", handleSidebarToggle);
     window.addEventListener("rotorcraft_sidebar_mobile_toggled", handleMobileToggle);
     return () => {
+      clearInterval(supportPoll);
       window.removeEventListener("rotorcraft_knowledge_updated", syncKnowledge);
       window.removeEventListener("rotorcraft_questions_updated", syncQuestions);
       window.removeEventListener("rotorcraft_users_updated", syncUsers);
       window.removeEventListener("rotorcraft_profile_updated", syncUsers);
       window.removeEventListener("rotorcraft_flagged_questions_updated", syncFlags);
+      window.removeEventListener("rotorcraft_support_chat_updated", syncSupport);
       window.removeEventListener("rotorcraft_sidebar_toggled", handleSidebarToggle);
       window.removeEventListener("rotorcraft_sidebar_mobile_toggled", handleMobileToggle);
     };
@@ -93,9 +118,26 @@ export function AdminSidebar() {
     setIsCollapsed(next);
   };
 
+  const hasChatAccess = UserManager.canAccessLiveChat(activeAdmin);
+
   const navItems = [
     { name: "Admin Dashboard", href: "/admin/dashboard", icon: ShieldCheck },
     { name: "User Management", href: "/admin/users", icon: Users, badge: `${usersCount} Users` },
+    {
+      name: "Live Support Chat",
+      href: "/admin/support-chat",
+      icon: Headphones,
+      badge: !hasChatAccess
+        ? "Off"
+        : supportAlertCount > 0
+        ? `${supportAlertCount} New`
+        : "Live",
+      badgeColor:
+        hasChatAccess && supportAlertCount > 0
+          ? "bg-rose-600 text-white font-bold animate-pulse"
+          : undefined,
+      hasFlag: hasChatAccess && supportAlertCount > 0,
+    },
     { 
       name: "Question Bank (CRUD)", 
       href: "/admin/questions", 

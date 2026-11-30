@@ -79,6 +79,20 @@ function MockExamContent() {
 
   // Questions for mock exam
   const [examQuestions, setExamQuestions] = useState<Question[]>([]);
+  const [approvedMockQuestions, setApprovedMockQuestions] = useState<Question[]>([]);
+
+  React.useEffect(() => {
+    const sync = () => {
+      const approved = QuestionBankManager.getAllQuestions().filter(
+        (q) => !q.question_type || q.question_type === "MOCK" || q.question_type === "BOTH"
+      );
+      setApprovedMockQuestions(approved);
+    };
+    QuestionBankManager.fetchQuestionsFromServer().then(sync);
+    sync();
+    window.addEventListener("rotorcraft_questions_updated", sync);
+    return () => window.removeEventListener("rotorcraft_questions_updated", sync);
+  }, []);
 
   // Stable refs to prevent any closure drift during async time-out submissions
   const userAnswersRef = useRef(userAnswers);
@@ -91,14 +105,17 @@ function MockExamContent() {
   const isSubmittingRef = useRef<boolean>(false);
 
   const handleStartExam = () => {
-    const all = QuestionBankManager.getAllQuestions();
+    const all = QuestionBankManager.getAllQuestions().filter(
+      (q) => !q.question_type || q.question_type === "MOCK" || q.question_type === "BOTH"
+    );
     const subjectMatches = all.filter((q) => q.subject_code === selectedSubject);
-    const pool = subjectMatches.length > 0 ? subjectMatches : all;
-    if (pool.length === 0) {
-      alert("No examination questions have been uploaded yet. Please check back once your administrator adds the official question bank.");
+    if (subjectMatches.length === 0) {
+      alert(
+        `No approved Timed SACAA Mock questions have been published for ${activeSubjectObj.name} yet. Please check back once your administrator approves and publishes mock exam questions for this subject.`
+      );
       return;
     }
-    const randomized = shuffleQuestionsWithOptions(pool);
+    const randomized = shuffleQuestionsWithOptions(subjectMatches);
     setExamQuestions(randomized);
     setUserAnswers({});
     setFlaggedIndices(new Set());
@@ -345,27 +362,30 @@ function MockExamContent() {
               Select Examination Subject
             </label>
             <div className="grid sm:grid-cols-2 gap-3">
-              {visibleSubjects.map((s) => (
-                <button
-                  key={s.code}
-                  onClick={() => setSelectedSubject(s.code)}
-                  className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
-                    selectedSubject === s.code
-                      ? "border-cyan-500 bg-cyan-50/50 dark:bg-cyan-950/40 ring-2 ring-cyan-500/30"
-                      : "border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850 hover:bg-slate-100/70 dark:hover:bg-slate-800"
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="font-mono text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-900 text-cyan-400">
-                      {s.code}
-                    </span>
-                    <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                      {s.timeLimitMinutes} min
-                    </span>
-                  </div>
-                  <div className="text-xs font-bold text-indigo-950 dark:text-white">{s.name}</div>
-                </button>
-              ))}
+              {visibleSubjects.map((s) => {
+                const liveCount = approvedMockQuestions.filter((q) => q.subject_code === s.code).length;
+                return (
+                  <button
+                    key={s.code}
+                    onClick={() => setSelectedSubject(s.code)}
+                    className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
+                      selectedSubject === s.code
+                        ? "border-cyan-500 bg-cyan-50/50 dark:bg-cyan-950/40 ring-2 ring-cyan-500/30"
+                        : "border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850 hover:bg-slate-100/70 dark:hover:bg-slate-800"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="font-mono text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-900 text-cyan-400">
+                        {s.code}
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                        {liveCount} Live Qs • {s.timeLimitMinutes} min
+                      </span>
+                    </div>
+                    <div className="text-xs font-bold text-indigo-950 dark:text-white">{s.name}</div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 

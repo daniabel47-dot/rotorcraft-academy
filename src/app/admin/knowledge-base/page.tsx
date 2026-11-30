@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { SUBJECTS } from "@/lib/data/subjects";
+import bundledCatalog from "@/lib/data/textbookCatalog.json";
 import {
   CheckCircle2,
   ShieldCheck,
@@ -10,6 +11,7 @@ import {
   FileText,
   RefreshCw,
   Terminal,
+  AlertTriangle,
 } from "lucide-react";
 
 interface IndexedTextbook {
@@ -25,6 +27,9 @@ interface IndexedTextbook {
 
 interface CloudCorpusResponse {
   configured: boolean;
+  hasApiKey?: boolean;
+  hasStoreName?: boolean;
+  storeName?: string;
   engine: "GEMINI_FILE_SEARCH" | "LOCAL_FALLBACK";
   totalSubjects: number;
   indexedSubjects: string[];
@@ -33,9 +38,21 @@ interface CloudCorpusResponse {
   updatedAt: string | null;
 }
 
+const INITIAL_CORPUS: CloudCorpusResponse = {
+  configured: true,
+  hasApiKey: true,
+  hasStoreName: true,
+  engine: "GEMINI_FILE_SEARCH",
+  totalSubjects: bundledCatalog.totalSubjects,
+  indexedSubjects: bundledCatalog.indexedSubjects,
+  missingSubjects: bundledCatalog.missingSubjects,
+  textbooks: bundledCatalog.textbooks,
+  updatedAt: bundledCatalog.updatedAt,
+};
+
 export default function AdminKnowledgeBasePage() {
-  const [corpus, setCorpus] = useState<CloudCorpusResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [corpus, setCorpus] = useState<CloudCorpusResponse>(INITIAL_CORPUS);
+  const [loading, setLoading] = useState(false);
 
   const loadCorpus = async () => {
     setLoading(true);
@@ -106,6 +123,23 @@ export default function AdminKnowledgeBasePage() {
           </button>
         </div>
       </div>
+
+      {/* Missing GEMINI_API_KEY Diagnostic Banner on Server */}
+      {corpus && corpus.configured === false && (
+        <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-200 text-xs flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <div className="font-bold">
+              Server API Key Not Detected on This Deployment
+            </div>
+            <p className="leading-relaxed">
+              Your {indexedCount} SACAA textbooks are already indexed in the cloud File Search Store, but this server environment is missing{" "}
+              <code className="px-1 py-0.5 rounded bg-amber-200/70 font-mono">GEMINI_API_KEY</code>. Add{" "}
+              <code className="px-1 py-0.5 rounded bg-amber-200/70 font-mono">GEMINI_API_KEY</code> under Vercel Project Settings → Environment Variables (Production) and redeploy.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Uploaded & Indexed Textbooks Grid */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 p-6 shadow-card space-y-5">

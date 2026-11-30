@@ -40,7 +40,9 @@ import {
   Eye,
   EyeOff,
   BookOpen,
-  UploadCloud
+  UploadCloud,
+  Copy,
+  MessageSquare
 } from "lucide-react";
 
 const ATO_OPTIONS = [
@@ -92,6 +94,38 @@ export default function AdminUsersPage() {
   const [formEmailError, setFormEmailError] = useState<string | null>(null);
   const [formSubjectError, setFormSubjectError] = useState<string | null>(null);
   const [showModalPassword, setShowModalPassword] = useState(false);
+  const [revealedPasswordIds, setRevealedPasswordIds] = useState<Set<string>>(new Set());
+
+  const toggleRevealPassword = (userId: string) => {
+    setRevealedPasswordIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(userId)) {
+        next.delete(userId);
+      } else {
+        next.add(userId);
+      }
+      return next;
+    });
+  };
+
+  const handleCopyPassword = (user: UserProfile) => {
+    const pwd = user.password || user.initialPassword || "Rotorcraft2026!";
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(pwd).catch(() => {});
+    }
+    showToast(`Password copied for ${user.name} (${user.email})`);
+  };
+
+  const handleToggleLiveChatAccess = (user: UserProfile) => {
+    if (user.role !== "ADMIN") return;
+    const currentlyEnabled = UserManager.canAccessLiveChat(user);
+    const nextValue = !currentlyEnabled;
+    UserManager.updateUser(user.id, { canAccessLiveChat: nextValue });
+    showToast(
+      `Live Support Chat access ${nextValue ? "ENABLED" : "DISABLED"} for ${user.name}.`
+    );
+    loadUsers();
+  };
 
   // Extend Pass Modal State
   const [extendModalUser, setExtendModalUser] = useState<UserProfile | null>(null);
@@ -335,6 +369,7 @@ export default function AdminUsersPage() {
           initialPassword: password,
           role: editingUser.role || "STUDENT",
           canAddUsers: editingUser.role === "STUDENT" ? false : (editingUser.canAddUsers !== undefined ? editingUser.canAddUsers : true),
+          canAccessLiveChat: editingUser.role === "ADMIN" ? Boolean(editingUser.canAccessLiveChat) : false,
           isSuperAto: editingUser.role === "ADMIN" ? true : editingUser.isSuperAto,
           status: editingUser.status || "ACTIVE",
           phone: cleanPhone,
@@ -359,12 +394,19 @@ export default function AdminUsersPage() {
         return;
       }
     } else if (editingUser.id) {
+      const updatedPassword = (editingUser.password || "").trim();
+      if (updatedPassword && updatedPassword.length < 6) {
+        alert("User Password must be at least 6 characters.");
+        return;
+      }
       try {
         UserManager.updateUser(editingUser.id, {
           ...editingUser,
           name: cleanName,
           email: cleanEmail,
+          ...(updatedPassword ? { password: updatedPassword, initialPassword: updatedPassword } : {}),
           canAddUsers: editingUser.role === "STUDENT" ? false : editingUser.canAddUsers,
+          canAccessLiveChat: editingUser.role === "ADMIN" ? Boolean(editingUser.canAccessLiveChat) : false,
           phone: cleanPhone,
           splNumber: finalSpl,
           primaryHelicopter: editingUser.role === "ADMIN" ? undefined : editingUser.primaryHelicopter,
@@ -1103,6 +1145,21 @@ export default function AdminUsersPage() {
                                   {user.canAddUsers !== false ? "Can add users" : "Cant add users"}
                                 </span>
                               )}
+                              {user.role === "ADMIN" && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleLiveChatAccess(user)}
+                                  title="Click to toggle Live Support Chat access for this admin"
+                                  className={`inline-flex items-center gap-1 font-mono text-[9px] font-bold px-1.5 py-0.2 rounded border transition-colors cursor-pointer ${
+                                    UserManager.canAccessLiveChat(user)
+                                      ? "bg-cyan-100 dark:bg-cyan-950/70 text-cyan-800 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700 hover:bg-cyan-200"
+                                      : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700 hover:bg-slate-200"
+                                  }`}
+                                >
+                                  <MessageSquare className="w-2.5 h-2.5" />
+                                  <span>{UserManager.canAccessLiveChat(user) ? "Live Chat: ON" : "Live Chat: OFF"}</span>
+                                </button>
+                              )}
                             </div>
                             <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-0.5 flex items-center gap-2">
                               <span>{user.email}</span>
@@ -1113,6 +1170,39 @@ export default function AdminUsersPage() {
                                 </>
                               )}
                             </div>
+                            {activeAdmin?.role === "ADMIN" && (
+                              <div className="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-[11px] font-mono text-slate-700 dark:text-slate-300">
+                                <Key className="w-3 h-3 text-cyan-600 dark:text-cyan-400 flex-shrink-0" />
+                                <span className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-sans font-semibold">
+                                  Pass:
+                                </span>
+                                <span className="font-bold select-all">
+                                  {revealedPasswordIds.has(user.id)
+                                    ? user.password || user.initialPassword || "Rotorcraft2026!"
+                                    : "••••••••"}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleRevealPassword(user.id)}
+                                  className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                                  title={revealedPasswordIds.has(user.id) ? "Hide password" : "Reveal password"}
+                                >
+                                  {revealedPasswordIds.has(user.id) ? (
+                                    <EyeOff className="w-3 h-3" />
+                                  ) : (
+                                    <Eye className="w-3 h-3" />
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyPassword(user)}
+                                  className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 hover:text-cyan-600 dark:hover:text-cyan-400 cursor-pointer"
+                                  title="Copy user password to assist login"
+                                >
+                                  <Copy className="w-3 h-3" />
+                                </button>
+                              </div>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -1627,45 +1717,52 @@ export default function AdminUsersPage() {
                 </div>
               </div>
 
-              {/* Password for New User */}
-              {isCreatingNew && (
-                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                      <Key className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-                      <span>User Password <span className="text-rose-500">*</span></span>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={generateAdminSuggestedPassword}
-                      className="text-[11px] font-bold text-cyan-600 dark:text-cyan-400 hover:underline flex items-center gap-1 cursor-pointer"
-                    >
-                      <Sparkles className="w-3 h-3" />
-                      <span>Auto-Generate</span>
-                    </button>
-                  </div>
-                  <div className="relative">
-                    <input
-                      type={showModalPassword ? "text" : "password"}
-                      required
-                      value={editingUser.password || ""}
-                      onChange={(e) => setEditingUser({ ...editingUser, password: e.target.value })}
-                      className="w-full p-2.5 pr-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono text-xs focus:ring-2 focus:ring-cyan-500"
-                      placeholder="Enter minimum 6-character password..."
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowModalPassword(!showModalPassword)}
-                      className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                    >
-                      {showModalPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1.5">
-                    Credentials will be assigned to this user profile for authentication across student, ATO, or admin portals.
-                  </p>
+              {/* Password (Create or View/Reset Existing User) */}
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                    <Key className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                    <span>
+                      {isCreatingNew ? (
+                        <>User Password <span className="text-rose-500">*</span></>
+                      ) : (
+                        "Account Password (View / Reset)"
+                      )}
+                    </span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={generateAdminSuggestedPassword}
+                    className="text-[11px] font-bold text-cyan-600 dark:text-cyan-400 hover:underline flex items-center gap-1 cursor-pointer"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>Auto-Generate</span>
+                  </button>
                 </div>
-              )}
+                <div className="relative">
+                  <input
+                    type={showModalPassword ? "text" : "password"}
+                    required={isCreatingNew}
+                    value={editingUser.password || editingUser.initialPassword || ""}
+                    onChange={(e) => setEditingUser({ ...editingUser, password: e.target.value })}
+                    className="w-full p-2.5 pr-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono text-xs focus:ring-2 focus:ring-cyan-500"
+                    placeholder="Enter minimum 6-character password..."
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowModalPassword(!showModalPassword)}
+                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                    title={showModalPassword ? "Hide password" : "Reveal password"}
+                  >
+                    {showModalPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1.5">
+                  {isCreatingNew
+                    ? "Credentials will be assigned to this user profile for authentication across student, ATO, or admin portals."
+                    : "Click the eye icon to reveal this user's current password, or type a new one and save to reset it."}
+                </p>
+              </div>
 
               <div className="grid sm:grid-cols-3 gap-4">
                 <div>
@@ -1734,6 +1831,53 @@ export default function AdminUsersPage() {
                   </select>
                 </div>
               </div>
+
+              {/* Live Support Chat Access Permission (Admins / Super Admins) */}
+              {editingUser.role === "ADMIN" && (
+                <div className="p-3.5 rounded-xl bg-cyan-50/60 dark:bg-cyan-950/30 border border-cyan-200 dark:border-cyan-800 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
+                      <MessageSquare className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                      <span>Live Support Chat Access</span>
+                    </label>
+                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300">
+                      SUPER ADMIN CONTROL
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditingUser({ ...editingUser, canAccessLiveChat: true })}
+                      className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                        (editingUser.canAccessLiveChat ??
+                          (editingUser.email?.toLowerCase() === "daniabel47@gmail.com")) === true
+                          ? "bg-cyan-100/80 dark:bg-cyan-950/70 border-cyan-500 text-cyan-950 dark:text-cyan-200 ring-1 ring-cyan-500/40"
+                          : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400"
+                      }`}
+                    >
+                      <div className="font-bold text-xs">Enabled (Support Agent)</div>
+                      <div className="text-[10px] opacity-80 mt-0.5">
+                        Can view &amp; reply to live user chats, ping admins, and create issue cards for Dani Abel.
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingUser({ ...editingUser, canAccessLiveChat: false })}
+                      className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                        (editingUser.canAccessLiveChat ??
+                          (editingUser.email?.toLowerCase() === "daniabel47@gmail.com")) === false
+                          ? "bg-rose-50 dark:bg-rose-950/50 border-rose-400 text-rose-900 dark:text-rose-200 ring-1 ring-rose-400/40"
+                          : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400"
+                      }`}
+                    >
+                      <div className="font-bold text-xs">Disabled (No Chat Access)</div>
+                      <div className="text-[10px] opacity-80 mt-0.5">
+                        Cannot access the Live Support Chat inbox or create system issue cards.
+                      </div>
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* User Provisioning Permission (Can add users vs Cant add users) */}
               <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 space-y-2">

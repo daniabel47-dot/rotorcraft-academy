@@ -1,6 +1,7 @@
 import { GoogleGenAI, type Content } from "@google/genai";
 import fs from "fs";
 import path from "path";
+import bundledCatalog from "./data/textbookCatalog.json";
 import {
   AiTutorQueryResponse,
   GroundedSourceCitation,
@@ -10,7 +11,36 @@ import {
 } from "@/types";
 import { executeRagGroundTutorQuery } from "./ragEngine";
 
-const MODEL_FALLBACK_CHAIN = Array.from(
+export const DEFAULT_FILE_SEARCH_STORE_NAME =
+  "fileSearchStores/rotorcraft-academy-sacaa-pp-uiwo4swnon7y";
+
+export function getGeminiConfig(): {
+  apiKey: string | undefined;
+  storeName: string;
+  configured: boolean;
+  hasApiKey: boolean;
+  hasStoreName: boolean;
+} {
+  const apiKey = (
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.NEXT_PUBLIC_GEMINI_API_KEY ||
+    ""
+  ).trim() || undefined;
+  const storeName = (
+    process.env.GEMINI_FILE_SEARCH_STORE_NAME ||
+    DEFAULT_FILE_SEARCH_STORE_NAME
+  ).trim();
+  return {
+    apiKey,
+    storeName,
+    configured: Boolean(apiKey && storeName),
+    hasApiKey: Boolean(apiKey),
+    hasStoreName: Boolean(storeName),
+  };
+}
+
+export const MODEL_FALLBACK_CHAIN = Array.from(
   new Set([
     process.env.GEMINI_TUTOR_MODEL || "gemini-3.5-flash",
     "gemini-3.5-flash-lite",
@@ -72,15 +102,17 @@ export interface TextbookCatalog {
   textbooks: TextbookCatalogEntry[];
 }
 
-export function loadTextbookCatalog(): TextbookCatalog | null {
+export function loadTextbookCatalog(): TextbookCatalog {
   try {
     const catalogPath = path.join(process.cwd(), "src", "lib", "data", "textbookCatalog.json");
-    if (!fs.existsSync(catalogPath)) return null;
-    const raw = fs.readFileSync(catalogPath, "utf8");
-    return JSON.parse(raw) as TextbookCatalog;
+    if (fs.existsSync(catalogPath)) {
+      const raw = fs.readFileSync(catalogPath, "utf8");
+      return JSON.parse(raw) as TextbookCatalog;
+    }
   } catch {
-    return null;
+    // Fall back to statically bundled catalog (guaranteed present in Vercel serverless builds)
   }
+  return bundledCatalog as TextbookCatalog;
 }
 
 /**
@@ -157,8 +189,7 @@ export async function executeGeminiFileSearchTutor(
     };
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  const storeName = process.env.GEMINI_FILE_SEARCH_STORE_NAME;
+  const { apiKey, storeName } = getGeminiConfig();
 
   // Fallback gracefully if Gemini credentials are not configured
   if (!apiKey || !storeName) {

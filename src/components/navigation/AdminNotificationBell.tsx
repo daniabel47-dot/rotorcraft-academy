@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
 import { AdminNotificationManager, AdminNotification } from "@/lib/adminNotifications";
 import { UserManager } from "@/lib/userManager";
-import { FlaggedQuestionRecord } from "@/types";
+import { SupportChatManager } from "@/lib/supportChatManager";
+import { FlaggedQuestionRecord, SupportNotificationItem } from "@/types";
 import { 
   Bell, 
   Bookmark, 
@@ -20,17 +21,20 @@ import {
   PauseCircle,
   PlusCircle,
   Calendar,
-  ChevronDown
+  ChevronDown,
+  Headphones
 } from "lucide-react";
 
 export function AdminNotificationBell() {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<"PASS_ALERTS" | "FLAGGED_QUESTIONS">("PASS_ALERTS");
+  const [activeTab, setActiveTab] = useState<"PASS_ALERTS" | "FLAGGED_QUESTIONS" | "SUPPORT_ISSUES">("PASS_ALERTS");
   const [pendingFlags, setPendingFlags] = useState<FlaggedQuestionRecord[]>([]);
   const [resolvedFlags, setResolvedFlags] = useState<FlaggedQuestionRecord[]>([]);
   const [flagView, setFlagView] = useState<"PENDING" | "RESOLVED">("PENDING");
   const [adminNotifs, setAdminNotifs] = useState<AdminNotification[]>([]);
+  const [supportNotifs, setSupportNotifs] = useState<SupportNotificationItem[]>([]);
+  const [currentActorId, setCurrentActorId] = useState<string>("");
   const [openExtendMenuId, setOpenExtendMenuId] = useState<string | null>(null);
   const [toastNotification, setToastNotification] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -40,15 +44,31 @@ export function AdminNotificationBell() {
       setPendingFlags(FlaggedQuestionManager.getPendingFlags());
       setResolvedFlags(FlaggedQuestionManager.getResolvedFlags());
       setAdminNotifs(AdminNotificationManager.getAll());
+      const actor = UserManager.getCurrentUser() || UserManager.getActiveAdminUser();
+      setCurrentActorId(actor?.id || "");
+      const sState = SupportChatManager.getCachedState();
+      setSupportNotifs(SupportChatManager.getNotificationsForActor(sState, actor));
     };
 
     sync();
+    FlaggedQuestionManager.fetchFlagsFromServer().then(sync);
+    AdminNotificationManager.fetchNotificationsFromServer().then(sync);
+    SupportChatManager.fetchState().then(sync);
+    const poll = setInterval(() => {
+      FlaggedQuestionManager.fetchFlagsFromServer().then(sync);
+      AdminNotificationManager.fetchNotificationsFromServer().then(sync);
+      SupportChatManager.fetchState().then(sync);
+    }, 8000);
+
     window.addEventListener("rotorcraft_flagged_questions_updated", sync);
     window.addEventListener("rotorcraft_admin_notifications_updated", sync);
+    window.addEventListener("rotorcraft_support_chat_updated", sync);
     window.addEventListener("rotorcraft_users_updated", sync);
     return () => {
+      clearInterval(poll);
       window.removeEventListener("rotorcraft_flagged_questions_updated", sync);
       window.removeEventListener("rotorcraft_admin_notifications_updated", sync);
+      window.removeEventListener("rotorcraft_support_chat_updated", sync);
       window.removeEventListener("rotorcraft_users_updated", sync);
     };
   }, []);
@@ -68,12 +88,24 @@ export function AdminNotificationBell() {
 
   const unreadNotifsCount = adminNotifs.filter((n) => !n.read).length;
   const unreadFlagsCount = FlaggedQuestionManager.getUnreadCount();
-  const totalUnread = unreadNotifsCount + unreadFlagsCount;
+  const unreadSupportCount = currentActorId
+    ? supportNotifs.filter((n) => !n.readByIds.includes(currentActorId)).length
+    : 0;
+  const totalUnread = unreadNotifsCount + unreadFlagsCount + unreadSupportCount;
 
   const handleToggle = () => {
     setIsOpen((prev) => {
       const next = !prev;
       if (next) {
+        if (unreadSupportCount > 0) {
+          setActiveTab("SUPPORT_ISSUES");
+          if (currentActorId) {
+            const unreadIds = supportNotifs
+              .filter((n) => !n.readByIds.includes(currentActorId))
+              .map((n) => n.id);
+            SupportChatManager.markNotificationsRead(currentActorId, unreadIds).catch(() => {});
+          }
+        }
         if (unreadNotifsCount > 0) {
           AdminNotificationManager.markAllAsRead();
         }
@@ -176,19 +208,38 @@ export function AdminNotificationBell() {
 
             <button
               onClick={() => setActiveTab("FLAGGED_QUESTIONS")}
-              className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+              className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1 ${
                 activeTab === "FLAGGED_QUESTIONS"
                   ? "bg-indigo-900 text-cyan-300 shadow-sm"
                   : "text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800"
               }`}
             >
               <Bookmark className="w-3.5 h-3.5" />
-              <span>Question Flags</span>
+              <span>Flags</span>
               {pendingFlags.length > 0 && (
                 <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
                   activeTab === "FLAGGED_QUESTIONS" ? "bg-cyan-500 text-indigo-950 font-bold" : "bg-amber-500 text-white font-bold"
                 }`}>
                   {pendingFlags.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              onClick={() => setActiveTab("SUPPORT_ISSUES")}
+              className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                activeTab === "SUPPORT_ISSUES"
+                  ? "bg-indigo-900 text-cyan-300 shadow-sm"
+                  : "text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800"
+              }`}
+            >
+              <Headphones className="w-3.5 h-3.5" />
+              <span>Support</span>
+              {supportNotifs.length > 0 && (
+                <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+                  activeTab === "SUPPORT_ISSUES" ? "bg-cyan-500 text-indigo-950 font-bold" : "bg-rose-600 text-white font-bold"
+                }`}>
+                  {supportNotifs.length}
                 </span>
               )}
             </button>
@@ -582,6 +633,73 @@ export function AdminNotificationBell() {
             </div>
           )}
 
+          {/* TAB 3: LIVE SUPPORT CHAT & SYSTEM ISSUES */}
+          {activeTab === "SUPPORT_ISSUES" && (
+            <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+              {supportNotifs.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                  <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
+                  <p className="font-bold text-slate-700 dark:text-slate-200">No support alerts</p>
+                  <p className="text-[11px] mt-0.5">Live chat messages, 24h reminders, admin pings, and Dani system issue reminders appear here.</p>
+                </div>
+              ) : (
+                supportNotifs.slice(0, 25).map((sn) => {
+                  const isIssue = sn.type === "SYSTEM_ISSUE_CREATED" || sn.type === "SYSTEM_ISSUE_DAILY_REMINDER";
+                  const isPing = sn.type === "ADMIN_PING";
+                  const isReminder24h = sn.type === "UNOPENED_24H_REMINDER";
+                  const targetHref = isIssue
+                    ? "/admin/support-chat?tab=issues"
+                    : sn.chatId
+                    ? `/admin/support-chat?chatId=${encodeURIComponent(sn.chatId)}`
+                    : "/admin/support-chat";
+                  return (
+                    <div
+                      key={sn.id}
+                      onClick={() => {
+                        setIsOpen(false);
+                        router.push(targetHref);
+                      }}
+                      className="p-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors text-xs space-y-1.5 cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`font-mono text-[9px] font-bold px-1.5 py-0.5 rounded uppercase ${
+                            isIssue
+                              ? "bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300"
+                              : isPing
+                              ? "bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300"
+                              : isReminder24h
+                              ? "bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300"
+                              : "bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300"
+                          }`}
+                        >
+                          {sn.type === "SYSTEM_ISSUE_CREATED"
+                            ? "SYSTEM ISSUE"
+                            : sn.type === "SYSTEM_ISSUE_DAILY_REMINDER"
+                            ? "DAILY ISSUE REMINDER"
+                            : sn.type === "ADMIN_PING"
+                            ? "SUPPORT PING"
+                            : sn.type === "UNOPENED_24H_REMINDER"
+                            ? "24H UNOPENED"
+                            : "LIVE CHAT"}
+                        </span>
+                        <span className="text-[10px] font-mono text-slate-400">
+                          {formatDateTime(sn.createdAt)}
+                        </span>
+                      </div>
+                      <div className="font-bold text-slate-900 dark:text-white leading-snug">
+                        {sn.title}
+                      </div>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2">
+                        {sn.message}
+                      </p>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          )}
+
           {/* Footer */}
           <div className="p-2.5 bg-slate-50 dark:bg-slate-850 border-t border-canvas-border dark:border-slate-800 text-center">
             {activeTab === "PASS_ALERTS" ? (
@@ -591,6 +709,15 @@ export function AdminNotificationBell() {
                 className="text-xs font-bold text-cyan-600 dark:text-cyan-400 hover:underline flex items-center justify-center gap-1"
               >
                 <span>Open User Management Console</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </Link>
+            ) : activeTab === "SUPPORT_ISSUES" ? (
+              <Link
+                href="/admin/support-chat"
+                onClick={() => setIsOpen(false)}
+                className="text-xs font-bold text-cyan-600 dark:text-cyan-400 hover:underline flex items-center justify-center gap-1"
+              >
+                <span>Open Live Support &amp; Issues Console</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </Link>
             ) : (

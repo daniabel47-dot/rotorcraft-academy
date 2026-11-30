@@ -26,6 +26,54 @@ export class FlaggedQuestionManager {
     }
   }
 
+  private static syncToServer(flags: FlaggedQuestionRecord[]) {
+    if (typeof window === "undefined") return;
+    fetch("/api/flagged-questions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(flags),
+    }).catch(() => {});
+  }
+
+  public static async fetchFlagsFromServer(): Promise<FlaggedQuestionRecord[]> {
+    if (typeof window === "undefined") return [];
+    try {
+      const res = await fetch("/api/flagged-questions", { cache: "no-store" });
+      if (res.ok) {
+        const serverFlags: FlaggedQuestionRecord[] = await res.json();
+        if (Array.isArray(serverFlags)) {
+          const localFlags = this.getAllStoredFlags();
+          const map = new Map<string, FlaggedQuestionRecord>();
+          serverFlags.forEach((f) => {
+            if (f && f.id && !f.id.includes("_demo") && !DEMO_STUDENT_OR_ATO_IDS.has(f.flagged_by_id)) {
+              map.set(f.id, f);
+            }
+          });
+          localFlags.forEach((f) => {
+            if (f && f.id && !map.has(f.id) && !f.id.includes("_demo") && !DEMO_STUDENT_OR_ATO_IDS.has(f.flagged_by_id)) {
+              map.set(f.id, f);
+            }
+          });
+          const merged = Array.from(map.values());
+          localStorage.setItem(FLAGGED_QUESTIONS_STORAGE_KEY, JSON.stringify(merged));
+          window.dispatchEvent(new Event("rotorcraft_flagged_questions_updated"));
+          if (merged.length > serverFlags.length) {
+            this.syncToServer(merged);
+          }
+          return merged;
+        }
+      }
+    } catch {}
+    return this.getAllStoredFlags();
+  }
+
+  private static saveAllFlags(flags: FlaggedQuestionRecord[]) {
+    if (typeof window === "undefined") return;
+    localStorage.setItem(FLAGGED_QUESTIONS_STORAGE_KEY, JSON.stringify(flags));
+    this.syncToServer(flags);
+    window.dispatchEvent(new Event("rotorcraft_flagged_questions_updated"));
+  }
+
   public static getAllFlags(_options?: { includeDemo?: boolean }): FlaggedQuestionRecord[] {
     return this.getAllStoredFlags();
   }
@@ -84,8 +132,7 @@ export class FlaggedQuestionManager {
     if (existingIndex >= 0) {
       storedFlags[existingIndex].reason = submittedReason;
       storedFlags[existingIndex].flag_reason = submittedReason;
-      localStorage.setItem(FLAGGED_QUESTIONS_STORAGE_KEY, JSON.stringify(storedFlags));
-      window.dispatchEvent(new Event("rotorcraft_flagged_questions_updated"));
+      this.saveAllFlags(storedFlags);
       return storedFlags[existingIndex];
     }
 
@@ -108,8 +155,7 @@ export class FlaggedQuestionManager {
     };
 
     const updated = [newRecord, ...storedFlags];
-    localStorage.setItem(FLAGGED_QUESTIONS_STORAGE_KEY, JSON.stringify(updated));
-    window.dispatchEvent(new Event("rotorcraft_flagged_questions_updated"));
+    this.saveAllFlags(updated);
 
     return newRecord;
   }
@@ -118,8 +164,7 @@ export class FlaggedQuestionManager {
     if (typeof window === "undefined") return;
     const flags = this.getAllStoredFlags();
     const updated = flags.filter((f) => !(f.question_id === questionId && f.status === "PENDING"));
-    localStorage.setItem(FLAGGED_QUESTIONS_STORAGE_KEY, JSON.stringify(updated));
-    window.dispatchEvent(new Event("rotorcraft_flagged_questions_updated"));
+    this.saveAllFlags(updated);
   }
 
   public static resolveFlag(flagId: string, resolvedBy: string, resolutionNote?: string) {
@@ -137,8 +182,7 @@ export class FlaggedQuestionManager {
           }
         : f
     );
-    localStorage.setItem(FLAGGED_QUESTIONS_STORAGE_KEY, JSON.stringify(updated));
-    window.dispatchEvent(new Event("rotorcraft_flagged_questions_updated"));
+    this.saveAllFlags(updated);
   }
 
   public static markFlagAsDeactivated(questionId: string, deactivationReason: string, adminName: string) {
@@ -156,31 +200,27 @@ export class FlaggedQuestionManager {
           }
         : f
     );
-    localStorage.setItem(FLAGGED_QUESTIONS_STORAGE_KEY, JSON.stringify(updated));
-    window.dispatchEvent(new Event("rotorcraft_flagged_questions_updated"));
+    this.saveAllFlags(updated);
   }
 
   public static markAllAsRead() {
     if (typeof window === "undefined") return;
     const flags = this.getAllStoredFlags();
     const updated = flags.map((f) => ({ ...f, is_read_by_admin: true }));
-    localStorage.setItem(FLAGGED_QUESTIONS_STORAGE_KEY, JSON.stringify(updated));
-    window.dispatchEvent(new Event("rotorcraft_flagged_questions_updated"));
+    this.saveAllFlags(updated);
   }
 
   public static markAsRead(flagId: string) {
     if (typeof window === "undefined") return;
     const flags = this.getAllStoredFlags();
     const updated = flags.map((f) => (f.id === flagId ? { ...f, is_read_by_admin: true } : f));
-    localStorage.setItem(FLAGGED_QUESTIONS_STORAGE_KEY, JSON.stringify(updated));
-    window.dispatchEvent(new Event("rotorcraft_flagged_questions_updated"));
+    this.saveAllFlags(updated);
   }
 
   public static deleteFlag(flagId: string) {
     if (typeof window === "undefined") return;
     const flags = this.getAllFlags();
     const updated = flags.filter((f) => f.id !== flagId);
-    localStorage.setItem(FLAGGED_QUESTIONS_STORAGE_KEY, JSON.stringify(updated));
-    window.dispatchEvent(new Event("rotorcraft_flagged_questions_updated"));
+    this.saveAllFlags(updated);
   }
 }

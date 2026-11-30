@@ -76,6 +76,7 @@ export default function AdminDashboardPage() {
     };
 
     syncKnowledge();
+    QuestionBankManager.fetchQuestionsFromServer().then(syncQuestions);
     syncQuestions();
     UserManager.fetchUsersFromServer().then((u) => setAllUsers(u));
     syncUsers();

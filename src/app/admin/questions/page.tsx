@@ -119,6 +119,7 @@ export default function AdminQuestionsPage() {
   };
 
   useEffect(() => {
+    QuestionBankManager.fetchQuestionsFromServer().then(syncQuestions);
     syncQuestions();
     const syncFlags = () => {
       setPendingFlags(FlaggedQuestionManager.getPendingFlags());
@@ -301,10 +302,22 @@ export default function AdminQuestionsPage() {
     };
 
     if (modalMode === "EDIT") {
-      QuestionBankManager.updateQuestion(questionObj);
+      const res = QuestionBankManager.updateQuestion(questionObj);
+      if (!res.updated && res.duplicateOf) {
+        alert(
+          `Duplicate question blocked! This question already exists in the bank as ${res.duplicateOf.question_id} (${res.duplicateOf.question_type || "Practice / Mock"}). Duplicate questions cannot be uploaded in either mode.`
+        );
+        return;
+      }
       setBannerMessage(`Question ${questionObj.question_id} successfully updated.`);
     } else {
-      QuestionBankManager.addQuestion(questionObj);
+      const res = QuestionBankManager.addQuestion(questionObj);
+      if (!res.added && res.duplicateOf) {
+        alert(
+          `Duplicate question blocked! This question already exists in the bank as ${res.duplicateOf.question_id} (${res.duplicateOf.question_type || "Practice / Mock"}). Duplicate questions cannot be uploaded in either mode.`
+        );
+        return;
+      }
       setBannerMessage(`New question ${questionObj.question_id} successfully added to Question Bank!`);
     }
 
@@ -339,8 +352,18 @@ export default function AdminQuestionsPage() {
 
   const validateAndSetBulk = (rawList: any[]) => {
     const validQuestions: Question[] = [];
+    const seenBatchNorms = new Set<string>();
+    let duplicateSkippedCount = 0;
+
     rawList.forEach((item, idx) => {
       if (item.question_text && item.options && item.options.length >= 2) {
+        const norm = QuestionBankManager.normalizeQuestionText(item.question_text);
+        const dupInBank = QuestionBankManager.findDuplicate({ question_text: item.question_text });
+        if (!norm || dupInBank || seenBatchNorms.has(norm)) {
+          duplicateSkippedCount++;
+          return;
+        }
+        seenBatchNorms.add(norm);
         validQuestions.push({
           question_id: item.question_id || `${bulkTargetSubject.replace('_', '')}-BULK-${Date.now().toString().slice(-4)}-${idx + 1}`,
           subject_code: item.subject_code || bulkTargetSubject,
@@ -348,6 +371,7 @@ export default function AdminQuestionsPage() {
           sub_topic_id: item.sub_topic_id || "GENERAL_ROTARY",
           sub_topic_name: item.sub_topic_name || "General Rotary Theory",
           difficulty_level: item.difficulty_level || "EXAM_STANDARD",
+          question_type: item.question_type,
           question_text: item.question_text,
           options: item.options,
           syllabus_reference: item.syllabus_reference || "SACAA PPL(H) Examination Question Bank",
@@ -357,10 +381,19 @@ export default function AdminQuestionsPage() {
     });
 
     if (validQuestions.length === 0) {
-      setBulkError("No valid question schemas detected in uploaded file.");
+      setBulkParsedQuestions([]);
+      setBulkError(
+        duplicateSkippedCount > 0
+          ? `Upload blocked: All ${duplicateSkippedCount} question(s) in this file are duplicates already present in Practice or Timed Mock modes.`
+          : "No valid question schemas detected in uploaded file."
+      );
     } else {
       setBulkParsedQuestions(validQuestions);
-      setBulkError(null);
+      setBulkError(
+        duplicateSkippedCount > 0
+          ? `Detected and blocked ${duplicateSkippedCount} duplicate question(s) already in the bank or repeated in this file. ${validQuestions.length} unique question(s) ready to import.`
+          : null
+      );
     }
   };
 
@@ -458,6 +491,8 @@ export default function AdminQuestionsPage() {
 
       const questionsParsed: Question[] = [];
       const errorRows: string[] = [];
+      const seenBatchNorms = new Set<string>();
+      let duplicateRowsCount = 0;
       const subjectObj = SUBJECTS.find((s) => s.code === targetSubject) || SUBJECTS[0];
 
       for (let i = startIndex; i < rows.length; i++) {
@@ -481,6 +516,14 @@ export default function AdminQuestionsPage() {
           errorRows.push(`Row ${i + 1}: Missing Question text or required answer choices.`);
           continue;
         }
+
+        const normText = QuestionBankManager.normalizeQuestionText(qText);
+        const existingDup = QuestionBankManager.findDuplicate({ question_text: qText });
+        if (!normText || existingDup || seenBatchNorms.has(normText)) {
+          duplicateRowsCount++;
+          continue;
+        }
+        seenBatchNorms.add(normText);
 
         // 1 correct option + 3 distractors with their respective rationales
         const rawOptions = [
@@ -535,11 +578,17 @@ export default function AdminQuestionsPage() {
 
       if (questionsParsed.length > 0) {
         setBulkParsedQuestions(questionsParsed);
-        if (errorRows.length > 0) {
-          setBulkError(`Parsed ${questionsParsed.length} question(s) successfully, but skipped ${errorRows.length} invalid row(s): ${errorRows.slice(0, 2).join("; ")}`);
-        } else {
-          setBulkError(null);
+        const warnings: string[] = [];
+        if (duplicateRowsCount > 0) {
+          warnings.push(`Blocked ${duplicateRowsCount} duplicate question(s) already in Practice/Mock bank or repeated in CSV.`);
         }
+        if (errorRows.length > 0) {
+          warnings.push(`Skipped ${errorRows.length} invalid row(s): ${errorRows.slice(0, 2).join("; ")}`);
+        }
+        setBulkError(warnings.length > 0 ? `Parsed ${questionsParsed.length} unique question(s). ${warnings.join(" ")}` : null);
+      } else if (duplicateRowsCount > 0) {
+        setBulkError(`Upload blocked: All ${duplicateRowsCount} row(s) are duplicate questions already present in the Question Bank (Practice or Timed Mock mode).`);
+        setBulkParsedQuestions([]);
       } else {
         setBulkError(`No valid questions parsed. Column requirement: Question, Correct Answer, Reason, wrong answer, reason, wrong answer, reason, wrong answer, reason. ${errorRows.join(" | ")}`);
         setBulkParsedQuestions([]);
@@ -611,8 +660,18 @@ export default function AdminQuestionsPage() {
   // Commit Bulk Import
   const handleCommitBulkImport = () => {
     if (bulkParsedQuestions.length === 0) return;
-    QuestionBankManager.addQuestions(bulkParsedQuestions);
-    setBannerMessage(`Successfully imported ${bulkParsedQuestions.length} new questions to the Question Bank!`);
+    const result = QuestionBankManager.addQuestions(bulkParsedQuestions);
+    if (result.addedCount === 0) {
+      setBulkError(
+        `Upload blocked: All ${result.skippedDuplicates.length} question(s) are duplicates already present in the Question Bank (Practice or Timed Mock mode).`
+      );
+      return;
+    }
+    const skippedNote =
+      result.skippedDuplicates.length > 0
+        ? ` (${result.skippedDuplicates.length} duplicate(s) blocked)`
+        : "";
+    setBannerMessage(`Successfully imported ${result.addedCount} unique new question(s) to the Question Bank${skippedNote}!`);
     setBulkParsedQuestions([]);
     setBulkFileText("");
     setBulkFileName("");

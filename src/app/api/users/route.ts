@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
-import fs from "fs";
 import { INITIAL_USERS, SUPER_ADMIN_USER, DEMO_USER_IDS } from "@/lib/userManager";
-import { resolveDataFile } from "@/lib/serverDataDir";
+import { readUniversalStore, writeUniversalStore } from "@/lib/universalStore";
 import { UserProfile } from "@/types";
 
 export const dynamic = "force-dynamic";
+
+const STORE_KEY = "users";
+const FILE_NAME = "users.json";
 
 function sanitizeUsersList(list: UserProfile[]): UserProfile[] {
   const emailSeen = new Map<string, UserProfile>();
@@ -22,18 +24,9 @@ function sanitizeUsersList(list: UserProfile[]): UserProfile[] {
   return Array.from(emailSeen.values());
 }
 
-function ensureDataFile(): string {
-  const usersFile = resolveDataFile("users.json");
-  if (!fs.existsSync(usersFile)) {
-    fs.writeFileSync(usersFile, JSON.stringify(INITIAL_USERS, null, 2), "utf-8");
-  }
-  return usersFile;
-}
-
 export async function GET() {
   try {
-    const usersFile = ensureDataFile();
-    const raw = JSON.parse(fs.readFileSync(usersFile, "utf-8"));
+    const raw = await readUniversalStore<UserProfile[]>(STORE_KEY, FILE_NAME, INITIAL_USERS);
     const clean = sanitizeUsersList(Array.isArray(raw) ? raw : INITIAL_USERS);
     return NextResponse.json(clean);
   } catch (err) {
@@ -44,16 +37,17 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const usersFile = ensureDataFile();
     const body = await request.json();
+    const existingRaw = await readUniversalStore<UserProfile[]>(STORE_KEY, FILE_NAME, INITIAL_USERS);
+    const existingUsers = Array.isArray(existingRaw) ? existingRaw : [...INITIAL_USERS];
 
-    const existingRaw = fs.readFileSync(usersFile, "utf-8");
-    let existingUsers: UserProfile[] = [];
-    try {
-      existingUsers = JSON.parse(existingRaw);
-      if (!Array.isArray(existingUsers)) existingUsers = [...INITIAL_USERS];
-    } catch {
-      existingUsers = [...INITIAL_USERS];
+    if (body && typeof body === "object" && !Array.isArray(body) && body.action === "delete" && body.id) {
+      if (body.id === SUPER_ADMIN_USER.id) {
+        return NextResponse.json({ error: "Primary Super Admin cannot be deleted." }, { status: 400 });
+      }
+      const filtered = sanitizeUsersList(existingUsers.filter((u) => u.id !== body.id));
+      await writeUniversalStore(STORE_KEY, FILE_NAME, filtered);
+      return NextResponse.json({ success: true, count: filtered.length, users: filtered });
     }
 
     if (Array.isArray(body)) {
@@ -76,7 +70,7 @@ export async function POST(request: Request) {
       });
 
       const merged = sanitizeUsersList(Array.from(userMap.values()));
-      fs.writeFileSync(usersFile, JSON.stringify(merged, null, 2), "utf-8");
+      await writeUniversalStore(STORE_KEY, FILE_NAME, merged);
       return NextResponse.json({ success: true, count: merged.length, users: merged });
     } else if (body && typeof body === "object" && body.id) {
       if (DEMO_USER_IDS.has(body.id) || body.isDemo) {
@@ -103,7 +97,7 @@ export async function POST(request: Request) {
       }
 
       const merged = sanitizeUsersList(cleanedExisting);
-      fs.writeFileSync(usersFile, JSON.stringify(merged, null, 2), "utf-8");
+      await writeUniversalStore(STORE_KEY, FILE_NAME, merged);
       return NextResponse.json({ success: true, count: merged.length, users: merged });
     }
 
