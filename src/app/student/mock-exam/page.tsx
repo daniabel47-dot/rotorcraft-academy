@@ -94,6 +94,10 @@ function MockExamContent() {
     const all = QuestionBankManager.getAllQuestions();
     const subjectMatches = all.filter((q) => q.subject_code === selectedSubject);
     const pool = subjectMatches.length > 0 ? subjectMatches : all;
+    if (pool.length === 0) {
+      alert("No examination questions have been uploaded yet. Please check back once your administrator adds the official question bank.");
+      return;
+    }
     const randomized = shuffleQuestionsWithOptions(pool);
     setExamQuestions(randomized);
     setUserAnswers({});
@@ -110,7 +114,7 @@ function MockExamContent() {
     setShowResultModal(false);
   };
 
-  const currentQuestion = examQuestions[currentIndex] || examQuestions[0] || INITIAL_QUESTIONS[0];
+  const currentQuestion = examQuestions[currentIndex] || examQuestions[0];
 
   const handleSelectOption = (optionId: 'A' | 'B' | 'C' | 'D') => {
     if (examSubmitted && !reviewMode) return;
@@ -503,17 +507,23 @@ function MockExamContent() {
       <div className="grid lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Question Card */}
         <div className="lg:col-span-8 space-y-4">
-          <QuestionCard
-            question={currentQuestion}
-            selectedOptionId={userAnswers[currentIndex] || null}
-            onSelectOption={handleSelectOption}
-            showImmediateFeedback={reviewMode}
-            isSubmitted={reviewMode}
-            isFlaggedForReview={flaggedIndices.has(currentIndex)}
-            onToggleFlag={!reviewMode ? handleToggleFlag : undefined}
-            questionNumber={currentIndex + 1}
-            totalQuestions={examQuestions.length}
-          />
+          {currentQuestion ? (
+            <QuestionCard
+              question={currentQuestion}
+              selectedOptionId={userAnswers[currentIndex] || null}
+              onSelectOption={handleSelectOption}
+              showImmediateFeedback={reviewMode}
+              isSubmitted={reviewMode}
+              isFlaggedForReview={flaggedIndices.has(currentIndex)}
+              onToggleFlag={!reviewMode ? handleToggleFlag : undefined}
+              questionNumber={currentIndex + 1}
+              totalQuestions={examQuestions.length}
+            />
+          ) : (
+            <div className="p-8 text-center bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border text-xs text-slate-500">
+              No questions are currently available in this examination bank.
+            </div>
+          )}
 
           {/* Navigation Controls */}
           <div className="flex items-center justify-between pt-2">

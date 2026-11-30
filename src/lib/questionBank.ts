@@ -1,10 +1,11 @@
-import { Question, SubjectCode } from "@/types";
-import { INITIAL_QUESTIONS } from "./data/initialQuestions";
+import { Question } from "@/types";
+import { INITIAL_QUESTIONS, LEGACY_DEMO_QUESTION_IDS } from "./data/initialQuestions";
 
 const STORAGE_KEYS = {
   CUSTOM_QUESTIONS: "rotorcraft_custom_questions",
   DELETED_QUESTION_IDS: "rotorcraft_deleted_question_ids",
   UPDATED_QUESTIONS: "rotorcraft_updated_questions",
+  DEMO_PURGE_FLAG: "rotorcraft_demo_questions_purge_v1",
 };
 
 export class QuestionBankManager {
@@ -12,11 +13,46 @@ export class QuestionBankManager {
     return typeof window !== "undefined";
   }
 
+  public static purgeLegacyDemoQuestions(): void {
+    if (!this.isBrowser()) return;
+    try {
+      if (localStorage.getItem(STORAGE_KEYS.DEMO_PURGE_FLAG) === "done") return;
+
+      const rawCustom = localStorage.getItem(STORAGE_KEYS.CUSTOM_QUESTIONS);
+      if (rawCustom) {
+        const parsed: Question[] = JSON.parse(rawCustom);
+        const cleaned = parsed.filter((q) => q && !LEGACY_DEMO_QUESTION_IDS.has(q.question_id));
+        localStorage.setItem(STORAGE_KEYS.CUSTOM_QUESTIONS, JSON.stringify(cleaned));
+      }
+
+      const rawUpdated = localStorage.getItem(STORAGE_KEYS.UPDATED_QUESTIONS);
+      if (rawUpdated) {
+        const parsed: Record<string, Question> = JSON.parse(rawUpdated);
+        for (const id of Array.from(LEGACY_DEMO_QUESTION_IDS)) {
+          delete parsed[id];
+        }
+        localStorage.setItem(STORAGE_KEYS.UPDATED_QUESTIONS, JSON.stringify(parsed));
+      }
+
+      const rawDeleted = localStorage.getItem(STORAGE_KEYS.DELETED_QUESTION_IDS);
+      if (rawDeleted) {
+        const parsed: string[] = JSON.parse(rawDeleted);
+        const cleaned = parsed.filter((id) => !LEGACY_DEMO_QUESTION_IDS.has(id));
+        localStorage.setItem(STORAGE_KEYS.DELETED_QUESTION_IDS, JSON.stringify(cleaned));
+      }
+
+      localStorage.setItem(STORAGE_KEYS.DEMO_PURGE_FLAG, "done");
+    } catch {}
+  }
+
   public static getCustomQuestions(): Question[] {
     if (!this.isBrowser()) return [];
+    this.purgeLegacyDemoQuestions();
     try {
       const raw = localStorage.getItem(STORAGE_KEYS.CUSTOM_QUESTIONS);
-      return raw ? JSON.parse(raw) : [];
+      if (!raw) return [];
+      const parsed: Question[] = JSON.parse(raw);
+      return parsed.filter((q) => q && !LEGACY_DEMO_QUESTION_IDS.has(q.question_id));
     } catch {
       return [];
     }
@@ -157,7 +193,7 @@ export class QuestionBankManager {
         is_active: false,
         deactivated_at: new Date().toISOString(),
         deactivated_by: deactivatedBy || "Admin",
-        deactivated_by_id: deactivatedById || "usr_admin_01",
+        deactivated_by_id: deactivatedById || "usr_super_admin_dani",
         deactivation_reason: reason.trim() || "No reason logged.",
       };
 

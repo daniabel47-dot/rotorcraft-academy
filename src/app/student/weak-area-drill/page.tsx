@@ -65,7 +65,7 @@ export default function WeakAreaDrillPage() {
     setDrillQuestions(shuffleQuestionsWithOptions(list));
   }, [weakTopicIds]);
 
-  const currentQuestion = drillQuestions[currentIndex] || drillQuestions[0] || INITIAL_QUESTIONS[0];
+  const currentQuestion = drillQuestions[currentIndex] || drillQuestions[0];
 
   const handleSelectOption = (optionId: 'A' | 'B' | 'C' | 'D') => {
     if (!currentQuestion) return;
@@ -273,10 +273,15 @@ export default function WeakAreaDrillPage() {
             <button
               type="button"
               onClick={handleStartDrill}
-              className="w-full py-3.5 px-6 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white font-black text-sm flex items-center justify-center gap-2.5 transition-all shadow-glow cursor-pointer"
+              disabled={drillQuestions.length === 0}
+              className="w-full py-3.5 px-6 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.99] text-white font-black text-sm flex items-center justify-center gap-2.5 transition-all shadow-glow cursor-pointer"
             >
               <Play className="w-4 h-4 fill-white" />
-              <span>Launch Targeted Weak-Area Drill Now ({drillQuestions.length} Qs)</span>
+              <span>
+                {drillQuestions.length > 0
+                  ? `Launch Targeted Weak-Area Drill Now (${drillQuestions.length} Qs)`
+                  : "No Questions Uploaded Yet (0 Qs Available)"}
+              </span>
             </button>
           </div>
 
