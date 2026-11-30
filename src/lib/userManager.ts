@@ -696,18 +696,20 @@ export class UserManager {
 
     const defaultSubjects: SubjectCode[] = ['POF_H', 'ATG_H', 'FPP_H', 'ALW_H', 'MET_H', 'HP_H', 'NAV_H', 'COM_H'];
 
+    const accessUntilRevoked =
+      userData.access_until_revoked !== undefined ? userData.access_until_revoked : true;
+
     const newUser: UserProfile = {
       ...userData,
-      id: (userData as any).id || `usr_${userData.role.toLowerCase()}_${Date.now().toString().slice(-6)}`,
+      id: (userData as any).id || `usr_${userData.role.toLowerCase()}_${Date.now().toString().slice(-6)}_${Math.random().toString(36).slice(2, 5)}`,
       status: userData.status || "ACTIVE",
       avatarInitials: userData.avatarInitials || initials,
       createdAt: userData.createdAt || new Date().toISOString(),
       lastLoginAt: userData.lastLoginAt || "Never",
-      access_expires_at:
-        userData.role === "ADMIN"
-          ? "2099-12-31T23:59:59Z"
-          : userData.access_expires_at || new Date(Date.now() + 180 * 86400000).toISOString(),
-      access_until_revoked: userData.access_until_revoked !== undefined ? userData.access_until_revoked : (userData.role === "ADMIN"),
+      access_expires_at: accessUntilRevoked
+        ? "2099-12-31T23:59:59Z"
+        : userData.access_expires_at || "2099-12-31T23:59:59Z",
+      access_until_revoked: accessUntilRevoked,
       active_pass_type: userData.active_pass_type || (userData.role === "ADMIN" ? "ADMIN" : userData.role === "ATO_MANAGER" ? "ATO_BUNDLE" : "FULL_ACCESS"),
       canAddUsers: userData.role === "STUDENT" ? false : (userData.canAddUsers !== undefined ? userData.canAddUsers : userData.role === "ADMIN"),
       canAccessLiveChat: userData.role === "ADMIN" ? Boolean(userData.canAccessLiveChat) : false,
@@ -728,18 +730,19 @@ export class UserManager {
     };
 
     const updated = [newUser, ...users];
-    this.saveUsers(updated);
+    if (this.isBrowser()) {
+      try {
+        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(updated));
+        window.dispatchEvent(new Event("rotorcraft_users_updated"));
+      } catch {}
+    }
 
     // Initialize telemetry stats to strictly 0 for this new user
     TelemetryManager.initZeroTelemetry(newUser.id);
 
-    // Sync individual profile file to server so it is ready across devices
+    // Atomically persist the new user to universal server directory & profile store
     if (this.isBrowser()) {
-      fetch("/api/profile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(newUser),
-      }).catch(() => {});
+      this.persistSingleUserToServer(newUser);
     }
 
     return newUser;
@@ -1186,6 +1189,8 @@ export class UserManager {
       fetch("/api/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        keepalive: true,
         body: JSON.stringify({ action: "delete", id }),
       }).catch(() => {});
     }
@@ -1449,72 +1454,143 @@ export class UserManager {
     return updated;
   }
 
+  private static inFlightUsersFetch: Promise<UserProfile[]> | null = null;
+
+  private static mergeUserLists(serverUsers: UserProfile[], localUsers: UserProfile[]): UserProfile[] {
+    const map = new Map<string, UserProfile>();
+    serverUsers.forEach((u) => {
+      if (u && u.id && !DEMO_USER_IDS.has(u.id) && !u.isDemo) {
+        map.set(u.id, {
+          ...u,
+          access_until_revoked: u.access_until_revoked !== false,
+          access_expires_at: u.access_until_revoked !== false ? "2099-12-31T23:59:59Z" : u.access_expires_at || "2099-12-31T23:59:59Z",
+        });
+      }
+    });
+    localUsers.forEach((u) => {
+      if (!u || !u.id || DEMO_USER_IDS.has(u.id) || u.isDemo) return;
+      const existing = map.get(u.id);
+      if (!existing) {
+        map.set(u.id, {
+          ...u,
+          access_until_revoked: u.access_until_revoked !== false,
+          access_expires_at: u.access_until_revoked !== false ? "2099-12-31T23:59:59Z" : u.access_expires_at || "2099-12-31T23:59:59Z",
+        });
+      } else if ((u.hasCompletedTour || u.tourCompletedAt) && !existing.hasCompletedTour) {
+        map.set(u.id, {
+          ...existing,
+          hasCompletedTour: true,
+          tourCompletedAt: existing.tourCompletedAt || u.tourCompletedAt,
+        });
+      }
+    });
+
+    const hasSuperAdmin = Array.from(map.values()).some(
+      (u) => (u.email || "").trim().toLowerCase() === SUPER_ADMIN_USER.email.toLowerCase()
+    );
+    if (!hasSuperAdmin) {
+      map.set(SUPER_ADMIN_USER.id, { ...SUPER_ADMIN_USER });
+    }
+
+    const emailMap = new Map<string, UserProfile>();
+    for (const u of Array.from(map.values())) {
+      const cleanEmail = (u.email || "").trim().toLowerCase();
+      if (!cleanEmail) continue;
+      if (!emailMap.has(cleanEmail)) {
+        emailMap.set(cleanEmail, u);
+      }
+    }
+
+    return Array.from(emailMap.values());
+  }
+
+  private static persistSingleUserToServer(user: UserProfile): void {
+    if (!this.isBrowser()) return;
+    const postWithRetry = async (url: string, bodyObj: unknown) => {
+      const run = () =>
+        fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+          keepalive: true,
+          body: JSON.stringify(bodyObj),
+        });
+      try {
+        const res = await run();
+        if (!res.ok && res.status >= 500) {
+          await new Promise((r) => setTimeout(r, 400));
+          return await run();
+        }
+        return res;
+      } catch {
+        await new Promise((r) => setTimeout(r, 400));
+        return await run();
+      }
+    };
+
+    postWithRetry("/api/users", user)
+      .then(async (res) => {
+        if (res.ok) {
+          const data = await res.json().catch(() => null);
+          if (data && Array.isArray(data.users)) {
+            const localRaw = localStorage.getItem(USERS_STORAGE_KEY);
+            const localUsers: UserProfile[] = localRaw ? JSON.parse(localRaw) : [];
+            const merged = this.mergeUserLists(data.users, localUsers);
+            localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(merged));
+            window.dispatchEvent(new Event("rotorcraft_users_updated"));
+          }
+        }
+      })
+      .catch(() => {});
+
+    postWithRetry("/api/profile", user).catch(() => {});
+  }
+
   public static async fetchUsersFromServer(): Promise<UserProfile[]> {
     if (!this.isBrowser()) return INITIAL_SYSTEM_USERS;
-    try {
-      this.purgeLegacyDemoStorage();
-      const res = await fetch("/api/users");
-      if (res.ok) {
-        const serverUsers: UserProfile[] = await res.json();
-        if (Array.isArray(serverUsers) && serverUsers.length > 0) {
-          const localRaw = localStorage.getItem(USERS_STORAGE_KEY);
-          const localUsers: UserProfile[] = localRaw ? JSON.parse(localRaw) : [];
+    if (this.inFlightUsersFetch) return this.inFlightUsersFetch;
 
-          const map = new Map<string, UserProfile>();
-          serverUsers.forEach((u) => {
-            if (u.id && !DEMO_USER_IDS.has(u.id) && !u.isDemo) map.set(u.id, u);
-          });
-          localUsers.forEach((u) => {
-            if (!u.id || DEMO_USER_IDS.has(u.id) || u.isDemo) return;
-            const existing = map.get(u.id);
-            if (!existing) {
-              map.set(u.id, u);
-            } else if ((u.hasCompletedTour || u.tourCompletedAt) && !existing.hasCompletedTour) {
-              map.set(u.id, {
-                ...existing,
-                hasCompletedTour: true,
-                tourCompletedAt: existing.tourCompletedAt || u.tourCompletedAt,
-              });
+    const req = (async () => {
+      try {
+        this.purgeLegacyDemoStorage();
+        const res = await fetch("/api/users", { cache: "no-store" });
+        if (res.ok) {
+          const serverUsers: UserProfile[] = await res.json();
+          if (Array.isArray(serverUsers) && serverUsers.length > 0) {
+            const localRaw = localStorage.getItem(USERS_STORAGE_KEY);
+            const localUsers: UserProfile[] = localRaw ? JSON.parse(localRaw) : [];
+
+            const merged = this.mergeUserLists(serverUsers, localUsers);
+            localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(merged));
+            window.dispatchEvent(new Event("rotorcraft_users_updated"));
+
+            if (merged.length > serverUsers.length) {
+              fetch("/api/users", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                cache: "no-store",
+                keepalive: true,
+                body: JSON.stringify(merged),
+              }).catch(() => {});
             }
-          });
 
-          // Ensure Super Admin account is always present
-          const hasSuperAdmin = Array.from(map.values()).some(
-            (u) => (u.email || "").trim().toLowerCase() === SUPER_ADMIN_USER.email.toLowerCase()
-          );
-          if (!hasSuperAdmin) {
-            map.set(SUPER_ADMIN_USER.id, { ...SUPER_ADMIN_USER });
+            return merged;
           }
-
-          // Deduplicate by email
-          const emailMap = new Map<string, UserProfile>();
-          for (const u of Array.from(map.values())) {
-            const cleanEmail = (u.email || "").trim().toLowerCase();
-            if (!cleanEmail) continue;
-            if (!emailMap.has(cleanEmail)) {
-              emailMap.set(cleanEmail, u);
-            }
-          }
-
-          const merged = Array.from(emailMap.values());
-          localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(merged));
-          window.dispatchEvent(new Event("rotorcraft_users_updated"));
-
-          if (merged.length > serverUsers.length) {
-            fetch("/api/users", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(merged),
-            }).catch(() => {});
-          }
-
-          return merged;
         }
+      } catch {
+        // ignore network errors
       }
-    } catch (e) {
-      // ignore network errors
+      return this.getAllStoredUsers();
+    })();
+
+    this.inFlightUsersFetch = req;
+    try {
+      return await req;
+    } finally {
+      if (this.inFlightUsersFetch === req) {
+        this.inFlightUsersFetch = null;
+      }
     }
-    return this.getAllUsers();
   }
 
   public static resetToDefaults(): void {
@@ -1533,15 +1609,23 @@ export class UserManager {
       fetch("/api/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        keepalive: true,
         body: JSON.stringify(users),
-      }).then(async (res) => {
-        if (res.ok) {
-          const data = await res.json();
-          if (data && Array.isArray(data.users)) {
-            localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(data.users));
+      })
+        .then(async (res) => {
+          if (res.ok) {
+            const data = await res.json().catch(() => null);
+            if (data && Array.isArray(data.users)) {
+              const localRaw = localStorage.getItem(USERS_STORAGE_KEY);
+              const localUsers: UserProfile[] = localRaw ? JSON.parse(localRaw) : [];
+              const merged = this.mergeUserLists(data.users, localUsers);
+              localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(merged));
+              window.dispatchEvent(new Event("rotorcraft_users_updated"));
+            }
           }
-        }
-      }).catch(() => {});
+        })
+        .catch(() => {});
     } catch (err) {
       console.error("Failed to save users:", err);
     }

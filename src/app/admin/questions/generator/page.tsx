@@ -197,7 +197,7 @@ export default function AdminQuestionGeneratorPage() {
     );
   };
 
-  const handleApproveAndPublish = (questionId: string) => {
+  const handleApproveAndPublish = async (questionId: string) => {
     const item = reviewQueue.find((r) => r.question.question_id === questionId);
     if (!item) return;
 
@@ -207,13 +207,17 @@ export default function AdminQuestionGeneratorPage() {
       is_active: true,
     };
 
-    const res = QuestionBankManager.addQuestion(approvedQuestion, {
+    const res = await QuestionBankManager.addQuestionAsync(approvedQuestion, {
       allowOverwriteSameId: item.reviewStatus === "PUBLISHED",
     });
     if (!res.added && res.duplicateOf) {
       setErrorMsg(
         `Duplicate question blocked: "${approvedQuestion.question_id}" matches existing question ${res.duplicateOf.question_id} (${res.duplicateOf.question_type || "Practice / Mock"}). Edit the wording or discard it.`
       );
+      return;
+    }
+    if (!res.added) {
+      setErrorMsg(res.error || "Failed to publish question to the server database.");
       return;
     }
 
@@ -224,10 +228,10 @@ export default function AdminQuestionGeneratorPage() {
       reviewStatus: "PUBLISHED",
       isEditing: false,
     }));
-    showToast(`Pushed ${approvedQuestion.question_id} to live Question Bank.`);
+    showToast(`Permanently pushed ${approvedQuestion.question_id} to the live Question Bank.`);
   };
 
-  const handleSaveAsDraft = (questionId: string) => {
+  const handleSaveAsDraft = async (questionId: string) => {
     const item = reviewQueue.find((r) => r.question.question_id === questionId);
     if (!item) return;
 
@@ -237,13 +241,17 @@ export default function AdminQuestionGeneratorPage() {
       is_active: true,
     };
 
-    const res = QuestionBankManager.addQuestion(draftQuestion, {
+    const res = await QuestionBankManager.addQuestionAsync(draftQuestion, {
       allowOverwriteSameId: item.reviewStatus === "SAVED_DRAFT",
     });
     if (!res.added && res.duplicateOf) {
       setErrorMsg(
         `Duplicate question blocked: "${draftQuestion.question_id}" matches existing question ${res.duplicateOf.question_id} (${res.duplicateOf.question_type || "Practice / Mock"}).`
       );
+      return;
+    }
+    if (!res.added) {
+      setErrorMsg(res.error || "Failed to save draft question to the server database.");
       return;
     }
 
@@ -254,7 +262,7 @@ export default function AdminQuestionGeneratorPage() {
       reviewStatus: "SAVED_DRAFT",
       isEditing: false,
     }));
-    showToast(`Submitted ${draftQuestion.question_id} for Super Admin review.`);
+    showToast(`Submitted ${draftQuestion.question_id} permanently for Super Admin review.`);
   };
 
   const handleDiscard = (questionId: string) => {
@@ -263,14 +271,18 @@ export default function AdminQuestionGeneratorPage() {
 
   const pendingItems = reviewQueue.filter((i) => i.reviewStatus === "PENDING");
 
-  const handlePublishAllPending = () => {
+  const handlePublishAllPending = async () => {
     if (pendingItems.length === 0) return;
     const toPublish: Question[] = pendingItems.map((i) => ({
       ...i.question,
       status: "APPROVED",
       is_active: true,
     }));
-    const result = QuestionBankManager.addQuestions(toPublish);
+    const result = await QuestionBankManager.addQuestionsAsync(toPublish);
+    if (result.error) {
+      setErrorMsg(result.error);
+      return;
+    }
     const publishedIds = new Set(result.addedQuestions.map((q) => q.question_id));
 
     if (result.addedCount === 0) {
@@ -299,17 +311,21 @@ export default function AdminQuestionGeneratorPage() {
     } else {
       setErrorMsg(null);
     }
-    showToast(`Pushed ${result.addedCount} unique question(s) to the live database!`);
+    showToast(`Permanently pushed ${result.addedCount} unique question(s) to the live database!`);
   };
 
-  const handleSaveAllAsDrafts = () => {
+  const handleSaveAllAsDrafts = async () => {
     if (pendingItems.length === 0) return;
     const toSave: Question[] = pendingItems.map((i) => ({
       ...i.question,
       status: "DRAFT",
       is_active: true,
     }));
-    const result = QuestionBankManager.addQuestions(toSave);
+    const result = await QuestionBankManager.addQuestionsAsync(toSave);
+    if (result.error) {
+      setErrorMsg(result.error);
+      return;
+    }
     const savedIds = new Set(result.addedQuestions.map((q) => q.question_id));
 
     if (result.addedCount === 0) {

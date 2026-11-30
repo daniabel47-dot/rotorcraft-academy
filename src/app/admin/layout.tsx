@@ -16,7 +16,7 @@ import { LiveSupportChatWidget } from "@/components/support/LiveSupportChatWidge
 import { Menu, AlertTriangle, Database } from "lucide-react";
 
 interface StorageHealthStatus {
-  mode: "UPSTASH_REDIS" | "LOCAL_DISK" | "EPHEMERAL_TMP";
+  mode: "REDIS_CLOUD" | "UPSTASH_REDIS" | "LOCAL_DISK" | "EPHEMERAL_TMP";
   persistentAcrossDevices: boolean;
   providerLabel: string;
   warning?: string;
@@ -57,11 +57,15 @@ export default function AdminLayout({
     checkAuth();
 
     // Universal server hydration across all devices
-    UserManager.fetchUsersFromServer();
-    QuestionBankManager.fetchQuestionsFromServer();
-    FlaggedQuestionManager.fetchFlagsFromServer();
-    AdminNotificationManager.fetchNotificationsFromServer();
-    SupportChatManager.fetchState();
+    const refreshFromServer = () => {
+      UserManager.fetchUsersFromServer();
+      QuestionBankManager.fetchQuestionsFromServer({ force: true });
+      FlaggedQuestionManager.fetchFlagsFromServer();
+      AdminNotificationManager.fetchNotificationsFromServer();
+      SupportChatManager.fetchState();
+    };
+    refreshFromServer();
+
     fetch("/api/storage-health", { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
@@ -69,11 +73,22 @@ export default function AdminLayout({
       })
       .catch(() => {});
 
+    const syncInterval = setInterval(refreshFromServer, 30000);
+    const onFocus = () => refreshFromServer();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refreshFromServer();
+    };
+
     window.addEventListener("rotorcraft_users_updated", checkAuth);
     window.addEventListener("rotorcraft_profile_updated", checkAuth);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
+      clearInterval(syncInterval);
       window.removeEventListener("rotorcraft_users_updated", checkAuth);
       window.removeEventListener("rotorcraft_profile_updated", checkAuth);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [router]);
 
@@ -113,7 +128,7 @@ export default function AdminLayout({
               }`}
             >
               <Database className="w-3 h-3" />
-              {storageHealth?.mode === "UPSTASH_REDIS"
+              {storageHealth?.mode === "REDIS_CLOUD" || storageHealth?.mode === "UPSTASH_REDIS"
                 ? "Cloud Sync: Active"
                 : storageHealth?.mode === "EPHEMERAL_TMP"
                 ? "Cloud DB Not Connected"

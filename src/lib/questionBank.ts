@@ -1,16 +1,49 @@
 import { Question } from "@/types";
 import { INITIAL_QUESTIONS, LEGACY_DEMO_QUESTION_IDS } from "./data/initialQuestions";
 
-const STORAGE_KEYS = {
-  CUSTOM_QUESTIONS: "rotorcraft_custom_questions",
-  DELETED_QUESTION_IDS: "rotorcraft_deleted_question_ids",
-  UPDATED_QUESTIONS: "rotorcraft_updated_questions",
-  DEMO_PURGE_FLAG: "rotorcraft_demo_questions_purge_v1",
-};
+// Legacy browser localStorage keys — permanently migrated to server & purged on load
+const LEGACY_STORAGE_KEYS = [
+  "rotorcraft_custom_questions",
+  "rotorcraft_deleted_question_ids",
+  "rotorcraft_updated_questions",
+  "rotorcraft_demo_questions_purge_v1",
+];
+
+const BROADCAST_CHANNEL_NAME = "rotorcraft_questions_sync";
 
 export class QuestionBankManager {
+  // Authoritative server-backed in-memory cache (NO localStorage storage for questions)
+  private static questionsCache: Question[] = [];
+  private static inFlightFetch: Promise<Question[]> | null = null;
+  private static lastFetchAt = 0;
+  private static migratedLegacyStorage = false;
+  private static broadcastChannel: BroadcastChannel | null = null;
+  private static broadcastListening = false;
+
   private static isBrowser(): boolean {
     return typeof window !== "undefined";
+  }
+
+  private static ensureBroadcastListener(): void {
+    if (!this.isBrowser() || this.broadcastListening) return;
+    this.broadcastListening = true;
+    try {
+      if (typeof BroadcastChannel !== "undefined") {
+        this.broadcastChannel = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
+        this.broadcastChannel.onmessage = () => {
+          this.fetchQuestionsFromServer({ force: true }).catch(() => {});
+        };
+      }
+    } catch {}
+  }
+
+  private static notifyTabsAndListeners(): void {
+    if (!this.isBrowser()) return;
+    window.dispatchEvent(new Event("rotorcraft_questions_updated"));
+    try {
+      this.ensureBroadcastListener();
+      this.broadcastChannel?.postMessage({ type: "updated", ts: Date.now() });
+    } catch {}
   }
 
   /**
@@ -55,73 +88,84 @@ export class QuestionBankManager {
     return null;
   }
 
-  public static purgeLegacyDemoQuestions(): void {
-    if (!this.isBrowser()) return;
+  /**
+   * One-time rescue of any legacy questions still sitting in localStorage from older
+   * builds: pushes them permanently to `/api/questions` and removes all question keys
+   * from localStorage so questions are NEVER stored in browser localStorage.
+   */
+  private static async migrateAndPurgeLegacyLocalStorage(): Promise<void> {
+    if (!this.isBrowser() || this.migratedLegacyStorage) return;
+    this.migratedLegacyStorage = true;
     try {
-      if (localStorage.getItem(STORAGE_KEYS.DEMO_PURGE_FLAG) === "done") return;
-
-      const rawCustom = localStorage.getItem(STORAGE_KEYS.CUSTOM_QUESTIONS);
+      const rescuedMap = new Map<string, Question>();
+      const rawCustom = localStorage.getItem("rotorcraft_custom_questions");
       if (rawCustom) {
         const parsed: Question[] = JSON.parse(rawCustom);
-        const cleaned = parsed.filter((q) => q && !LEGACY_DEMO_QUESTION_IDS.has(q.question_id));
-        localStorage.setItem(STORAGE_KEYS.CUSTOM_QUESTIONS, JSON.stringify(cleaned));
+        if (Array.isArray(parsed)) {
+          for (const q of parsed) {
+            if (q && q.question_id && !LEGACY_DEMO_QUESTION_IDS.has(q.question_id)) {
+              rescuedMap.set(q.question_id, q);
+            }
+          }
+        }
       }
-
-      const rawUpdated = localStorage.getItem(STORAGE_KEYS.UPDATED_QUESTIONS);
+      const rawUpdated = localStorage.getItem("rotorcraft_updated_questions");
       if (rawUpdated) {
         const parsed: Record<string, Question> = JSON.parse(rawUpdated);
-        for (const id of Array.from(LEGACY_DEMO_QUESTION_IDS)) {
-          delete parsed[id];
+        if (parsed && typeof parsed === "object") {
+          for (const q of Object.values(parsed)) {
+            if (q && q.question_id && !LEGACY_DEMO_QUESTION_IDS.has(q.question_id)) {
+              rescuedMap.set(q.question_id, q);
+            }
+          }
         }
-        localStorage.setItem(STORAGE_KEYS.UPDATED_QUESTIONS, JSON.stringify(parsed));
       }
 
-      const rawDeleted = localStorage.getItem(STORAGE_KEYS.DELETED_QUESTION_IDS);
-      if (rawDeleted) {
-        const parsed: string[] = JSON.parse(rawDeleted);
-        const cleaned = parsed.filter((id) => !LEGACY_DEMO_QUESTION_IDS.has(id));
-        localStorage.setItem(STORAGE_KEYS.DELETED_QUESTION_IDS, JSON.stringify(cleaned));
+      const rescued = Array.from(rescuedMap.values());
+      if (rescued.length > 0) {
+        const res = await fetch("/api/questions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+          body: JSON.stringify({ action: "upsert_batch", questions: rescued }),
+        });
+        if (!res.ok) {
+          // Retry next load if server wasn't reachable yet
+          this.migratedLegacyStorage = false;
+          return;
+        }
       }
 
-      localStorage.setItem(STORAGE_KEYS.DEMO_PURGE_FLAG, "done");
-    } catch {}
+      // Permanently purge all question localStorage keys
+      for (const key of LEGACY_STORAGE_KEYS) {
+        localStorage.removeItem(key);
+      }
+    } catch {
+      for (const key of LEGACY_STORAGE_KEYS) {
+        try {
+          localStorage.removeItem(key);
+        } catch {}
+      }
+    }
+  }
+
+  public static purgeLegacyDemoQuestions(): void {
+    if (!this.isBrowser()) return;
+    this.questionsCache = this.questionsCache.filter(
+      (q) => q && q.question_id && !LEGACY_DEMO_QUESTION_IDS.has(q.question_id)
+    );
   }
 
   public static getCustomQuestions(): Question[] {
     if (!this.isBrowser()) return [];
-    this.purgeLegacyDemoQuestions();
-    try {
-      const raw = localStorage.getItem(STORAGE_KEYS.CUSTOM_QUESTIONS);
-      if (!raw) return [];
-      const parsed: Question[] = JSON.parse(raw);
-      return parsed.filter((q) => q && !LEGACY_DEMO_QUESTION_IDS.has(q.question_id));
-    } catch {
-      return [];
-    }
-  }
-
-  public static getDeletedIds(): Set<string> {
-    if (!this.isBrowser()) return new Set();
-    try {
-      const raw = localStorage.getItem(STORAGE_KEYS.DELETED_QUESTION_IDS);
-      return raw ? new Set(JSON.parse(raw)) : new Set();
-    } catch {
-      return new Set();
-    }
-  }
-
-  public static getUpdatedQuestions(): Record<string, Question> {
-    if (!this.isBrowser()) return {};
-    try {
-      const raw = localStorage.getItem(STORAGE_KEYS.UPDATED_QUESTIONS);
-      return raw ? JSON.parse(raw) : {};
-    } catch {
-      return {};
-    }
+    this.ensureBroadcastListener();
+    return this.questionsCache.filter(
+      (q) => q && q.question_id && !LEGACY_DEMO_QUESTION_IDS.has(q.question_id)
+    );
   }
 
   /**
-   * Returns questions from the bank.
+   * Returns questions from the server-backed in-memory question bank.
    * By default (for student exams & practice), ONLY returns APPROVED & active questions
    * so DRAFT / pending-review questions never appear to students before Super Admin approval.
    */
@@ -130,25 +174,19 @@ export class QuestionBankManager {
     includeDrafts?: boolean;
   }): Question[] {
     if (!this.isBrowser()) return INITIAL_QUESTIONS;
+    this.ensureBroadcastListener();
 
-    const deleted = this.getDeletedIds();
-    const updated = this.getUpdatedQuestions();
-    const custom = this.getCustomQuestions();
+    const all =
+      this.questionsCache.length > 0
+        ? this.questionsCache
+        : INITIAL_QUESTIONS.length > 0
+        ? INITIAL_QUESTIONS
+        : [];
 
-    const processedBase = INITIAL_QUESTIONS
-      .filter((q) => !deleted.has(q.question_id))
-      .map((q) => updated[q.question_id] || q);
-
-    const processedCustom = custom
-      .filter((q) => !deleted.has(q.question_id))
-      .map((q) => updated[q.question_id] || q);
-
-    const all = [...processedCustom, ...processedBase];
-
-    // Admin views pass includeDeactivated: true (which also shows drafts/review unless explicitly false)
     const showDrafts = options?.includeDrafts ?? Boolean(options?.includeDeactivated);
 
     return all.filter((q) => {
+      if (!q || !q.question_id || LEGACY_DEMO_QUESTION_IDS.has(q.question_id)) return false;
       if (!options?.includeDeactivated && (q.status === "DEACTIVATED" || q.is_active === false)) {
         return false;
       }
@@ -159,91 +197,119 @@ export class QuestionBankManager {
     });
   }
 
-  private static upsertSingleToServer(question: Question): void {
-    if (!this.isBrowser()) return;
-    fetch("/api/questions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(question),
-    })
-      .then(async (res) => {
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data?.questions)) {
-            localStorage.setItem(STORAGE_KEYS.CUSTOM_QUESTIONS, JSON.stringify(data.questions));
-            window.dispatchEvent(new Event("rotorcraft_questions_updated"));
-          }
-        }
-      })
-      .catch(() => {});
-  }
-
-  private static upsertBatchToServer(questions: Question[]): void {
-    if (!this.isBrowser() || questions.length === 0) return;
-    fetch("/api/questions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "upsert_batch", questions }),
-    })
-      .then(async (res) => {
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data?.questions)) {
-            localStorage.setItem(STORAGE_KEYS.CUSTOM_QUESTIONS, JSON.stringify(data.questions));
-            window.dispatchEvent(new Event("rotorcraft_questions_updated"));
-          }
-        }
-      })
-      .catch(() => {});
-  }
-
-  public static async fetchQuestionsFromServer(): Promise<Question[]> {
-    if (!this.isBrowser()) return [];
-    this.purgeLegacyDemoQuestions();
-    try {
-      const res = await fetch("/api/questions", { cache: "no-store" });
-      if (res.ok) {
-        const serverQuestions: Question[] = await res.json();
-        if (Array.isArray(serverQuestions)) {
-          const local = this.getCustomQuestions();
-          const map = new Map<string, Question>();
-
-          // Server is the universal authoritative source of truth
-          serverQuestions.forEach((q) => {
-            if (q && q.question_id && !LEGACY_DEMO_QUESTION_IDS.has(q.question_id)) {
-              map.set(q.question_id, q);
-            }
-          });
-
-          // Preserve any newly-created local questions not yet pushed to server
-          const unsyncedLocal: Question[] = [];
-          local.forEach((q) => {
-            if (q && q.question_id && !LEGACY_DEMO_QUESTION_IDS.has(q.question_id) && !map.has(q.question_id)) {
-              map.set(q.question_id, q);
-              unsyncedLocal.push(q);
-            }
-          });
-
-          const merged = Array.from(map.values());
-          localStorage.setItem(STORAGE_KEYS.CUSTOM_QUESTIONS, JSON.stringify(merged));
-          // Clear stale per-browser deleted IDs so server deletions remain authoritative
-          localStorage.removeItem(STORAGE_KEYS.DELETED_QUESTION_IDS);
-          window.dispatchEvent(new Event("rotorcraft_questions_updated"));
-
-          if (unsyncedLocal.length > 0) {
-            this.upsertBatchToServer(unsyncedLocal);
-          }
-          return merged;
-        }
+  private static setCache(questions: Question[], broadcast = false): void {
+    const clean = (Array.isArray(questions) ? questions : []).filter(
+      (q) => q && q.question_id && !LEGACY_DEMO_QUESTION_IDS.has(q.question_id)
+    );
+    this.questionsCache = clean;
+    if (this.isBrowser()) {
+      if (broadcast) {
+        this.notifyTabsAndListeners();
+      } else {
+        window.dispatchEvent(new Event("rotorcraft_questions_updated"));
       }
-    } catch {}
-    return this.getAllQuestions({ includeDeactivated: true, includeDrafts: true });
+    }
+  }
+
+  private static async postToServer(payload: unknown): Promise<{
+    ok: boolean;
+    status: number;
+    data: any;
+  }> {
+    const attempt = async () => {
+      const res = await fetch("/api/questions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        keepalive: true,
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      return { ok: res.ok, status: res.status, data };
+    };
+
+    try {
+      const first = await attempt();
+      if (!first.ok && first.status >= 500) {
+        await new Promise((r) => setTimeout(r, 400));
+        return await attempt();
+      }
+      return first;
+    } catch {
+      await new Promise((r) => setTimeout(r, 400));
+      return await attempt();
+    }
+  }
+
+  private static upsertSingleToServer(question: Question): Promise<{ ok: boolean; status: number; data: any }> {
+    if (!this.isBrowser()) return Promise.resolve({ ok: false, status: 0, data: {} });
+    return this.postToServer(question)
+      .then((res) => {
+        if (res.ok && Array.isArray(res.data?.questions)) {
+          this.lastFetchAt = Date.now();
+          this.setCache(res.data.questions, true);
+        }
+        return res;
+      })
+      .catch(() => ({ ok: false, status: 0, data: {} }));
+  }
+
+  private static upsertBatchToServer(questions: Question[]): Promise<{ ok: boolean; status: number; data: any }> {
+    if (!this.isBrowser() || questions.length === 0) {
+      return Promise.resolve({ ok: true, status: 200, data: { questions: this.questionsCache } });
+    }
+    return this.postToServer({ action: "upsert_batch", questions })
+      .then((res) => {
+        if (res.ok && Array.isArray(res.data?.questions)) {
+          this.lastFetchAt = Date.now();
+          this.setCache(res.data.questions, true);
+        }
+        return res;
+      })
+      .catch(() => ({ ok: false, status: 0, data: {} }));
+  }
+
+  public static async fetchQuestionsFromServer(options?: { force?: boolean }): Promise<Question[]> {
+    if (!this.isBrowser()) return [];
+    this.ensureBroadcastListener();
+
+    if (this.inFlightFetch) {
+      return this.inFlightFetch;
+    }
+    if (!options?.force && this.questionsCache.length > 0 && Date.now() - this.lastFetchAt < 1000) {
+      return this.questionsCache;
+    }
+
+    const req = (async () => {
+      try {
+        await this.migrateAndPurgeLegacyLocalStorage();
+        const res = await fetch("/api/questions", { cache: "no-store" });
+        this.lastFetchAt = Date.now();
+        if (res.ok) {
+          const serverQuestions: Question[] = await res.json();
+          if (Array.isArray(serverQuestions)) {
+            this.setCache(serverQuestions, false);
+            return this.questionsCache;
+          }
+        }
+      } catch {}
+      return this.questionsCache;
+    })();
+
+    this.inFlightFetch = req;
+    try {
+      return await req;
+    } finally {
+      if (this.inFlightFetch === req) {
+        this.inFlightFetch = null;
+      }
+    }
   }
 
   public static addQuestion(
     newQuestion: Question,
     options?: { allowOverwriteSameId?: boolean }
-  ): { added: boolean; duplicateOf?: Question } {
+  ): { added: boolean; duplicateOf?: Question; persistPromise?: Promise<{ ok: boolean; status: number; data: any }> } {
     if (!this.isBrowser()) return { added: false };
     try {
       const duplicate = this.findDuplicate(newQuestion, {
@@ -253,39 +319,47 @@ export class QuestionBankManager {
         return { added: false, duplicateOf: duplicate };
       }
 
-      const custom = this.getCustomQuestions();
-      const filtered = custom.filter((q) => q.question_id !== newQuestion.question_id);
+      const filtered = this.questionsCache.filter((q) => q.question_id !== newQuestion.question_id);
       filtered.unshift(newQuestion);
-      localStorage.setItem(STORAGE_KEYS.CUSTOM_QUESTIONS, JSON.stringify(filtered));
+      this.setCache(filtered, false);
 
-      const deleted = this.getDeletedIds();
-      if (deleted.has(newQuestion.question_id)) {
-        deleted.delete(newQuestion.question_id);
-        localStorage.setItem(STORAGE_KEYS.DELETED_QUESTION_IDS, JSON.stringify(Array.from(deleted)));
-      }
-
-      this.upsertSingleToServer(newQuestion);
-      window.dispatchEvent(new Event("rotorcraft_questions_updated"));
-      return { added: true };
+      const persistPromise = this.upsertSingleToServer(newQuestion);
+      return { added: true, persistPromise };
     } catch (err) {
       console.error("Failed to add question:", err);
       return { added: false };
     }
   }
 
+  public static async addQuestionAsync(
+    newQuestion: Question,
+    options?: { allowOverwriteSameId?: boolean }
+  ): Promise<{ added: boolean; duplicateOf?: Question; error?: string }> {
+    const res = this.addQuestion(newQuestion, options);
+    if (!res.added) return { added: false, duplicateOf: res.duplicateOf };
+    const serverRes = await res.persistPromise;
+    if (!serverRes?.ok) {
+      await this.fetchQuestionsFromServer({ force: true });
+      return {
+        added: false,
+        error: serverRes?.data?.error || "Failed to save question permanently to server.",
+      };
+    }
+    return { added: true };
+  }
+
   public static addQuestions(newQuestions: Question[]): {
     addedCount: number;
     addedQuestions: Question[];
     skippedDuplicates: { question: Question; duplicateOfId: string; duplicateMode: string }[];
+    persistPromise?: Promise<{ ok: boolean; status: number; data: any }>;
   } {
     if (!this.isBrowser() || newQuestions.length === 0) {
       return { addedCount: 0, addedQuestions: [], skippedDuplicates: [] };
     }
     try {
-      const custom = this.getCustomQuestions();
       const existingAll = this.getAllQuestions({ includeDeactivated: true, includeDrafts: true });
 
-      // Track normalized question texts already in the bank (across Practice, Mock, Both)
       const seenTextMap = new Map<string, Question>();
       for (const q of existingAll) {
         const norm = this.normalizeQuestionText(q.question_text);
@@ -318,28 +392,15 @@ export class QuestionBankManager {
       }
 
       const incomingIds = new Set(uniqueToAdd.map((q) => q.question_id));
-      const filtered = custom.filter((q) => !incomingIds.has(q.question_id));
-      const combined = [...uniqueToAdd, ...filtered];
-      localStorage.setItem(STORAGE_KEYS.CUSTOM_QUESTIONS, JSON.stringify(combined));
+      const filtered = this.questionsCache.filter((q) => !incomingIds.has(q.question_id));
+      this.setCache([...uniqueToAdd, ...filtered], false);
 
-      const deleted = this.getDeletedIds();
-      let changedDeleted = false;
-      uniqueToAdd.forEach((q) => {
-        if (deleted.has(q.question_id)) {
-          deleted.delete(q.question_id);
-          changedDeleted = true;
-        }
-      });
-      if (changedDeleted) {
-        localStorage.setItem(STORAGE_KEYS.DELETED_QUESTION_IDS, JSON.stringify(Array.from(deleted)));
-      }
-
-      this.upsertBatchToServer(uniqueToAdd);
-      window.dispatchEvent(new Event("rotorcraft_questions_updated"));
+      const persistPromise = this.upsertBatchToServer(uniqueToAdd);
       return {
         addedCount: uniqueToAdd.length,
         addedQuestions: uniqueToAdd,
         skippedDuplicates,
+        persistPromise,
       };
     } catch (err) {
       console.error("Failed to add questions batch:", err);
@@ -347,7 +408,32 @@ export class QuestionBankManager {
     }
   }
 
-  public static updateQuestion(updatedQuestion: Question): { updated: boolean; duplicateOf?: Question } {
+  public static async addQuestionsAsync(newQuestions: Question[]): Promise<{
+    addedCount: number;
+    addedQuestions: Question[];
+    skippedDuplicates: { question: Question; duplicateOfId: string; duplicateMode: string }[];
+    error?: string;
+  }> {
+    const res = this.addQuestions(newQuestions);
+    if (res.addedCount === 0 || !res.persistPromise) return res;
+    const serverRes = await res.persistPromise;
+    if (!serverRes?.ok) {
+      await this.fetchQuestionsFromServer({ force: true });
+      return {
+        addedCount: 0,
+        addedQuestions: [],
+        skippedDuplicates: res.skippedDuplicates,
+        error: serverRes?.data?.error || "Failed to persist questions permanently to server.",
+      };
+    }
+    return res;
+  }
+
+  public static updateQuestion(updatedQuestion: Question): {
+    updated: boolean;
+    duplicateOf?: Question;
+    persistPromise?: Promise<{ ok: boolean; status: number; data: any }>;
+  } {
     if (!this.isBrowser()) return { updated: false };
     try {
       const duplicate = this.findDuplicate(updatedQuestion, {
@@ -357,27 +443,39 @@ export class QuestionBankManager {
         return { updated: false, duplicateOf: duplicate };
       }
 
-      const custom = this.getCustomQuestions();
-      const customIdx = custom.findIndex((q) => q.question_id === updatedQuestion.question_id);
-
-      if (customIdx >= 0) {
-        custom[customIdx] = updatedQuestion;
-        localStorage.setItem(STORAGE_KEYS.CUSTOM_QUESTIONS, JSON.stringify(custom));
+      const idx = this.questionsCache.findIndex((q) => q.question_id === updatedQuestion.question_id);
+      const next = [...this.questionsCache];
+      if (idx >= 0) {
+        next[idx] = updatedQuestion;
       } else {
-        const updated = this.getUpdatedQuestions();
-        updated[updatedQuestion.question_id] = updatedQuestion;
-        localStorage.setItem(STORAGE_KEYS.UPDATED_QUESTIONS, JSON.stringify(updated));
-        const combined = [updatedQuestion, ...custom];
-        localStorage.setItem(STORAGE_KEYS.CUSTOM_QUESTIONS, JSON.stringify(combined));
+        next.unshift(updatedQuestion);
       }
+      this.setCache(next, false);
 
-      this.upsertSingleToServer(updatedQuestion);
-      window.dispatchEvent(new Event("rotorcraft_questions_updated"));
-      return { updated: true };
+      const persistPromise = this.upsertSingleToServer(updatedQuestion);
+      return { updated: true, persistPromise };
     } catch (err) {
       console.error("Failed to update question:", err);
       return { updated: false };
     }
+  }
+
+  public static async updateQuestionAsync(updatedQuestion: Question): Promise<{
+    updated: boolean;
+    duplicateOf?: Question;
+    error?: string;
+  }> {
+    const res = this.updateQuestion(updatedQuestion);
+    if (!res.updated) return { updated: false, duplicateOf: res.duplicateOf };
+    const serverRes = await res.persistPromise;
+    if (!serverRes?.ok) {
+      await this.fetchQuestionsFromServer({ force: true });
+      return {
+        updated: false,
+        error: serverRes?.data?.error || "Failed to update question permanently on server.",
+      };
+    }
+    return { updated: true };
   }
 
   public static deactivateQuestion(
@@ -438,47 +536,38 @@ export class QuestionBankManager {
     }
   }
 
-  public static deleteQuestion(questionId: string) {
-    if (!this.isBrowser()) return;
+  public static deleteQuestion(questionId: string): Promise<{ ok: boolean; status: number; data: any }> {
+    if (!this.isBrowser()) return Promise.resolve({ ok: false, status: 0, data: {} });
     try {
-      const custom = this.getCustomQuestions();
-      const filteredCustom = custom.filter((q) => q.question_id !== questionId);
-      localStorage.setItem(STORAGE_KEYS.CUSTOM_QUESTIONS, JSON.stringify(filteredCustom));
-
-      fetch("/api/questions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "delete", question_id: questionId }),
-      })
-        .then(async (res) => {
-          if (res.ok) {
-            const data = await res.json();
-            if (Array.isArray(data?.questions)) {
-              localStorage.setItem(STORAGE_KEYS.CUSTOM_QUESTIONS, JSON.stringify(data.questions));
-              window.dispatchEvent(new Event("rotorcraft_questions_updated"));
-            }
-          }
-        })
-        .catch(() => {});
-
-      window.dispatchEvent(new Event("rotorcraft_questions_updated"));
+      this.setCache(
+        this.questionsCache.filter((q) => q.question_id !== questionId),
+        false
+      );
+      return this.postToServer({ action: "delete", question_id: questionId }).then((res) => {
+        if (res.ok && Array.isArray(res.data?.questions)) {
+          this.lastFetchAt = Date.now();
+          this.setCache(res.data.questions, true);
+        }
+        return res;
+      });
     } catch (err) {
       console.error("Failed to delete question:", err);
+      return Promise.resolve({ ok: false, status: 0, data: {} });
     }
   }
 
   public static resetToDefault() {
     if (!this.isBrowser()) return;
     try {
-      localStorage.removeItem(STORAGE_KEYS.CUSTOM_QUESTIONS);
-      localStorage.removeItem(STORAGE_KEYS.DELETED_QUESTION_IDS);
-      localStorage.removeItem(STORAGE_KEYS.UPDATED_QUESTIONS);
-      fetch("/api/questions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "clear_all" }),
-      }).catch(() => {});
-      window.dispatchEvent(new Event("rotorcraft_questions_updated"));
+      for (const key of LEGACY_STORAGE_KEYS) {
+        localStorage.removeItem(key);
+      }
+      this.setCache([], false);
+      this.postToServer({ action: "clear_all" }).then((res) => {
+        if (res.ok && Array.isArray(res.data?.questions)) {
+          this.setCache(res.data.questions, true);
+        }
+      });
     } catch (err) {
       console.error(err);
     }

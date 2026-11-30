@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { UserProfile, SupportChatState, SupportChatThread, SupportMessage } from "@/types";
-import { SupportChatManager } from "@/lib/supportChatManager";
+import { SupportChatManager, SUPPORT_CHAT_CACHE_KEY } from "@/lib/supportChatManager";
 import { UserManager } from "@/lib/userManager";
 import { ProfileManager } from "@/lib/profileManager";
 import {
@@ -35,6 +35,7 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const lastUnreadCountRef = useRef<number>(0);
+  const lastUserMarkKeyRef = useRef<string>("");
 
   useEffect(() => {
     const syncUser = () => {
@@ -60,20 +61,27 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
     if (!shouldRender) return;
     let active = true;
 
-    const refresh = async () => {
-      const next = await SupportChatManager.fetchState();
+    const refresh = async (force = false) => {
+      const next = await SupportChatManager.fetchState({ force });
       if (!active) return;
       setChatState(next);
     };
 
-    refresh();
-    const interval = setInterval(refresh, isOpen ? 3500 : 8000);
+    refresh(true);
+    const interval = setInterval(() => refresh(true), isOpen ? 3500 : 8000);
     const onUpdate = () => setChatState(SupportChatManager.getCachedState());
+    const onStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === SUPPORT_CHAT_CACHE_KEY) {
+        setChatState(SupportChatManager.getCachedState());
+      }
+    };
     window.addEventListener("rotorcraft_support_chat_updated", onUpdate);
+    window.addEventListener("storage", onStorage);
     return () => {
       active = false;
       clearInterval(interval);
       window.removeEventListener("rotorcraft_support_chat_updated", onUpdate);
+      window.removeEventListener("storage", onStorage);
     };
   }, [shouldRender, isOpen]);
 
@@ -120,10 +128,16 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
   // Mark opened by user whenever chat drawer opens and has unread replies
   useEffect(() => {
     if (!isOpen || !currentUser || !userThread) return;
-    if (userThread.unreadForUser || unreadUserNotifs > 0) {
-      SupportChatManager.markOpenedByUser(userThread.id, currentUser.id).catch(() => {});
-    }
-  }, [isOpen, currentUser, userThread?.id, userThread?.unreadForUser, unreadUserNotifs]);
+    if (!userThread.unreadForUser && unreadUserNotifs === 0) return;
+    const markKey = `${userThread.id}|${userThread.lastMessageAt}|${unreadUserNotifs}`;
+    if (lastUserMarkKeyRef.current === markKey) return;
+    lastUserMarkKeyRef.current = markKey;
+    SupportChatManager.markOpenedByUser(userThread.id, currentUser.id).catch(() => {
+      if (lastUserMarkKeyRef.current === markKey) {
+        lastUserMarkKeyRef.current = "";
+      }
+    });
+  }, [isOpen, currentUser, userThread?.id, userThread?.unreadForUser, userThread?.lastMessageAt, unreadUserNotifs]);
 
   // Auto-scroll to newest message
   useEffect(() => {

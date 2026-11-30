@@ -6,14 +6,21 @@ import {
   SystemIssuePriority,
   UserProfile,
 } from "@/types";
+import { mergeSupportChatStates, serverNeedsHeal } from "@/lib/supportChatMerge";
 
-const CACHE_KEY = "rotorcraft_support_chat_state_v1";
+export const SUPPORT_CHAT_CACHE_KEY = "rotorcraft_support_chat_state_v1";
+const CACHE_KEY = SUPPORT_CHAT_CACHE_KEY;
 const HOURS_24_MS = 24 * 60 * 60 * 1000;
 
 export const DANI_ABEL_ID = "usr_super_admin_dani";
 export const DANI_ABEL_EMAIL = "daniabel47@gmail.com";
 
 export class SupportChatManager {
+  private static inFlightFetch: Promise<SupportChatState> | null = null;
+  private static lastFetchAt = 0;
+  private static lastHealSyncAt = 0;
+  private static healInFlight = false;
+
   private static isBrowser(): boolean {
     return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
   }
@@ -72,36 +79,145 @@ export class SupportChatManager {
     } catch {}
   }
 
-  public static async fetchState(): Promise<SupportChatState> {
+  private static scheduleServerHeal(merged: SupportChatState): void {
+    if (!this.isBrowser() || this.healInFlight) return;
+    const now = Date.now();
+    if (now - this.lastHealSyncAt < 3000) return;
+    this.lastHealSyncAt = now;
+    this.healInFlight = true;
+
+    fetch("/api/support-chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({
+        action: "SYNC_MERGE",
+        state: merged,
+      }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data) return;
+        const healed = mergeSupportChatStates(this.getCachedState(), {
+          threads: Array.isArray(data?.threads) ? data.threads : [],
+          issues: Array.isArray(data?.issues) ? data.issues : [],
+          notifications: Array.isArray(data?.notifications) ? data.notifications : [],
+          serverTime: data?.serverTime,
+        });
+        this.setCachedState(healed);
+      })
+      .catch(() => {})
+      .finally(() => {
+        this.healInFlight = false;
+      });
+  }
+
+  public static async fetchState(options?: { force?: boolean }): Promise<SupportChatState> {
+    if (this.inFlightFetch) {
+      return this.inFlightFetch;
+    }
+    if (!options?.force && Date.now() - this.lastFetchAt < 1200) {
+      return this.getCachedState();
+    }
+
+    const req = (async () => {
+      try {
+        const res = await fetch("/api/support-chat", { cache: "no-store" });
+        this.lastFetchAt = Date.now();
+        if (res.ok) {
+          const data: SupportChatState = await res.json();
+          const serverState: SupportChatState = {
+            threads: Array.isArray(data?.threads) ? data.threads : [],
+            issues: Array.isArray(data?.issues) ? data.issues : [],
+            notifications: Array.isArray(data?.notifications) ? data.notifications : [],
+            serverTime: data?.serverTime,
+          };
+          const cached = this.getCachedState();
+          const merged = mergeSupportChatStates(cached, serverState);
+          this.setCachedState(merged);
+          if (serverNeedsHeal(serverState, merged)) {
+            this.scheduleServerHeal(merged);
+          }
+          return merged;
+        }
+      } catch {}
+      return this.getCachedState();
+    })();
+
+    this.inFlightFetch = req;
     try {
-      const res = await fetch("/api/support-chat", { cache: "no-store" });
-      if (res.ok) {
-        const data: SupportChatState = await res.json();
-        this.setCachedState(data);
-        return data;
+      return await req;
+    } finally {
+      if (this.inFlightFetch === req) {
+        this.inFlightFetch = null;
       }
-    } catch {}
-    return this.getCachedState();
+    }
   }
 
   private static async postAction(payload: Record<string, any>): Promise<SupportChatState & { error?: string }> {
+    const cached = this.getCachedState();
+    const enrichedPayload: Record<string, any> = { ...payload };
+
+    // Attach cached thread/issue/notification snapshots so a cold serverless container
+    // can seamlessly restore context before applying the action.
+    if (payload.chatId || payload.userId) {
+      const matchedThread = cached.threads.find(
+        (t) =>
+          (payload.chatId && (t.id === payload.chatId || t.userId === payload.chatId)) ||
+          (payload.userId && t.userId === payload.userId)
+      );
+      if (matchedThread && !enrichedPayload.threadSnapshot) {
+        enrichedPayload.threadSnapshot = matchedThread;
+      }
+      if (matchedThread && !enrichedPayload.notificationSnapshots) {
+        const relatedNotifs = cached.notifications.filter((n) => n.chatId === matchedThread.id);
+        if (relatedNotifs.length > 0) {
+          enrichedPayload.notificationSnapshots = relatedNotifs;
+        }
+      }
+    }
+
+    if (payload.issueId && !enrichedPayload.issueSnapshot) {
+      const matchedIssue = cached.issues.find((i) => i.id === payload.issueId);
+      if (matchedIssue) {
+        enrichedPayload.issueSnapshot = matchedIssue;
+      }
+    }
+
+    if (payload.action === "MARK_NOTIFICATIONS_READ" && !enrichedPayload.notificationSnapshots) {
+      const ids: string[] = Array.isArray(payload.notificationIds) ? payload.notificationIds : [];
+      const matchingNotifs =
+        ids.length > 0
+          ? cached.notifications.filter((n) => ids.includes(n.id))
+          : cached.notifications;
+      if (matchingNotifs.length > 0) {
+        enrichedPayload.notificationSnapshots = matchingNotifs;
+      }
+    }
+
     const res = await fetch("/api/support-chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      cache: "no-store",
+      body: JSON.stringify(enrichedPayload),
     });
     const data = await res.json();
     if (!res.ok) {
       throw new Error(data?.error || "Support chat request failed.");
     }
-    const nextState: SupportChatState = {
+    const serverState: SupportChatState = {
       threads: Array.isArray(data?.threads) ? data.threads : [],
       issues: Array.isArray(data?.issues) ? data.issues : [],
       notifications: Array.isArray(data?.notifications) ? data.notifications : [],
       serverTime: data?.serverTime,
     };
-    this.setCachedState(nextState);
-    return { ...data, ...nextState };
+    const merged = mergeSupportChatStates(this.getCachedState(), serverState);
+    this.lastFetchAt = Date.now();
+    this.setCachedState(merged);
+    if (serverNeedsHeal(serverState, merged)) {
+      this.scheduleServerHeal(merged);
+    }
+    return { ...data, ...merged };
   }
 
   public static async sendUserMessage(user: UserProfile, body: string): Promise<SupportChatState> {
@@ -139,11 +255,16 @@ export class SupportChatManager {
     });
   }
 
-  public static async markOpenedByAdmin(chatId: string, adminId: string): Promise<SupportChatState> {
+  public static async markOpenedByAdmin(
+    chatId: string,
+    adminId: string,
+    adminEmail?: string
+  ): Promise<SupportChatState> {
     return this.postAction({
       action: "MARK_OPENED_BY_ADMIN",
       chatId,
       adminId,
+      adminEmail,
     });
   }
 

@@ -49,16 +49,30 @@ export default function AtoLayout({
     checkAuthAndSync();
 
     // Universal server hydration across devices for ATO session
-    UserManager.fetchUsersFromServer().then(checkAuthAndSync);
-    QuestionBankManager.fetchQuestionsFromServer();
-    FlaggedQuestionManager.fetchFlagsFromServer();
-    AdminNotificationManager.fetchNotificationsFromServer();
+    const refreshFromServer = () => {
+      UserManager.fetchUsersFromServer().then(checkAuthAndSync);
+      QuestionBankManager.fetchQuestionsFromServer({ force: true });
+      FlaggedQuestionManager.fetchFlagsFromServer();
+      AdminNotificationManager.fetchNotificationsFromServer();
+    };
+    refreshFromServer();
+
+    const syncInterval = setInterval(refreshFromServer, 30000);
+    const onFocus = () => refreshFromServer();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refreshFromServer();
+    };
 
     window.addEventListener("rotorcraft_users_updated", checkAuthAndSync);
     window.addEventListener("rotorcraft_profile_updated", checkAuthAndSync);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
+      clearInterval(syncInterval);
       window.removeEventListener("rotorcraft_users_updated", checkAuthAndSync);
       window.removeEventListener("rotorcraft_profile_updated", checkAuthAndSync);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [router]);
 

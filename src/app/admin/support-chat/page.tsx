@@ -10,7 +10,11 @@ import {
   SystemIssuePriority,
   UserProfile,
 } from "@/types";
-import { SupportChatManager, DANI_ABEL_EMAIL } from "@/lib/supportChatManager";
+import {
+  SupportChatManager,
+  DANI_ABEL_EMAIL,
+  SUPPORT_CHAT_CACHE_KEY,
+} from "@/lib/supportChatManager";
 import { UserManager } from "@/lib/userManager";
 import { ModalPortal } from "@/components/ui/ModalPortal";
 import {
@@ -39,13 +43,14 @@ function SupportChatConsoleContent() {
   const initialChatId = searchParams.get("chatId") || "";
 
   const [activeAdmin, setActiveAdmin] = useState<UserProfile>(() =>
-    UserManager.getActiveAdminUser()
+    UserManager.getCurrentUser() || UserManager.getActiveAdminUser()
   );
   const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
   const [chatEnabledAdmins, setChatEnabledAdmins] = useState<UserProfile[]>([]);
   const [chatState, setChatState] = useState<SupportChatState>(() =>
     SupportChatManager.getCachedState()
   );
+  const [hasLoadedFromServer, setHasLoadedFromServer] = useState(false);
   const [activeTab, setActiveTab] = useState<"CHATS" | "ISSUES">(initialTab);
   const [selectedChatId, setSelectedChatId] = useState<string>(initialChatId);
   const [chatFilter, setChatFilter] = useState<"ALL" | "UNREAD" | "PINGED" | "OPEN" | "RESOLVED">("ALL");
@@ -79,6 +84,7 @@ function SupportChatConsoleContent() {
   const [submittingResolve, setSubmittingResolve] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const lastMarkedKeyRef = useRef<string>("");
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -87,7 +93,7 @@ function SupportChatConsoleContent() {
 
   useEffect(() => {
     const syncUsers = () => {
-      const admin = UserManager.getActiveAdminUser();
+      const admin = UserManager.getCurrentUser() || UserManager.getActiveAdminUser();
       setActiveAdmin(admin);
       setAllUsers(UserManager.getAllStoredUsers());
       setChatEnabledAdmins(UserManager.getChatEnabledAdmins());
@@ -109,20 +115,28 @@ function SupportChatConsoleContent() {
     if (!hasChatAccess) return;
     let mounted = true;
 
-    const refresh = async () => {
-      const next = await SupportChatManager.fetchState();
+    const refresh = async (force = false) => {
+      const next = await SupportChatManager.fetchState({ force });
       if (!mounted) return;
       setChatState(next);
+      setHasLoadedFromServer(true);
     };
 
-    refresh();
-    const timer = setInterval(refresh, 3500);
+    refresh(true);
+    const timer = setInterval(() => refresh(true), 3500);
     const onUpdate = () => setChatState(SupportChatManager.getCachedState());
+    const onStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === SUPPORT_CHAT_CACHE_KEY) {
+        setChatState(SupportChatManager.getCachedState());
+      }
+    };
     window.addEventListener("rotorcraft_support_chat_updated", onUpdate);
+    window.addEventListener("storage", onStorage);
     return () => {
       mounted = false;
       clearInterval(timer);
       window.removeEventListener("rotorcraft_support_chat_updated", onUpdate);
+      window.removeEventListener("storage", onStorage);
     };
   }, [hasChatAccess]);
 
@@ -137,31 +151,63 @@ function SupportChatConsoleContent() {
     }
   }, [searchParams]);
 
-  // Select first thread automatically if none selected
+  // Select first thread automatically if none selected (or if selectedChatId no longer exists after load)
   useEffect(() => {
-    if (!selectedChatId && chatState.threads.length > 0) {
+    if (chatState.threads.length === 0) return;
+    const matchExists =
+      selectedChatId &&
+      chatState.threads.some((t) => t.id === selectedChatId || t.userId === selectedChatId);
+    if (!selectedChatId || (hasLoadedFromServer && !matchExists)) {
       setSelectedChatId(chatState.threads[0].id);
     }
-  }, [selectedChatId, chatState.threads]);
+  }, [selectedChatId, chatState.threads, hasLoadedFromServer]);
 
   const selectedThread: SupportChatThread | undefined = chatState.threads.find(
-    (t) => t.id === selectedChatId
+    (t) => t.id === selectedChatId || t.userId === selectedChatId
   );
 
-  // Mark opened by admin when selecting an unread thread
+  // Mark opened by admin when selecting an unread thread (deduplicated to prevent repeated POST storms)
   useEffect(() => {
     if (!hasChatAccess || !selectedThread || !activeAdmin?.id) return;
-    const hasUnreadPingForMe = chatState.notifications.some(
-      (n) =>
-        n.chatId === selectedThread.id &&
-        n.targetRole === "SPECIFIC_ADMIN" &&
-        n.targetUserId === activeAdmin.id &&
-        !n.readByIds.includes(activeAdmin.id)
-    );
-    if (selectedThread.unreadForAdmin || hasUnreadPingForMe) {
-      SupportChatManager.markOpenedByAdmin(selectedThread.id, activeAdmin.id).catch(() => {});
+    const adminEmail = (activeAdmin.email || "").trim().toLowerCase();
+    const unreadNotifIds = chatState.notifications
+      .filter(
+        (n) =>
+          n.chatId === selectedThread.id &&
+          (n.targetRole === "CHAT_ADMINS" ||
+            (n.targetRole === "SPECIFIC_ADMIN" &&
+              (n.targetUserId === activeAdmin.id ||
+                (adminEmail && n.targetEmail?.toLowerCase() === adminEmail)))) &&
+          !n.readByIds.includes(activeAdmin.id)
+      )
+      .map((n) => n.id);
+
+    if (!selectedThread.unreadForAdmin && unreadNotifIds.length === 0) {
+      return;
     }
-  }, [hasChatAccess, selectedThread?.id, selectedThread?.unreadForAdmin, activeAdmin?.id, chatState.notifications]);
+
+    const markKey = `${selectedThread.id}|${selectedThread.lastMessageAt}|${unreadNotifIds.join(",")}`;
+    if (lastMarkedKeyRef.current === markKey) return;
+    lastMarkedKeyRef.current = markKey;
+
+    SupportChatManager.markOpenedByAdmin(
+      selectedThread.id,
+      activeAdmin.id,
+      activeAdmin.email
+    ).catch(() => {
+      if (lastMarkedKeyRef.current === markKey) {
+        lastMarkedKeyRef.current = "";
+      }
+    });
+  }, [
+    hasChatAccess,
+    selectedThread?.id,
+    selectedThread?.unreadForAdmin,
+    selectedThread?.lastMessageAt,
+    activeAdmin?.id,
+    activeAdmin?.email,
+    chatState.notifications,
+  ]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -196,7 +242,7 @@ function SupportChatConsoleContent() {
   const otherSupportAdmins = chatEnabledAdmins.filter((a) => a.id !== activeAdmin.id);
 
   const filteredThreads = chatState.threads.filter((t) => {
-    if (chatFilter === "UNREAD" && !t.unreadForAdmin) return false;
+    if (chatFilter === "UNREAD" && !t.unreadForAdmin && t.id !== selectedChatId) return false;
     if (chatFilter === "OPEN" && t.status !== "OPEN") return false;
     if (chatFilter === "RESOLVED" && t.status !== "RESOLVED") return false;
     if (chatFilter === "PINGED" && t.assignedAdminId !== activeAdmin.id) return false;

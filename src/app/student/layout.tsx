@@ -42,19 +42,33 @@ export default function StudentLayout({
     sync();
 
     // Universal server hydration across devices for student session
+    const refreshFromServer = () => {
+      UserManager.fetchUsersFromServer();
+      QuestionBankManager.fetchQuestionsFromServer({ force: true });
+      FlaggedQuestionManager.fetchFlagsFromServer();
+    };
     const active = ProfileManager.getProfile();
-    UserManager.fetchUsersFromServer();
-    QuestionBankManager.fetchQuestionsFromServer();
-    FlaggedQuestionManager.fetchFlagsFromServer();
+    refreshFromServer();
     if (active?.id) {
       TelemetryManager.syncWithServer(active.id);
     }
 
+    const syncInterval = setInterval(refreshFromServer, 30000);
+    const onFocus = () => refreshFromServer();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refreshFromServer();
+    };
+
     window.addEventListener("rotorcraft_profile_updated", sync);
     window.addEventListener("rotorcraft_users_updated", sync);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
+      clearInterval(syncInterval);
       window.removeEventListener("rotorcraft_profile_updated", sync);
       window.removeEventListener("rotorcraft_users_updated", sync);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [router]);
 
@@ -65,8 +79,9 @@ export default function StudentLayout({
   const status = profile.status || "ACTIVE";
   const isPaused = status === "PAUSED";
   const isRevoked = status === "REVOKED" || status === "SUSPENDED";
+  const hasUnlimitedAccess = ProfileManager.isAccessUntilRevoked(profile);
   const daysRemaining = ProfileManager.getDaysRemaining(profile);
-  const isExpiringSoon = daysRemaining <= 10 && daysRemaining > 0 && !isPaused && !isRevoked;
+  const isExpiringSoon = !hasUnlimitedAccess && daysRemaining <= 10 && daysRemaining > 0 && !isPaused && !isRevoked;
   const isExamFeature = ["/student/practice", "/student/mock-exam", "/student/weak-area-drill", "/student/ai-tutor"].some(
     (p) => pathname.startsWith(p)
   );

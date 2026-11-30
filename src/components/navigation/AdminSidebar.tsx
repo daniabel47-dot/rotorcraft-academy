@@ -8,7 +8,7 @@ import { SidebarManager } from "@/lib/sidebarManager";
 import { QuestionBankManager } from "@/lib/questionBank";
 import { UserManager } from "@/lib/userManager";
 import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
-import { SupportChatManager } from "@/lib/supportChatManager";
+import { SupportChatManager, SUPPORT_CHAT_CACHE_KEY } from "@/lib/supportChatManager";
 import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
 import { 
   ShieldCheck, 
@@ -58,7 +58,7 @@ export function AdminSidebar() {
       setPendingFlagsCount(FlaggedQuestionManager.getPendingFlags().length);
     };
     const syncSupport = () => {
-      const admin = UserManager.getActiveAdminUser();
+      const admin = UserManager.getCurrentUser() || UserManager.getActiveAdminUser();
       const st = SupportChatManager.getCachedState();
       const unreadChats = UserManager.canAccessLiveChat(admin)
         ? st.threads.filter((t) => t.unreadForAdmin).length
@@ -68,6 +68,11 @@ export function AdminSidebar() {
         : 0;
       const unreadNotifs = SupportChatManager.getUnreadNotificationCount(st, admin);
       setSupportAlertCount(Math.max(unreadChats + openDaniIssues, unreadNotifs));
+    };
+    const handleStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === SUPPORT_CHAT_CACHE_KEY) {
+        syncSupport();
+      }
     };
     const handleSidebarToggle = (e: any) => {
       setIsCollapsed(e.detail?.collapsed ?? SidebarManager.isCollapsed());
@@ -94,6 +99,7 @@ export function AdminSidebar() {
     window.addEventListener("rotorcraft_profile_updated", syncUsers);
     window.addEventListener("rotorcraft_flagged_questions_updated", syncFlags);
     window.addEventListener("rotorcraft_support_chat_updated", syncSupport);
+    window.addEventListener("storage", handleStorage);
     window.addEventListener("rotorcraft_sidebar_toggled", handleSidebarToggle);
     window.addEventListener("rotorcraft_sidebar_mobile_toggled", handleMobileToggle);
     return () => {
@@ -104,6 +110,7 @@ export function AdminSidebar() {
       window.removeEventListener("rotorcraft_profile_updated", syncUsers);
       window.removeEventListener("rotorcraft_flagged_questions_updated", syncFlags);
       window.removeEventListener("rotorcraft_support_chat_updated", syncSupport);
+      window.removeEventListener("storage", handleStorage);
       window.removeEventListener("rotorcraft_sidebar_toggled", handleSidebarToggle);
       window.removeEventListener("rotorcraft_sidebar_mobile_toggled", handleMobileToggle);
     };

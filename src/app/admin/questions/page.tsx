@@ -275,7 +275,7 @@ export default function AdminQuestionsPage() {
   };
 
   // Save Question (Create or Edit)
-  const handleSaveQuestion = (e: React.FormEvent) => {
+  const handleSaveQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formQuestionText.trim()) return;
 
@@ -302,23 +302,31 @@ export default function AdminQuestionsPage() {
     };
 
     if (modalMode === "EDIT") {
-      const res = QuestionBankManager.updateQuestion(questionObj);
+      const res = await QuestionBankManager.updateQuestionAsync(questionObj);
       if (!res.updated && res.duplicateOf) {
         alert(
           `Duplicate question blocked! This question already exists in the bank as ${res.duplicateOf.question_id} (${res.duplicateOf.question_type || "Practice / Mock"}). Duplicate questions cannot be uploaded in either mode.`
         );
         return;
       }
-      setBannerMessage(`Question ${questionObj.question_id} successfully updated.`);
+      if (!res.updated) {
+        alert(res.error || "Failed to save question changes to the server. Please try again.");
+        return;
+      }
+      setBannerMessage(`Question ${questionObj.question_id} permanently updated in the system Question Bank.`);
     } else {
-      const res = QuestionBankManager.addQuestion(questionObj);
+      const res = await QuestionBankManager.addQuestionAsync(questionObj);
       if (!res.added && res.duplicateOf) {
         alert(
           `Duplicate question blocked! This question already exists in the bank as ${res.duplicateOf.question_id} (${res.duplicateOf.question_type || "Practice / Mock"}). Duplicate questions cannot be uploaded in either mode.`
         );
         return;
       }
-      setBannerMessage(`New question ${questionObj.question_id} successfully added to Question Bank!`);
+      if (!res.added) {
+        alert(res.error || "Failed to save question permanently to the server. Please try again.");
+        return;
+      }
+      setBannerMessage(`New question ${questionObj.question_id} permanently saved to the system Question Bank!`);
     }
 
     setActiveQuestion(questionObj);
@@ -658,9 +666,13 @@ export default function AdminQuestionsPage() {
   };
 
   // Commit Bulk Import
-  const handleCommitBulkImport = () => {
+  const handleCommitBulkImport = async () => {
     if (bulkParsedQuestions.length === 0) return;
-    const result = QuestionBankManager.addQuestions(bulkParsedQuestions);
+    const result = await QuestionBankManager.addQuestionsAsync(bulkParsedQuestions);
+    if (result.error) {
+      setBulkError(result.error);
+      return;
+    }
     if (result.addedCount === 0) {
       setBulkError(
         `Upload blocked: All ${result.skippedDuplicates.length} question(s) are duplicates already present in the Question Bank (Practice or Timed Mock mode).`
@@ -671,7 +683,7 @@ export default function AdminQuestionsPage() {
       result.skippedDuplicates.length > 0
         ? ` (${result.skippedDuplicates.length} duplicate(s) blocked)`
         : "";
-    setBannerMessage(`Successfully imported ${result.addedCount} unique new question(s) to the Question Bank${skippedNote}!`);
+    setBannerMessage(`Permanently saved ${result.addedCount} unique new question(s) to the system Question Bank${skippedNote}!`);
     setBulkParsedQuestions([]);
     setBulkFileText("");
     setBulkFileName("");

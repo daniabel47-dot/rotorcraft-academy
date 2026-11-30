@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
 import { AdminNotificationManager, AdminNotification } from "@/lib/adminNotifications";
 import { UserManager } from "@/lib/userManager";
-import { SupportChatManager } from "@/lib/supportChatManager";
+import { SupportChatManager, SUPPORT_CHAT_CACHE_KEY } from "@/lib/supportChatManager";
 import { FlaggedQuestionRecord, SupportNotificationItem } from "@/types";
 import { 
   Bell, 
@@ -50,6 +50,12 @@ export function AdminNotificationBell() {
       setSupportNotifs(SupportChatManager.getNotificationsForActor(sState, actor));
     };
 
+    const onStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === SUPPORT_CHAT_CACHE_KEY) {
+        sync();
+      }
+    };
+
     sync();
     FlaggedQuestionManager.fetchFlagsFromServer().then(sync);
     AdminNotificationManager.fetchNotificationsFromServer().then(sync);
@@ -64,12 +70,14 @@ export function AdminNotificationBell() {
     window.addEventListener("rotorcraft_admin_notifications_updated", sync);
     window.addEventListener("rotorcraft_support_chat_updated", sync);
     window.addEventListener("rotorcraft_users_updated", sync);
+    window.addEventListener("storage", onStorage);
     return () => {
       clearInterval(poll);
       window.removeEventListener("rotorcraft_flagged_questions_updated", sync);
       window.removeEventListener("rotorcraft_admin_notifications_updated", sync);
       window.removeEventListener("rotorcraft_support_chat_updated", sync);
       window.removeEventListener("rotorcraft_users_updated", sync);
+      window.removeEventListener("storage", onStorage);
     };
   }, []);
 
@@ -94,27 +102,25 @@ export function AdminNotificationBell() {
   const totalUnread = unreadNotifsCount + unreadFlagsCount + unreadSupportCount;
 
   const handleToggle = () => {
-    setIsOpen((prev) => {
-      const next = !prev;
-      if (next) {
-        if (unreadSupportCount > 0) {
-          setActiveTab("SUPPORT_ISSUES");
-          if (currentActorId) {
-            const unreadIds = supportNotifs
-              .filter((n) => !n.readByIds.includes(currentActorId))
-              .map((n) => n.id);
-            SupportChatManager.markNotificationsRead(currentActorId, unreadIds).catch(() => {});
-          }
-        }
-        if (unreadNotifsCount > 0) {
-          AdminNotificationManager.markAllAsRead();
-        }
-        if (unreadFlagsCount > 0) {
-          FlaggedQuestionManager.markAllAsRead();
-        }
+    const next = !isOpen;
+    setIsOpen(next);
+    if (next) {
+      if (unreadSupportCount > 0) {
+        setActiveTab("SUPPORT_ISSUES");
+      } else if (unreadFlagsCount > 0) {
+        setActiveTab("FLAGGED_QUESTIONS");
+      } else if (unreadNotifsCount > 0) {
+        setActiveTab("PASS_ALERTS");
+      } else if (adminNotifs.length === 0 && pendingFlags.length === 0 && supportNotifs.length > 0) {
+        setActiveTab("SUPPORT_ISSUES");
       }
-      return next;
-    });
+      if (unreadNotifsCount > 0) {
+        AdminNotificationManager.markAllAsRead();
+      }
+      if (unreadFlagsCount > 0) {
+        FlaggedQuestionManager.markAllAsRead();
+      }
+    }
   };
 
   const handleResolveFlag = (flagId: string, e: React.MouseEvent) => {
@@ -635,68 +641,103 @@ export function AdminNotificationBell() {
 
           {/* TAB 3: LIVE SUPPORT CHAT & SYSTEM ISSUES */}
           {activeTab === "SUPPORT_ISSUES" && (
-            <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-              {supportNotifs.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                  <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
-                  <p className="font-bold text-slate-700 dark:text-slate-200">No support alerts</p>
-                  <p className="text-[11px] mt-0.5">Live chat messages, 24h reminders, admin pings, and Dani system issue reminders appear here.</p>
+            <div>
+              {unreadSupportCount > 0 && currentActorId && (
+                <div className="px-3 py-1.5 border-b border-canvas-border dark:border-slate-800 bg-slate-50/60 dark:bg-slate-850/60 flex items-center justify-between text-[11px]">
+                  <span className="font-semibold text-rose-600 dark:text-rose-400">
+                    {unreadSupportCount} unread alert{unreadSupportCount === 1 ? "" : "s"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const unreadIds = supportNotifs
+                        .filter((n) => !n.readByIds.includes(currentActorId))
+                        .map((n) => n.id);
+                      if (unreadIds.length > 0) {
+                        SupportChatManager.markNotificationsRead(currentActorId, unreadIds).catch(() => {});
+                      }
+                    }}
+                    className="text-[10px] font-bold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer"
+                  >
+                    Mark all read
+                  </button>
                 </div>
-              ) : (
-                supportNotifs.slice(0, 25).map((sn) => {
-                  const isIssue = sn.type === "SYSTEM_ISSUE_CREATED" || sn.type === "SYSTEM_ISSUE_DAILY_REMINDER";
-                  const isPing = sn.type === "ADMIN_PING";
-                  const isReminder24h = sn.type === "UNOPENED_24H_REMINDER";
-                  const targetHref = isIssue
-                    ? "/admin/support-chat?tab=issues"
-                    : sn.chatId
-                    ? `/admin/support-chat?chatId=${encodeURIComponent(sn.chatId)}`
-                    : "/admin/support-chat";
-                  return (
-                    <div
-                      key={sn.id}
-                      onClick={() => {
-                        setIsOpen(false);
-                        router.push(targetHref);
-                      }}
-                      className="p-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors text-xs space-y-1.5 cursor-pointer"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`font-mono text-[9px] font-bold px-1.5 py-0.5 rounded uppercase ${
-                            isIssue
-                              ? "bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300"
-                              : isPing
-                              ? "bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300"
-                              : isReminder24h
-                              ? "bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300"
-                              : "bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300"
-                          }`}
-                        >
-                          {sn.type === "SYSTEM_ISSUE_CREATED"
-                            ? "SYSTEM ISSUE"
-                            : sn.type === "SYSTEM_ISSUE_DAILY_REMINDER"
-                            ? "DAILY ISSUE REMINDER"
-                            : sn.type === "ADMIN_PING"
-                            ? "SUPPORT PING"
-                            : sn.type === "UNOPENED_24H_REMINDER"
-                            ? "24H UNOPENED"
-                            : "LIVE CHAT"}
-                        </span>
-                        <span className="text-[10px] font-mono text-slate-400">
-                          {formatDateTime(sn.createdAt)}
-                        </span>
-                      </div>
-                      <div className="font-bold text-slate-900 dark:text-white leading-snug">
-                        {sn.title}
-                      </div>
-                      <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2">
-                        {sn.message}
-                      </p>
-                    </div>
-                  );
-                })
               )}
+              <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                {supportNotifs.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                    <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
+                    <p className="font-bold text-slate-700 dark:text-slate-200">No support alerts</p>
+                    <p className="text-[11px] mt-0.5">Live chat messages, 24h reminders, admin pings, and Dani system issue reminders appear here.</p>
+                  </div>
+                ) : (
+                  supportNotifs.slice(0, 25).map((sn) => {
+                    const isIssue = sn.type === "SYSTEM_ISSUE_CREATED" || sn.type === "SYSTEM_ISSUE_DAILY_REMINDER";
+                    const isPing = sn.type === "ADMIN_PING";
+                    const isReminder24h = sn.type === "UNOPENED_24H_REMINDER";
+                    const isUnread = Boolean(currentActorId && !sn.readByIds.includes(currentActorId));
+                    const targetHref = isIssue
+                      ? "/admin/support-chat?tab=issues"
+                      : sn.chatId
+                      ? `/admin/support-chat?chatId=${encodeURIComponent(sn.chatId)}`
+                      : "/admin/support-chat";
+                    return (
+                      <div
+                        key={sn.id}
+                        onClick={() => {
+                          if (isUnread && currentActorId) {
+                            SupportChatManager.markNotificationsRead(currentActorId, [sn.id]).catch(() => {});
+                          }
+                          setIsOpen(false);
+                          router.push(targetHref);
+                        }}
+                        className={`p-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors text-xs space-y-1.5 cursor-pointer ${
+                          isUnread ? "bg-cyan-50/40 dark:bg-cyan-950/20" : ""
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            {isUnread && (
+                              <span className="w-2 h-2 rounded-full bg-rose-600 flex-shrink-0 animate-pulse" />
+                            )}
+                            <span
+                              className={`font-mono text-[9px] font-bold px-1.5 py-0.5 rounded uppercase ${
+                                isIssue
+                                  ? "bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300"
+                                  : isPing
+                                  ? "bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300"
+                                  : isReminder24h
+                                  ? "bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300"
+                                  : "bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300"
+                              }`}
+                            >
+                              {sn.type === "SYSTEM_ISSUE_CREATED"
+                                ? "SYSTEM ISSUE"
+                                : sn.type === "SYSTEM_ISSUE_DAILY_REMINDER"
+                                ? "DAILY ISSUE REMINDER"
+                                : sn.type === "ADMIN_PING"
+                                ? "SUPPORT PING"
+                                : sn.type === "UNOPENED_24H_REMINDER"
+                                ? "24H UNOPENED"
+                                : "LIVE CHAT"}
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-mono text-slate-400">
+                            {formatDateTime(sn.createdAt)}
+                          </span>
+                        </div>
+                        <div className="font-bold text-slate-900 dark:text-white leading-snug">
+                          {sn.title}
+                        </div>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2">
+                          {sn.message}
+                        </p>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
             </div>
           )}
 

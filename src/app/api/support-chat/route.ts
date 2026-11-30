@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { readUniversalStore, writeUniversalStore } from "@/lib/universalStore";
+import { mergeSupportChatStates, serverNeedsHeal } from "@/lib/supportChatMerge";
 import {
   SupportChatState,
   SupportChatThread,
@@ -19,15 +20,53 @@ const DANI_EMAIL = "daniabel47@gmail.com";
 const STORE_KEY = "support_chat_state";
 const FILE_NAME = "support_chat_state.json";
 
+const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+  Pragma: "no-cache",
+  Expires: "0",
+};
+
 const EMPTY_STATE: SupportChatState = {
   threads: [],
   issues: [],
   notifications: [],
 };
 
-async function readState(): Promise<SupportChatState> {
+// Serialize concurrent POST read-modify-write mutations within the same server process
+let mutationQueue: Promise<unknown> = Promise.resolve();
+function withMutationLock<T>(fn: () => Promise<T>): Promise<T> {
+  const next = mutationQueue.then(fn, fn);
+  mutationQueue = next.then(
+    () => undefined,
+    () => undefined
+  );
+  return next;
+}
+
+function jsonResponse(payload: unknown, status = 200) {
+  return NextResponse.json(payload, { status, headers: NO_STORE_HEADERS });
+}
+
+function nextMonotonicIso(refs: Array<string | undefined>): string {
+  let maxMs = Date.now();
+  for (const iso of refs) {
+    if (!iso) continue;
+    const ms = new Date(iso).getTime();
+    if (!Number.isNaN(ms) && ms >= maxMs) {
+      maxMs = ms + 1;
+    }
+  }
+  return new Date(maxMs).toISOString();
+}
+
+async function readState(throwOnRedisError = false): Promise<SupportChatState> {
   try {
-    const parsed = await readUniversalStore<SupportChatState>(STORE_KEY, FILE_NAME, EMPTY_STATE);
+    const parsed = await readUniversalStore<SupportChatState>(
+      STORE_KEY,
+      FILE_NAME,
+      EMPTY_STATE,
+      { throwOnRedisError }
+    );
     return {
       threads: Array.isArray(parsed?.threads) ? parsed.threads : [],
       issues: Array.isArray(parsed?.issues) ? parsed.issues : [],
@@ -35,6 +74,9 @@ async function readState(): Promise<SupportChatState> {
     };
   } catch (err) {
     console.error("Failed to read support chat state:", err);
+    if (throwOnRedisError) {
+      throw err;
+    }
     return { threads: [], issues: [], notifications: [] };
   }
 }
@@ -162,444 +204,539 @@ function runReminderEngine(state: SupportChatState): boolean {
 
 export async function GET() {
   try {
-    const state = await readState();
+    const state = await readState(false);
     const mutated = runReminderEngine(state);
     if (mutated) {
       await writeState(state);
     }
-    return NextResponse.json({
+    return jsonResponse({
       ...state,
       serverTime: new Date().toISOString(),
     });
   } catch (err) {
     console.error("GET /api/support-chat error:", err);
-    return NextResponse.json(
+    return jsonResponse(
       { threads: [], issues: [], notifications: [], serverTime: new Date().toISOString() },
-      { status: 500 }
+      500
     );
   }
 }
 
 export async function POST(request: Request) {
+  let body: any;
   try {
-    const body = await request.json();
-    const action = String(body?.action || "");
-    const state = await readState();
-    const nowIso = new Date().toISOString();
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: "Invalid JSON payload." }, 400);
+  }
 
-    if (action === "SEND_USER_MESSAGE") {
-      const userId = String(body.userId || "").trim();
-      const userName = String(body.userName || "").trim();
-      const userEmail = String(body.userEmail || "").trim().toLowerCase();
-      const userRole = (body.userRole || "STUDENT") as UserRole;
-      const flightSchool = body.flightSchool ? String(body.flightSchool).trim() : undefined;
-      const text = String(body.body || "").trim();
-
-      if (!userId || !userEmail || !text) {
-        return NextResponse.json({ error: "Missing user details or message body." }, { status: 400 });
+  return withMutationLock(async () => {
+    try {
+      const action = String(body?.action || "");
+      let state: SupportChatState;
+      try {
+        state = await readState(true);
+      } catch (readErr) {
+        console.error("POST /api/support-chat read error (refusing to overwrite store):", readErr);
+        return jsonResponse(
+          { error: "Support chat store temporarily unavailable. Please retry." },
+          503
+        );
       }
 
-      const chatId = `chat_${userId}`;
-      let thread = state.threads.find((t) => t.id === chatId || t.userId === userId);
-      const msg: SupportMessage = {
-        id: makeId("smsg"),
-        chatId,
-        senderId: userId,
-        senderName: userName || userEmail,
-        senderEmail: userEmail,
-        senderRole: "USER",
-        body: text,
-        createdAt: nowIso,
-        internalOnly: false,
-      };
+      // Losslessly merge optional client snapshots so a cold serverless container
+      // never drops threads/messages/issues/notifications when an admin or user opens a chat.
+      let mergedFromClient = false;
+      const clientSnapshot: Partial<SupportChatState> = {};
+      if (body?.state && typeof body.state === "object") {
+        clientSnapshot.threads = Array.isArray(body.state.threads) ? body.state.threads : [];
+        clientSnapshot.issues = Array.isArray(body.state.issues) ? body.state.issues : [];
+        clientSnapshot.notifications = Array.isArray(body.state.notifications)
+          ? body.state.notifications
+          : [];
+      }
+      if (body?.threadSnapshot && typeof body.threadSnapshot === "object" && body.threadSnapshot.id) {
+        clientSnapshot.threads = [...(clientSnapshot.threads || []), body.threadSnapshot];
+      }
+      if (body?.issueSnapshot && typeof body.issueSnapshot === "object" && body.issueSnapshot.id) {
+        clientSnapshot.issues = [...(clientSnapshot.issues || []), body.issueSnapshot];
+      }
+      if (Array.isArray(body?.notificationSnapshots) && body.notificationSnapshots.length > 0) {
+        clientSnapshot.notifications = [
+          ...(clientSnapshot.notifications || []),
+          ...body.notificationSnapshots,
+        ];
+      }
 
-      if (!thread) {
-        thread = {
-          id: chatId,
-          userId,
-          userName: userName || userEmail,
-          userEmail,
-          userRole,
-          flightSchool,
-          status: "OPEN",
-          createdAt: nowIso,
-          updatedAt: nowIso,
-          lastMessageAt: nowIso,
-          lastMessagePreview: text.slice(0, 140),
-          lastMessageBy: "USER",
-          lastOpenedByUserAt: nowIso,
-          unreadForAdmin: true,
-          unreadForUser: false,
-          unreadAdminCount: 1,
-          unreadUserCount: 0,
-          messages: [msg],
+      if (
+        (clientSnapshot.threads && clientSnapshot.threads.length > 0) ||
+        (clientSnapshot.issues && clientSnapshot.issues.length > 0) ||
+        (clientSnapshot.notifications && clientSnapshot.notifications.length > 0)
+      ) {
+        const merged = mergeSupportChatStates(state, clientSnapshot);
+        if (serverNeedsHeal(state, merged)) {
+          state = merged;
+          mergedFromClient = true;
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+
+      if (action === "SYNC_MERGE") {
+        const remMutated = runReminderEngine(state);
+        if (mergedFromClient || remMutated) {
+          await writeState(state);
+        }
+        return jsonResponse({ success: true, ...state, serverTime: nowIso });
+      }
+
+      if (action === "SEND_USER_MESSAGE") {
+        const userId = String(body.userId || "").trim();
+        const userName = String(body.userName || "").trim();
+        const userEmail = String(body.userEmail || "").trim().toLowerCase();
+        const userRole = (body.userRole || "STUDENT") as UserRole;
+        const flightSchool = body.flightSchool ? String(body.flightSchool).trim() : undefined;
+        const text = String(body.body || "").trim();
+
+        if (!userId || !userEmail || !text) {
+          return jsonResponse({ error: "Missing user details or message body." }, 400);
+        }
+
+        const chatId = `chat_${userId}`;
+        let thread = state.threads.find((t) => t.id === chatId || t.userId === userId);
+        const msgIso = nextMonotonicIso([
+          thread?.lastMessageAt,
+          thread?.lastOpenedByAdminAt,
+          thread?.lastOpenedByUserAt,
+        ]);
+        const msg: SupportMessage = {
+          id: makeId("smsg"),
+          chatId: thread?.id || chatId,
+          senderId: userId,
+          senderName: userName || userEmail,
+          senderEmail: userEmail,
+          senderRole: "USER",
+          body: text,
+          createdAt: msgIso,
+          internalOnly: false,
         };
-        state.threads.unshift(thread);
-      } else {
-        thread.userName = userName || thread.userName;
-        thread.userEmail = userEmail || thread.userEmail;
-        thread.flightSchool = flightSchool || thread.flightSchool;
-        thread.status = "OPEN";
-        thread.updatedAt = nowIso;
-        thread.lastMessageAt = nowIso;
-        thread.lastMessagePreview = text.slice(0, 140);
-        thread.lastMessageBy = "USER";
-        thread.lastOpenedByUserAt = nowIso;
-        thread.unreadForAdmin = true;
-        thread.unreadAdminCount = (thread.unreadAdminCount || 0) + 1;
-        thread.unreadForUser = false;
-        thread.unreadUserCount = 0;
-        thread.lastAdminReminder24hAt = undefined;
+
+        if (!thread) {
+          thread = {
+            id: chatId,
+            userId,
+            userName: userName || userEmail,
+            userEmail,
+            userRole,
+            flightSchool,
+            status: "OPEN",
+            createdAt: msgIso,
+            updatedAt: msgIso,
+            lastMessageAt: msgIso,
+            lastMessagePreview: text.slice(0, 140),
+            lastMessageBy: "USER",
+            lastOpenedByUserAt: msgIso,
+            unreadForAdmin: true,
+            unreadForUser: false,
+            unreadAdminCount: 1,
+            unreadUserCount: 0,
+            messages: [msg],
+          };
+          state.threads.unshift(thread);
+        } else {
+          thread.userName = userName || thread.userName;
+          thread.userEmail = userEmail || thread.userEmail;
+          thread.flightSchool = flightSchool || thread.flightSchool;
+          thread.status = "OPEN";
+          thread.updatedAt = msgIso;
+          thread.lastMessageAt = msgIso;
+          thread.lastMessagePreview = text.slice(0, 140);
+          thread.lastMessageBy = "USER";
+          thread.lastOpenedByUserAt = msgIso;
+          thread.unreadForAdmin = true;
+          thread.unreadAdminCount = (thread.unreadAdminCount || 0) + 1;
+          thread.unreadForUser = false;
+          thread.unreadUserCount = 0;
+          thread.lastAdminReminder24hAt = undefined;
+          thread.messages.push(msg);
+          // Move to top
+          state.threads = [thread, ...state.threads.filter((t) => t.id !== thread!.id)];
+        }
+
+        state.notifications.unshift({
+          id: makeId("snotif"),
+          type: "NEW_USER_MESSAGE",
+          title: `New Live Support Message from ${thread.userName}`,
+          message: text.slice(0, 180),
+          createdAt: msgIso,
+          targetRole: "CHAT_ADMINS",
+          chatId: thread.id,
+          readByIds: [],
+        });
+
+        runReminderEngine(state);
+        await writeState(state);
+        return jsonResponse({ success: true, thread, ...state, serverTime: msgIso });
+      }
+
+      if (action === "SEND_ADMIN_REPLY") {
+        const chatId = String(body.chatId || "").trim();
+        const adminId = String(body.adminId || "").trim();
+        const adminName = String(body.adminName || "").trim();
+        const adminEmail = String(body.adminEmail || "").trim().toLowerCase();
+        const text = String(body.body || "").trim();
+
+        if (!chatId || !adminId || !text) {
+          return jsonResponse({ error: "Missing chat ID, admin details, or reply text." }, 400);
+        }
+
+        const thread = state.threads.find((t) => t.id === chatId || t.userId === chatId);
+        if (!thread) {
+          return jsonResponse({ error: "Support chat thread not found." }, 404);
+        }
+
+        const msgIso = nextMonotonicIso([
+          thread.lastMessageAt,
+          thread.lastOpenedByAdminAt,
+          thread.lastOpenedByUserAt,
+        ]);
+
+        const msg: SupportMessage = {
+          id: makeId("smsg"),
+          chatId: thread.id,
+          senderId: adminId,
+          senderName: adminName || "Customer Support",
+          senderEmail: adminEmail,
+          senderRole: "ADMIN",
+          body: text,
+          createdAt: msgIso,
+          internalOnly: false,
+        };
+
         thread.messages.push(msg);
-        // Move to top
-        state.threads = [thread, ...state.threads.filter((t) => t.id !== thread!.id)];
-      }
-
-      state.notifications.unshift({
-        id: makeId("snotif"),
-        type: "NEW_USER_MESSAGE",
-        title: `New Live Support Message from ${thread.userName}`,
-        message: text.slice(0, 180),
-        createdAt: nowIso,
-        targetRole: "CHAT_ADMINS",
-        chatId: thread.id,
-        readByIds: [],
-      });
-
-      runReminderEngine(state);
-      await writeState(state);
-      return NextResponse.json({ success: true, thread, ...state, serverTime: nowIso });
-    }
-
-    if (action === "SEND_ADMIN_REPLY") {
-      const chatId = String(body.chatId || "").trim();
-      const adminId = String(body.adminId || "").trim();
-      const adminName = String(body.adminName || "").trim();
-      const adminEmail = String(body.adminEmail || "").trim().toLowerCase();
-      const text = String(body.body || "").trim();
-
-      if (!chatId || !adminId || !text) {
-        return NextResponse.json({ error: "Missing chat ID, admin details, or reply text." }, { status: 400 });
-      }
-
-      const thread = state.threads.find((t) => t.id === chatId);
-      if (!thread) {
-        return NextResponse.json({ error: "Support chat thread not found." }, { status: 404 });
-      }
-
-      const msg: SupportMessage = {
-        id: makeId("smsg"),
-        chatId,
-        senderId: adminId,
-        senderName: adminName || "Customer Support",
-        senderEmail: adminEmail,
-        senderRole: "ADMIN",
-        body: text,
-        createdAt: nowIso,
-        internalOnly: false,
-      };
-
-      thread.messages.push(msg);
-      thread.status = "OPEN";
-      thread.updatedAt = nowIso;
-      thread.lastMessageAt = nowIso;
-      thread.lastMessagePreview = text.slice(0, 140);
-      thread.lastMessageBy = "ADMIN";
-      thread.lastOpenedByAdminAt = nowIso;
-      thread.unreadForAdmin = false;
-      thread.unreadAdminCount = 0;
-      thread.unreadForUser = true;
-      thread.unreadUserCount = (thread.unreadUserCount || 0) + 1;
-      thread.lastUserReminder24hAt = undefined;
-      state.threads = [thread, ...state.threads.filter((t) => t.id !== thread.id)];
-
-      state.notifications.unshift({
-        id: makeId("snotif"),
-        type: "ADMIN_REPLY",
-        title: "Customer Support Replied",
-        message: text.slice(0, 180),
-        createdAt: nowIso,
-        targetRole: "SPECIFIC_USER",
-        targetUserId: thread.userId,
-        targetEmail: thread.userEmail,
-        chatId: thread.id,
-        readByIds: [],
-      });
-
-      await writeState(state);
-      return NextResponse.json({ success: true, thread, ...state, serverTime: nowIso });
-    }
-
-    if (action === "MARK_OPENED_BY_USER") {
-      const chatId = String(body.chatId || "").trim();
-      const userId = String(body.userId || "").trim();
-      const thread = state.threads.find((t) => t.id === chatId || t.userId === userId);
-      if (thread) {
-        thread.unreadForUser = false;
-        thread.unreadUserCount = 0;
-        thread.lastOpenedByUserAt = nowIso;
+        thread.status = "OPEN";
+        thread.updatedAt = msgIso;
+        thread.lastMessageAt = msgIso;
+        thread.lastMessagePreview = text.slice(0, 140);
+        thread.lastMessageBy = "ADMIN";
+        thread.lastOpenedByAdminAt = msgIso;
+        thread.unreadForAdmin = false;
+        thread.unreadAdminCount = 0;
+        thread.unreadForUser = true;
+        thread.unreadUserCount = (thread.unreadUserCount || 0) + 1;
         thread.lastUserReminder24hAt = undefined;
-        for (const n of state.notifications) {
-          if (n.chatId === thread.id && n.targetRole === "SPECIFIC_USER" && userId && !n.readByIds.includes(userId)) {
-            n.readByIds.push(userId);
-          }
-        }
+        state.threads = [thread, ...state.threads.filter((t) => t.id !== thread.id)];
+
+        state.notifications.unshift({
+          id: makeId("snotif"),
+          type: "ADMIN_REPLY",
+          title: "Customer Support Replied",
+          message: text.slice(0, 180),
+          createdAt: msgIso,
+          targetRole: "SPECIFIC_USER",
+          targetUserId: thread.userId,
+          targetEmail: thread.userEmail,
+          chatId: thread.id,
+          readByIds: [],
+        });
+
         await writeState(state);
-      }
-      return NextResponse.json({ success: true, ...state, serverTime: nowIso });
-    }
-
-    if (action === "MARK_OPENED_BY_ADMIN") {
-      const chatId = String(body.chatId || "").trim();
-      const adminId = String(body.adminId || "").trim();
-      const thread = state.threads.find((t) => t.id === chatId);
-      if (thread) {
-        thread.unreadForAdmin = false;
-        thread.unreadAdminCount = 0;
-        thread.lastOpenedByAdminAt = nowIso;
-        thread.lastAdminReminder24hAt = undefined;
-        for (const n of state.notifications) {
-          if (
-            n.chatId === thread.id &&
-            (n.targetRole === "CHAT_ADMINS" || (n.targetRole === "SPECIFIC_ADMIN" && n.targetUserId === adminId)) &&
-            adminId &&
-            !n.readByIds.includes(adminId)
-          ) {
-            n.readByIds.push(adminId);
-          }
-        }
-        await writeState(state);
-      }
-      return NextResponse.json({ success: true, ...state, serverTime: nowIso });
-    }
-
-    if (action === "PING_ADMIN") {
-      const chatId = String(body.chatId || "").trim();
-      const fromAdminId = String(body.fromAdminId || "").trim();
-      const fromAdminName = String(body.fromAdminName || "").trim();
-      const fromAdminEmail = String(body.fromAdminEmail || "").trim().toLowerCase();
-      const targetAdminId = String(body.targetAdminId || "").trim();
-      const targetAdminName = String(body.targetAdminName || "").trim();
-      const targetAdminEmail = String(body.targetAdminEmail || "").trim().toLowerCase();
-      const note = String(body.note || "").trim();
-
-      if (!chatId || !fromAdminId || !targetAdminId) {
-        return NextResponse.json({ error: "Missing chat or target Support Admin." }, { status: 400 });
+        return jsonResponse({ success: true, thread, ...state, serverTime: msgIso });
       }
 
-      const thread = state.threads.find((t) => t.id === chatId);
-      if (!thread) {
-        return NextResponse.json({ error: "Support chat thread not found." }, { status: 404 });
-      }
-
-      const pingBody = note
-        ? `Pinged ${targetAdminName} to handle this chat: "${note}"`
-        : `Pinged ${targetAdminName} to take over this support chat.`;
-
-      const internalMsg: SupportMessage = {
-        id: makeId("sping"),
-        chatId,
-        senderId: fromAdminId,
-        senderName: fromAdminName || "Support Admin",
-        senderEmail: fromAdminEmail,
-        senderRole: "INTERNAL_PING",
-        body: pingBody,
-        createdAt: nowIso,
-        internalOnly: true,
-        pingTargetAdminId: targetAdminId,
-        pingTargetAdminName: targetAdminName,
-        pingTargetAdminEmail: targetAdminEmail,
-      };
-
-      thread.messages.push(internalMsg);
-      thread.assignedAdminId = targetAdminId;
-      thread.assignedAdminName = targetAdminName;
-      thread.assignedAdminEmail = targetAdminEmail;
-      thread.updatedAt = nowIso;
-
-      state.notifications.unshift({
-        id: makeId("snotif"),
-        type: "ADMIN_PING",
-        title: `${fromAdminName} pinged you on ${thread.userName}'s chat`,
-        message: note || `Please take over and assist ${thread.userName} (${thread.userEmail}).`,
-        createdAt: nowIso,
-        targetRole: "SPECIFIC_ADMIN",
-        targetUserId: targetAdminId,
-        targetEmail: targetAdminEmail,
-        chatId: thread.id,
-        readByIds: [],
-      });
-
-      await writeState(state);
-      return NextResponse.json({ success: true, thread, ...state, serverTime: nowIso });
-    }
-
-    if (action === "SET_CHAT_STATUS") {
-      const chatId = String(body.chatId || "").trim();
-      const status = body.status === "RESOLVED" ? "RESOLVED" : "OPEN";
-      const thread = state.threads.find((t) => t.id === chatId);
-      if (!thread) {
-        return NextResponse.json({ error: "Chat thread not found." }, { status: 404 });
-      }
-      thread.status = status;
-      thread.updatedAt = nowIso;
-      if (status === "RESOLVED") {
-        thread.unreadForAdmin = false;
-        thread.unreadAdminCount = 0;
-      }
-      await writeState(state);
-      return NextResponse.json({ success: true, thread, ...state, serverTime: nowIso });
-    }
-
-    if (action === "CREATE_ISSUE") {
-      const title = String(body.title || "").trim();
-      const description = String(body.description || "").trim();
-      const submittedByUserName = String(body.submittedByUserName || "").trim();
-      const submittedByUserEmail = String(body.submittedByUserEmail || "").trim().toLowerCase();
-      const submittedByUserId = body.submittedByUserId ? String(body.submittedByUserId).trim() : undefined;
-      const priority = (["LOW", "MEDIUM", "HIGH", "CRITICAL"].includes(body.priority)
-        ? body.priority
-        : "HIGH") as SystemIssuePriority;
-      const createdByAdminId = String(body.createdByAdminId || "").trim();
-      const createdByAdminName = String(body.createdByAdminName || "").trim();
-      const createdByAdminEmail = String(body.createdByAdminEmail || "").trim().toLowerCase();
-      const chatId = body.chatId ? String(body.chatId).trim() : undefined;
-
-      // Mandatory field enforcement
-      if (!title || !description) {
-        return NextResponse.json(
-          { error: "Mandatory fields missing: Please specify what the system issue is (title and details)." },
-          { status: 400 }
-        );
-      }
-      if (!submittedByUserName || !submittedByUserEmail) {
-        return NextResponse.json(
-          { error: "Mandatory fields missing: Please specify the name and email of the user who submitted this issue." },
-          { status: 400 }
-        );
-      }
-      if (!createdByAdminId || !createdByAdminEmail) {
-        return NextResponse.json(
-          { error: "Only approved Support Chat Admins can create system issue cards." },
-          { status: 403 }
-        );
-      }
-
-      const issueId = nextIssueId(state.issues);
-      const issue: SystemIssueCard = {
-        id: issueId,
-        title,
-        description,
-        priority,
-        status: "OPEN",
-        submittedByUserId,
-        submittedByUserName,
-        submittedByUserEmail,
-        createdByAdminId,
-        createdByAdminName: createdByAdminName || createdByAdminEmail,
-        createdByAdminEmail,
-        assignedToUserId: DANI_USER_ID,
-        assignedToUserName: DANI_NAME,
-        assignedToUserEmail: DANI_EMAIL,
-        chatId,
-        createdAt: nowIso,
-        reminderCount: 0,
-      };
-
-      state.issues.unshift(issue);
-
-      // If created from a live support chat, record an internal-only card note in the thread
-      if (chatId) {
-        const thread = state.threads.find((t) => t.id === chatId);
+      if (action === "MARK_OPENED_BY_USER") {
+        const chatId = String(body.chatId || "").trim();
+        const userId = String(body.userId || "").trim();
+        const thread = state.threads.find((t) => t.id === chatId || t.userId === userId);
+        let mutated = mergedFromClient;
         if (thread) {
-          thread.messages.push({
-            id: makeId("siss"),
-            chatId,
-            senderId: createdByAdminId,
-            senderName: createdByAdminName || "Support Admin",
-            senderEmail: createdByAdminEmail,
-            senderRole: "INTERNAL_PING",
-            body: `Created System Issue Card ${issueId} for Dani Abel (${priority}): "${title}" — Reported by ${submittedByUserName} (${submittedByUserEmail}).`,
-            createdAt: nowIso,
-            internalOnly: true,
-            linkedIssueId: issueId,
-          });
-          thread.updatedAt = nowIso;
-        }
-      }
-
-      // Immediately notify Dani Abel ONLY
-      state.notifications.unshift({
-        id: makeId("snotif"),
-        type: "SYSTEM_ISSUE_CREATED",
-        title: `New System Issue (${issueId}): ${title}`,
-        message: `Reported by ${submittedByUserName} (${submittedByUserEmail}) • Logged by ${createdByAdminName || createdByAdminEmail} • Priority: ${priority}. ${description.slice(0, 160)}`,
-        createdAt: nowIso,
-        targetRole: "DANI_ONLY",
-        targetUserId: DANI_USER_ID,
-        targetEmail: DANI_EMAIL,
-        issueId,
-        chatId,
-        readByIds: [],
-      });
-
-      await writeState(state);
-      return NextResponse.json({ success: true, issue, ...state, serverTime: nowIso });
-    }
-
-    if (action === "RESOLVE_ISSUE") {
-      const issueId = String(body.issueId || "").trim();
-      const resolvedByName = String(body.resolvedByName || DANI_NAME).trim();
-      const resolvedByEmail = String(body.resolvedByEmail || "").trim().toLowerCase();
-      const resolutionNote = String(body.resolutionNote || "").trim();
-
-      if (resolvedByEmail && resolvedByEmail !== DANI_EMAIL) {
-        return NextResponse.json(
-          { error: "Only Dani Abel can mark assigned System Issue Cards as resolved." },
-          { status: 403 }
-        );
-      }
-
-      const issue = state.issues.find((i) => i.id === issueId);
-      if (!issue) {
-        return NextResponse.json({ error: "System issue card not found." }, { status: 404 });
-      }
-
-      issue.status = "RESOLVED";
-      issue.resolvedAt = nowIso;
-      issue.resolvedByName = resolvedByName || DANI_NAME;
-      issue.resolutionNote = resolutionNote || "Resolved by Dani Abel.";
-
-      // Mark Dani's notifications for this issue read so reminders stop cleanly
-      for (const n of state.notifications) {
-        if (n.issueId === issueId && !n.readByIds.includes(DANI_USER_ID)) {
-          n.readByIds.push(DANI_USER_ID);
-        }
-      }
-
-      await writeState(state);
-      return NextResponse.json({ success: true, issue, ...state, serverTime: nowIso });
-    }
-
-    if (action === "MARK_NOTIFICATIONS_READ") {
-      const actorId = String(body.actorId || "").trim();
-      const ids: string[] = Array.isArray(body.notificationIds) ? body.notificationIds : [];
-      if (actorId) {
-        for (const n of state.notifications) {
-          if (ids.length === 0 || ids.includes(n.id)) {
-            if (!n.readByIds.includes(actorId)) {
-              n.readByIds.push(actorId);
+          const openIso = nextMonotonicIso([thread.lastMessageAt, thread.lastOpenedByUserAt]);
+          thread.unreadForUser = false;
+          thread.unreadUserCount = 0;
+          thread.lastOpenedByUserAt = openIso;
+          thread.lastUserReminder24hAt = undefined;
+          mutated = true;
+          for (const n of state.notifications) {
+            if (
+              n.chatId === thread.id &&
+              n.targetRole === "SPECIFIC_USER" &&
+              userId &&
+              !n.readByIds.includes(userId)
+            ) {
+              n.readByIds.push(userId);
             }
           }
         }
-        await writeState(state);
+        if (mutated) {
+          await writeState(state);
+        }
+        return jsonResponse({ success: true, ...state, serverTime: nowIso });
       }
-      return NextResponse.json({ success: true, ...state, serverTime: nowIso });
-    }
 
-    return NextResponse.json({ error: `Unknown support chat action: ${action}` }, { status: 400 });
-  } catch (err) {
-    console.error("POST /api/support-chat error:", err);
-    return NextResponse.json({ error: "Failed to process support chat request." }, { status: 500 });
-  }
+      if (action === "MARK_OPENED_BY_ADMIN") {
+        const chatId = String(body.chatId || "").trim();
+        const adminId = String(body.adminId || "").trim();
+        const adminEmail = String(body.adminEmail || "").trim().toLowerCase();
+        const thread = state.threads.find((t) => t.id === chatId || t.userId === chatId);
+        let mutated = mergedFromClient;
+        if (thread) {
+          const openIso = nextMonotonicIso([thread.lastMessageAt, thread.lastOpenedByAdminAt]);
+          thread.unreadForAdmin = false;
+          thread.unreadAdminCount = 0;
+          thread.lastOpenedByAdminAt = openIso;
+          thread.lastAdminReminder24hAt = undefined;
+          mutated = true;
+          for (const n of state.notifications) {
+            const matchesAdminTarget =
+              n.targetRole === "CHAT_ADMINS" ||
+              (n.targetRole === "SPECIFIC_ADMIN" &&
+                (n.targetUserId === adminId ||
+                  (adminEmail && n.targetEmail?.toLowerCase() === adminEmail)));
+            if (n.chatId === thread.id && matchesAdminTarget && adminId && !n.readByIds.includes(adminId)) {
+              n.readByIds.push(adminId);
+            }
+          }
+        }
+        if (mutated) {
+          await writeState(state);
+        }
+        return jsonResponse({ success: true, ...state, serverTime: nowIso });
+      }
+
+      if (action === "PING_ADMIN") {
+        const chatId = String(body.chatId || "").trim();
+        const fromAdminId = String(body.fromAdminId || "").trim();
+        const fromAdminName = String(body.fromAdminName || "").trim();
+        const fromAdminEmail = String(body.fromAdminEmail || "").trim().toLowerCase();
+        const targetAdminId = String(body.targetAdminId || "").trim();
+        const targetAdminName = String(body.targetAdminName || "").trim();
+        const targetAdminEmail = String(body.targetAdminEmail || "").trim().toLowerCase();
+        const note = String(body.note || "").trim();
+
+        if (!chatId || !fromAdminId || !targetAdminId) {
+          return jsonResponse({ error: "Missing chat or target Support Admin." }, 400);
+        }
+
+        const thread = state.threads.find((t) => t.id === chatId || t.userId === chatId);
+        if (!thread) {
+          return jsonResponse({ error: "Support chat thread not found." }, 404);
+        }
+
+        const pingIso = nextMonotonicIso([thread.updatedAt]);
+        const pingBody = note
+          ? `Pinged ${targetAdminName} to handle this chat: "${note}"`
+          : `Pinged ${targetAdminName} to take over this support chat.`;
+
+        const internalMsg: SupportMessage = {
+          id: makeId("sping"),
+          chatId: thread.id,
+          senderId: fromAdminId,
+          senderName: fromAdminName || "Support Admin",
+          senderEmail: fromAdminEmail,
+          senderRole: "INTERNAL_PING",
+          body: pingBody,
+          createdAt: pingIso,
+          internalOnly: true,
+          pingTargetAdminId: targetAdminId,
+          pingTargetAdminName: targetAdminName,
+          pingTargetAdminEmail: targetAdminEmail,
+        };
+
+        thread.messages.push(internalMsg);
+        thread.assignedAdminId = targetAdminId;
+        thread.assignedAdminName = targetAdminName;
+        thread.assignedAdminEmail = targetAdminEmail;
+        thread.updatedAt = pingIso;
+
+        state.notifications.unshift({
+          id: makeId("snotif"),
+          type: "ADMIN_PING",
+          title: `${fromAdminName} pinged you on ${thread.userName}'s chat`,
+          message: note || `Please take over and assist ${thread.userName} (${thread.userEmail}).`,
+          createdAt: pingIso,
+          targetRole: "SPECIFIC_ADMIN",
+          targetUserId: targetAdminId,
+          targetEmail: targetAdminEmail,
+          chatId: thread.id,
+          readByIds: [],
+        });
+
+        await writeState(state);
+        return jsonResponse({ success: true, thread, ...state, serverTime: pingIso });
+      }
+
+      if (action === "SET_CHAT_STATUS") {
+        const chatId = String(body.chatId || "").trim();
+        const status = body.status === "RESOLVED" ? "RESOLVED" : "OPEN";
+        const thread = state.threads.find((t) => t.id === chatId || t.userId === chatId);
+        if (!thread) {
+          return jsonResponse({ error: "Chat thread not found." }, 404);
+        }
+        const statusIso = nextMonotonicIso([thread.updatedAt]);
+        thread.status = status;
+        thread.updatedAt = statusIso;
+        if (status === "RESOLVED") {
+          thread.unreadForAdmin = false;
+          thread.unreadAdminCount = 0;
+        }
+        await writeState(state);
+        return jsonResponse({ success: true, thread, ...state, serverTime: statusIso });
+      }
+
+      if (action === "CREATE_ISSUE") {
+        const title = String(body.title || "").trim();
+        const description = String(body.description || "").trim();
+        const submittedByUserName = String(body.submittedByUserName || "").trim();
+        const submittedByUserEmail = String(body.submittedByUserEmail || "").trim().toLowerCase();
+        const submittedByUserId = body.submittedByUserId ? String(body.submittedByUserId).trim() : undefined;
+        const priority = (["LOW", "MEDIUM", "HIGH", "CRITICAL"].includes(body.priority)
+          ? body.priority
+          : "HIGH") as SystemIssuePriority;
+        const createdByAdminId = String(body.createdByAdminId || "").trim();
+        const createdByAdminName = String(body.createdByAdminName || "").trim();
+        const createdByAdminEmail = String(body.createdByAdminEmail || "").trim().toLowerCase();
+        const chatId = body.chatId ? String(body.chatId).trim() : undefined;
+
+        // Mandatory field enforcement
+        if (!title || !description) {
+          return jsonResponse(
+            { error: "Mandatory fields missing: Please specify what the system issue is (title and details)." },
+            400
+          );
+        }
+        if (!submittedByUserName || !submittedByUserEmail) {
+          return jsonResponse(
+            { error: "Mandatory fields missing: Please specify the name and email of the user who submitted this issue." },
+            400
+          );
+        }
+        if (!createdByAdminId || !createdByAdminEmail) {
+          return jsonResponse(
+            { error: "Only approved Support Chat Admins can create system issue cards." },
+            403
+          );
+        }
+
+        const issueId = nextIssueId(state.issues);
+        const issue: SystemIssueCard = {
+          id: issueId,
+          title,
+          description,
+          priority,
+          status: "OPEN",
+          submittedByUserId,
+          submittedByUserName,
+          submittedByUserEmail,
+          createdByAdminId,
+          createdByAdminName: createdByAdminName || createdByAdminEmail,
+          createdByAdminEmail,
+          assignedToUserId: DANI_USER_ID,
+          assignedToUserName: DANI_NAME,
+          assignedToUserEmail: DANI_EMAIL,
+          chatId,
+          createdAt: nowIso,
+          reminderCount: 0,
+        };
+
+        state.issues.unshift(issue);
+
+        // If created from a live support chat, record an internal-only card note in the thread
+        if (chatId) {
+          const thread = state.threads.find((t) => t.id === chatId);
+          if (thread) {
+            thread.messages.push({
+              id: makeId("siss"),
+              chatId,
+              senderId: createdByAdminId,
+              senderName: createdByAdminName || "Support Admin",
+              senderEmail: createdByAdminEmail,
+              senderRole: "INTERNAL_PING",
+              body: `Created System Issue Card ${issueId} for Dani Abel (${priority}): "${title}" — Reported by ${submittedByUserName} (${submittedByUserEmail}).`,
+              createdAt: nowIso,
+              internalOnly: true,
+              linkedIssueId: issueId,
+            });
+            thread.updatedAt = nowIso;
+          }
+        }
+
+        // Immediately notify Dani Abel ONLY
+        state.notifications.unshift({
+          id: makeId("snotif"),
+          type: "SYSTEM_ISSUE_CREATED",
+          title: `New System Issue (${issueId}): ${title}`,
+          message: `Reported by ${submittedByUserName} (${submittedByUserEmail}) • Logged by ${createdByAdminName || createdByAdminEmail} • Priority: ${priority}. ${description.slice(0, 160)}`,
+          createdAt: nowIso,
+          targetRole: "DANI_ONLY",
+          targetUserId: DANI_USER_ID,
+          targetEmail: DANI_EMAIL,
+          issueId,
+          chatId,
+          readByIds: [],
+        });
+
+        await writeState(state);
+        return jsonResponse({ success: true, issue, ...state, serverTime: nowIso });
+      }
+
+      if (action === "RESOLVE_ISSUE") {
+        const issueId = String(body.issueId || "").trim();
+        const resolvedByName = String(body.resolvedByName || DANI_NAME).trim();
+        const resolvedByEmail = String(body.resolvedByEmail || "").trim().toLowerCase();
+        const resolutionNote = String(body.resolutionNote || "").trim();
+
+        if (resolvedByEmail && resolvedByEmail !== DANI_EMAIL) {
+          return jsonResponse(
+            { error: "Only Dani Abel can mark assigned System Issue Cards as resolved." },
+            403
+          );
+        }
+
+        const issue = state.issues.find((i) => i.id === issueId);
+        if (!issue) {
+          return jsonResponse({ error: "System issue card not found." }, 404);
+        }
+
+        issue.status = "RESOLVED";
+        issue.resolvedAt = nowIso;
+        issue.resolvedByName = resolvedByName || DANI_NAME;
+        issue.resolutionNote = resolutionNote || "Resolved by Dani Abel.";
+
+        // Mark Dani's notifications for this issue read so reminders stop cleanly
+        for (const n of state.notifications) {
+          if (n.issueId === issueId && !n.readByIds.includes(DANI_USER_ID)) {
+            n.readByIds.push(DANI_USER_ID);
+          }
+        }
+
+        await writeState(state);
+        return jsonResponse({ success: true, issue, ...state, serverTime: nowIso });
+      }
+
+      if (action === "MARK_NOTIFICATIONS_READ") {
+        const actorId = String(body.actorId || "").trim();
+        const ids: string[] = Array.isArray(body.notificationIds) ? body.notificationIds : [];
+        let mutated = mergedFromClient;
+        if (actorId) {
+          for (const n of state.notifications) {
+            if (ids.length === 0 || ids.includes(n.id)) {
+              if (!n.readByIds.includes(actorId)) {
+                n.readByIds.push(actorId);
+                mutated = true;
+              }
+            }
+          }
+        }
+        if (mutated) {
+          await writeState(state);
+        }
+        return jsonResponse({ success: true, ...state, serverTime: nowIso });
+      }
+
+      return jsonResponse({ error: `Unknown support chat action: ${action}` }, 400);
+    } catch (err) {
+      console.error("POST /api/support-chat error:", err);
+      return jsonResponse({ error: "Failed to process support chat request." }, 500);
+    }
+  });
 }
