@@ -3,8 +3,9 @@
 import React, { useState, useEffect, useRef } from "react";
 import { SUBJECTS } from "@/lib/data/subjects";
 import { OptionalSubjectManager, normalizeOptionalSubjectCode } from "@/lib/optionalSubjects";
+import { MAX_WEB_UPLOAD_BYTES, MAX_WEB_UPLOAD_MB } from "@/lib/knowledgeSubjectClassifier";
 import bundledCatalog from "@/lib/data/textbookCatalog.json";
-import { KnowledgeSourceEntry, Subject, SubjectCode, SubTopic } from "@/types";
+import { KnowledgeSourceEntry, Subject, SubTopic } from "@/types";
 import {
   CheckCircle2,
   ShieldCheck,
@@ -37,8 +38,23 @@ interface CloudCorpusResponse {
   missingSubjects: string[];
   textbooks: KnowledgeSourceEntry[];
   sourcesBySubject?: Record<string, KnowledgeSourceEntry[]>;
+  unassignedSources?: KnowledgeSourceEntry[];
   optionalSubjects?: Subject[];
+  liveStoreSynced?: boolean;
+  liveStoreDocumentCount?: number;
+  maxUploadMb?: number;
   updatedAt: string | null;
+}
+
+interface UploadProgressState {
+  subjectCode: string;
+  fileName: string;
+  phase: "UPLOADING" | "INDEXING";
+  percent: number;
+  uploadedMb: string;
+  totalMb: string;
+  fileIndex: number;
+  fileTotal: number;
 }
 
 const INITIAL_CORPUS: CloudCorpusResponse = {
@@ -56,6 +72,7 @@ const INITIAL_CORPUS: CloudCorpusResponse = {
     isOptional: false,
     sourceOrigin: "BUNDLED" as const,
   })),
+  unassignedSources: [],
   optionalSubjects: [],
   updatedAt: bundledCatalog.updatedAt,
 };
@@ -78,6 +95,7 @@ export default function AdminKnowledgeBasePage() {
   const [loading, setLoading] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
   const [uploadingSubject, setUploadingSubject] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<UploadProgressState | null>(null);
   const [deletingSourceId, setDeletingSourceId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [expandedChapters, setExpandedChapters] = useState<Record<string, boolean>>({});
@@ -97,11 +115,12 @@ export default function AdminKnowledgeBasePage() {
     setExpandedChapters((prev) => ({ ...prev, [code]: !prev[code] }));
   };
 
-  const loadCorpus = async () => {
+  const loadCorpus = async (forceRefresh = false) => {
     setLoading(true);
     try {
+      const kbUrl = forceRefresh ? "/api/knowledge-base?refresh=1" : "/api/knowledge-base";
       const [corpusRes, chaptersRes] = await Promise.all([
-        fetch("/api/knowledge-base", { cache: "no-store" }),
+        fetch(kbUrl, { cache: "no-store" }),
         fetch("/api/knowledge-base/chapters", { cache: "no-store" }),
       ]);
       if (corpusRes.ok) {
@@ -133,7 +152,7 @@ export default function AdminKnowledgeBasePage() {
         localStorage.removeItem("rotorcraft_custom_knowledge_chunks");
       } catch {}
     }
-    loadCorpus();
+    loadCorpus(true);
   }, []);
 
   const handleSyncAllChaptersFromPdfs = async (targetSubject: string = "ALL") => {
@@ -177,53 +196,225 @@ export default function AdminKnowledgeBasePage() {
     }
   };
 
-  const handleUploadPdfForSubject = async (subjectCode: string, file: File) => {
-    if (!file) return;
-    if (!file.name.toLowerCase().endsWith(".pdf")) {
-      setNotice({ type: "error", text: "Only PDF (.pdf) files can be uploaded as knowledge sources." });
-      return;
+  const uploadSinglePdfChunked = async (
+    subjectCode: string,
+    file: File,
+    fileIndex: number,
+    fileTotal: number
+  ): Promise<{ fileName: string; state: string }> => {
+    const totalMb = (file.size / (1024 * 1024)).toFixed(1);
+    setUploadProgress({
+      subjectCode,
+      fileName: file.name,
+      phase: "UPLOADING",
+      percent: 0,
+      uploadedMb: "0.0",
+      totalMb,
+      fileIndex,
+      fileTotal,
+    });
+
+    // 1. Initialize Google Gemini Resumable Upload session on server
+    const initRes = await fetch("/api/knowledge-base/upload", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "init",
+        subjectCode,
+        fileName: file.name,
+        fileSizeBytes: file.size,
+      }),
+    });
+    const initData = await initRes.json().catch(() => ({}));
+    if (!initRes.ok || initData.error || !initData.uploadToken) {
+      throw new Error(initData.error || `Failed to start upload for "${file.name}".`);
     }
-    // Vercel Serverless Request Body limit (~4.5 MB): guide user cleanly for huge PDFs
-    if (file.size > 4.2 * 1024 * 1024) {
-      setNotice({
-        type: "error",
-        text: `"${file.name}" is ${(file.size / (1024 * 1024)).toFixed(1)} MB (over the 4 MB browser upload limit). Drop it into your textbooks folder prefixed with "${subjectCode} - " and run: node scripts/ingest_sacaa_textbooks.mjs --subject ${subjectCode}`,
+
+    const { uploadToken, uploadMode, chunkSize, directUploadUrl } = initData as {
+      uploadToken: string;
+      uploadMode: "proxy" | "direct";
+      chunkSize: number;
+      directUploadUrl?: string;
+    };
+
+    let finalOpName: string | null = null;
+    let finalDone = false;
+    let finalEntryId: string | undefined;
+
+    // 2. Upload file in chunks (<= 3 MiB each in proxy mode — always under Vercel's 4.5 MB limit!)
+    const effectiveChunkSize = Math.max(256 * 1024, Number(chunkSize) || 3 * 1024 * 1024);
+    let offset = 0;
+
+    while (offset < file.size) {
+      const end = Math.min(offset + effectiveChunkSize, file.size);
+      const isFinal = end >= file.size;
+      const chunkBlob = file.slice(offset, end);
+
+      if (uploadMode === "direct" && directUploadUrl) {
+        const directRes = await fetch(directUploadUrl, {
+          method: "POST",
+          headers: {
+            "X-Goog-Upload-Offset": String(offset),
+            "X-Goog-Upload-Command": isFinal ? "upload, finalize" : "upload",
+          },
+          body: chunkBlob,
+        });
+        if (!directRes.ok) {
+          const errText = await directRes.text().catch(() => "");
+          throw new Error(
+            `Direct upload failed (HTTP ${directRes.status}): ${errText.slice(0, 200) || "Network error"}`
+          );
+        }
+        if (isFinal) {
+          const opJson = await directRes.json().catch(() => ({}));
+          if (opJson?.error) {
+            throw new Error(opJson.error?.message || "Gemini indexing error.");
+          }
+          finalOpName = typeof opJson?.name === "string" ? opJson.name : null;
+          finalDone = Boolean(opJson?.done);
+          const regRes = await fetch("/api/knowledge-base/upload", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "register_direct",
+              uploadToken,
+              operationName: finalOpName,
+              done: finalDone,
+              documentName:
+                opJson?.response?.documentName || opJson?.metadata?.documentName || null,
+            }),
+          });
+          const regData = await regRes.json().catch(() => ({}));
+          if (!regRes.ok || regData.error) {
+            throw new Error(regData.error || "Uploaded PDF but failed to register metadata.");
+          }
+          finalEntryId = regData?.entry?.id;
+        }
+      } else {
+        const chunkRes = await fetch("/api/knowledge-base/upload", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/octet-stream",
+            "x-upload-token": uploadToken,
+            "x-chunk-offset": String(offset),
+            "x-is-final": isFinal ? "true" : "false",
+          },
+          body: chunkBlob,
+        });
+        const chunkData = await chunkRes.json().catch(() => ({}));
+        if (!chunkRes.ok || chunkData.error) {
+          throw new Error(
+            chunkData.error || `Chunk upload failed at ${(offset / (1024 * 1024)).toFixed(1)} MB.`
+          );
+        }
+        if (isFinal) {
+          finalOpName = chunkData.operationName || null;
+          finalDone = Boolean(chunkData.done);
+          finalEntryId = chunkData?.entry?.id;
+        }
+      }
+
+      offset = end;
+      const pct = Math.min(100, Math.round((offset / file.size) * 100));
+      setUploadProgress({
+        subjectCode,
+        fileName: file.name,
+        phase: isFinal ? "INDEXING" : "UPLOADING",
+        percent: pct,
+        uploadedMb: (offset / (1024 * 1024)).toFixed(1),
+        totalMb,
+        fileIndex,
+        fileTotal,
       });
-      return;
+    }
+
+    // 3. Poll Gemini indexing operation cleanly (fast short requests, never hits serverless timeouts!)
+    if (!finalDone && finalOpName) {
+      const pollStart = Date.now();
+      while (Date.now() - pollStart < 90_000) {
+        await new Promise((r) => setTimeout(r, 2500));
+        const pollRes = await fetch("/api/knowledge-base/upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "poll",
+            operationName: finalOpName,
+            entryId: finalEntryId,
+          }),
+        });
+        const pollData = await pollRes.json().catch(() => ({}));
+        if (pollData?.error) {
+          throw new Error(pollData.error);
+        }
+        if (pollData?.done) {
+          finalDone = true;
+          break;
+        }
+      }
+    }
+
+    return { fileName: file.name, state: finalDone ? "ACTIVE" : "INDEXING" };
+  };
+
+  const handleUploadPdfsForSubject = async (subjectCode: string, fileList: FileList | File[]) => {
+    const files = Array.from(fileList || []);
+    if (files.length === 0) return;
+
+    for (const file of files) {
+      if (!file.name.toLowerCase().endsWith(".pdf")) {
+        setNotice({
+          type: "error",
+          text: `"${file.name}" is not a PDF. Only PDF (.pdf) files can be uploaded as knowledge sources.`,
+        });
+        return;
+      }
+      if (file.size === 0) {
+        setNotice({ type: "error", text: `"${file.name}" is empty (0 bytes).` });
+        return;
+      }
+      if (file.size > MAX_WEB_UPLOAD_BYTES) {
+        setNotice({
+          type: "error",
+          text: `"${file.name}" is ${(file.size / (1024 * 1024)).toFixed(1)} MB (over the ${MAX_WEB_UPLOAD_MB} MB web upload limit). Drop it into your textbooks folder prefixed with "${subjectCode} - " and run: node scripts/ingest_sacaa_textbooks.mjs --subject ${subjectCode}`,
+        });
+        return;
+      }
     }
 
     setUploadingSubject(subjectCode);
     setNotice(null);
+    const uploadedResults: Array<{ fileName: string; state: string }> = [];
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("subjectCode", subjectCode);
-
-      const res = await fetch("/api/knowledge-base", {
-        method: "POST",
-        body: formData,
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.error) {
-        setNotice({
-          type: "error",
-          text: data.error || "Could not upload and index this PDF.",
-        });
-        return;
+      for (let i = 0; i < files.length; i++) {
+        const res = await uploadSinglePdfChunked(subjectCode, files[i], i + 1, files.length);
+        uploadedResults.push(res);
       }
 
-      await loadCorpus();
+      await loadCorpus(true);
+      const stillIndexing = uploadedResults.some((r) => r.state === "INDEXING");
+      const names =
+        uploadedResults.length === 1
+          ? `"${uploadedResults[0].fileName}"`
+          : `${uploadedResults.length} PDFs (${uploadedResults.map((r) => r.fileName).join(", ")})`;
       setNotice({
         type: "success",
-        text: `Uploaded & indexed "${file.name}" into ${subjectCode}. Both the RAG Ground Tutor and Question Generator now search it alongside all other PDFs for ${subjectCode}.`,
+        text: stillIndexing
+          ? `Uploaded ${names} into ${subjectCode}. Gemini File Search is finishing background indexing — click Refresh in a few seconds to confirm ACTIVE status.`
+          : `Uploaded & indexed ${names} into ${subjectCode}. Both the RAG Ground Tutor and Question Generator now search it alongside all other PDFs for ${subjectCode}.`,
       });
     } catch (err: any) {
+      if (uploadedResults.length > 0) {
+        await loadCorpus(true);
+      }
       setNotice({
         type: "error",
-        text: err?.message || "Upload failed. For large PDFs, use scripts/ingest_sacaa_textbooks.mjs.",
+        text:
+          err?.message ||
+          `Upload failed. For PDFs larger than ${MAX_WEB_UPLOAD_MB} MB, use scripts/ingest_sacaa_textbooks.mjs.`,
       });
     } finally {
       setUploadingSubject(null);
+      setUploadProgress(null);
     }
   };
 
@@ -246,7 +437,7 @@ export default function AdminKnowledgeBasePage() {
         setNotice({ type: "error", text: data.error || "Could not remove PDF source." });
         return;
       }
-      await loadCorpus();
+      await loadCorpus(true);
       setNotice({ type: "success", text: `Removed "${entry.fileName}" from ${entry.subjectCode}.` });
     } catch (err: any) {
       setNotice({ type: "error", text: err?.message || "Network error removing PDF source." });
@@ -423,6 +614,14 @@ export default function AdminKnowledgeBasePage() {
               {sources.map((src, sIdx) => {
                 const srcKey = src.id || src.documentName || `${subj.code}_${sIdx}`;
                 const isDeleting = deletingSourceId === srcKey;
+                const originLabel =
+                  src.sourceOrigin === "UPLOADED"
+                    ? "Web Upload"
+                    : src.sourceOrigin === "GEMINI_LIVE"
+                    ? "Cloud Store (Synced)"
+                    : "Primary Corpus";
+                const canDelete =
+                  src.sourceOrigin === "UPLOADED" || src.sourceOrigin === "GEMINI_LIVE";
                 return (
                   <div
                     key={srcKey}
@@ -435,17 +634,26 @@ export default function AdminKnowledgeBasePage() {
                           {src.fileName}
                         </span>
                       </div>
-                      <div className="text-[10px] text-slate-500 font-mono mt-0.5">
-                        {(src.fileSizeBytes / (1024 * 1024)).toFixed(1)} MB •{" "}
-                        {src.sourceOrigin === "UPLOADED" ? "Uploaded" : "Primary Corpus"}
+                      <div className="text-[10px] text-slate-500 font-mono mt-0.5 flex items-center gap-1.5 flex-wrap">
+                        <span>
+                          {src.fileSizeBytes > 0
+                            ? `${(src.fileSizeBytes / (1024 * 1024)).toFixed(1)} MB`
+                            : "Cloud PDF"}{" "}
+                          • {originLabel}
+                        </span>
+                        {src.state === "INDEXING" && (
+                          <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 font-bold">
+                            INDEXING
+                          </span>
+                        )}
                       </div>
                     </div>
-                    {src.sourceOrigin === "UPLOADED" && (
+                    {canDelete && (
                       <button
                         type="button"
                         disabled={isDeleting}
                         onClick={() => handleDeleteUploadedSource(src)}
-                        title="Remove this uploaded PDF source"
+                        title="Remove this PDF source from the cloud knowledge store"
                         className="p-1 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer disabled:opacity-40"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -457,11 +665,49 @@ export default function AdminKnowledgeBasePage() {
             </div>
           ) : (
             <p className="text-[11px] text-slate-500">
-              No PDF knowledge sources attached yet for {subj.code}. Upload one or more PDFs below.
+              No PDF knowledge sources attached yet for {subj.code}. Upload one or more PDFs below (up to {MAX_WEB_UPLOAD_MB} MB each).
             </p>
           )}
 
-          {/* Add Another PDF Button (Multi-PDF Support) */}
+          {/* Live Chunked Upload Progress Bar */}
+          {isUploadingThis && uploadProgress && uploadProgress.subjectCode === subj.code && (
+            <div className="p-2.5 rounded-lg bg-cyan-50/80 dark:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-800 space-y-1.5 text-[10px]">
+              <div className="flex items-center justify-between gap-2 font-mono font-bold text-cyan-900 dark:text-cyan-200">
+                <span className="truncate" title={uploadProgress.fileName}>
+                  {uploadProgress.fileTotal > 1
+                    ? `[${uploadProgress.fileIndex}/${uploadProgress.fileTotal}] `
+                    : ""}
+                  {uploadProgress.fileName}
+                </span>
+                <span className="flex-shrink-0">
+                  {uploadProgress.phase === "INDEXING"
+                    ? "Indexing..."
+                    : `${uploadProgress.percent}%`}
+                </span>
+              </div>
+              <div className="w-full h-1.5 rounded-full bg-cyan-200/70 dark:bg-cyan-900 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    uploadProgress.phase === "INDEXING"
+                      ? "bg-emerald-500 animate-pulse w-full"
+                      : "bg-cyan-600"
+                  }`}
+                  style={
+                    uploadProgress.phase === "INDEXING"
+                      ? undefined
+                      : { width: `${Math.max(4, uploadProgress.percent)}%` }
+                  }
+                />
+              </div>
+              <div className="text-cyan-800/80 dark:text-cyan-300/80 font-mono">
+                {uploadProgress.phase === "INDEXING"
+                  ? "Uploaded to Gemini — extracting & indexing textbook passages..."
+                  : `Uploading ${uploadProgress.uploadedMb} / ${uploadProgress.totalMb} MB...`}
+              </div>
+            </div>
+          )}
+
+          {/* Add Another PDF Button (Multi-PDF Support up to 40 MB) */}
           <div className="flex items-center gap-2 pt-1">
             <input
               ref={(el) => {
@@ -469,28 +715,31 @@ export default function AdminKnowledgeBasePage() {
               }}
               type="file"
               accept="application/pdf,.pdf"
+              multiple
               className="hidden"
               onChange={(e) => {
-                const file = e.target.files?.[0];
+                const selectedFiles = e.target.files ? Array.from(e.target.files) : [];
                 e.target.value = "";
-                if (file) {
-                  handleUploadPdfForSubject(subj.code, file);
+                if (selectedFiles.length > 0) {
+                  handleUploadPdfsForSubject(subj.code, selectedFiles);
                 }
               }}
             />
             <button
               type="button"
-              disabled={isUploadingThis}
+              disabled={Boolean(uploadingSubject)}
               onClick={() => fileInputRefs.current[subj.code]?.click()}
               className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-dashed border-cyan-400 dark:border-cyan-700 bg-white/80 dark:bg-slate-900/60 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 text-cyan-800 dark:text-cyan-300 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
             >
               <Upload className={`w-3.5 h-3.5 ${isUploadingThis ? "animate-bounce" : ""}`} />
               <span>
                 {isUploadingThis
-                  ? "Uploading & Indexing PDF..."
+                  ? uploadProgress?.phase === "INDEXING"
+                    ? "Indexing PDF..."
+                    : `Uploading (${uploadProgress?.percent ?? 0}%)...`
                   : sources.length > 0
-                  ? "Add Another PDF Source"
-                  : "Upload PDF Source"}
+                  ? `Add PDF Source (Max ${MAX_WEB_UPLOAD_MB} MB)`
+                  : `Upload PDF Source (Max ${MAX_WEB_UPLOAD_MB} MB)`}
               </span>
             </button>
             {isLoaded && (
@@ -554,10 +803,14 @@ export default function AdminKnowledgeBasePage() {
         <div>
           <div className="flex flex-wrap items-center gap-2 mb-1">
             <span className="font-mono text-xs font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded uppercase tracking-wider">
-              {corpus?.configured ? "Live File Search Store Connected" : "Store Status"}
+              {corpus?.configured
+                ? corpus?.liveStoreSynced
+                  ? "Live Cloud Store Synced"
+                  : "Live File Search Store Connected"
+                : "Store Status"}
             </span>
             <span className="font-mono text-xs font-bold text-indigo-900 bg-cyan-100 px-2 py-0.5 rounded uppercase tracking-wider">
-              Multi-PDF Per Subject • Rotary Only
+              Multi-PDF • Up to {MAX_WEB_UPLOAD_MB} MB Web Upload
             </span>
             <span className="text-xs font-semibold text-cyan-700">
               {totalPdfCount} PDFs • {totalChaptersCount} Chapters Mapped
@@ -567,7 +820,7 @@ export default function AdminKnowledgeBasePage() {
             SACAA PPL(H) &amp; Optional Knowledge Library
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Attach multiple PDF knowledge sources to each of the 8 mandatory SACAA subjects, or create optional non-mandatory subjects (Practice Mode &amp; RAG Ground Tutor only — excluded from Readiness % and the SACAA Sign-Off Sheet).
+            Attach multiple PDF knowledge sources (up to {MAX_WEB_UPLOAD_MB} MB each directly from your browser) to each of the 8 mandatory SACAA subjects, or create optional non-mandatory subjects (Practice Mode &amp; RAG Ground Tutor only — excluded from Readiness % and the SACAA Sign-Off Sheet).
           </p>
         </div>
 
@@ -591,11 +844,11 @@ export default function AdminKnowledgeBasePage() {
 
           <button
             type="button"
-            onClick={loadCorpus}
+            onClick={() => loadCorpus(true)}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 text-slate-700 dark:text-slate-200 font-bold text-xs shadow-xs cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-            <span>Refresh</span>
+            <span>Refresh Store</span>
           </button>
         </div>
       </div>
@@ -799,18 +1052,71 @@ export default function AdminKnowledgeBasePage() {
         )}
       </div>
 
-      {/* CLI Instructions for Large (>4 MB) Multi-PDF Batch Uploads */}
+      {/* Section 3: Unassigned / Other Cloud Store Sources (only shown if any live store doc has an unrecognized code) */}
+      {Array.isArray(corpus?.unassignedSources) && corpus.unassignedSources.length > 0 && (
+        <div className="bg-amber-50/70 dark:bg-amber-950/20 rounded-2xl border border-amber-300 dark:border-amber-800 p-6 shadow-card space-y-3">
+          <div className="flex items-center gap-2 text-amber-900 dark:text-amber-300 font-bold text-sm">
+            <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0" />
+            <span>
+              Unassigned Cloud Store PDFs ({corpus.unassignedSources.length})
+            </span>
+          </div>
+          <p className="text-xs text-amber-900/80 dark:text-amber-200/80">
+            These PDFs exist in your Gemini File Search Store under a subject code that does not match one of the 8 mandatory SACAA subjects or an existing optional subject. Create an optional subject with the matching code above, or remove and re-upload under the target subject card.
+          </p>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {corpus.unassignedSources.map((src, idx) => {
+              const srcKey = src.id || src.documentName || `unassigned_${idx}`;
+              const isDeleting = deletingSourceId === srcKey;
+              return (
+                <div
+                  key={srcKey}
+                  className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 flex items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900">
+                        {src.subjectCode}
+                      </span>
+                      <span className="truncate font-semibold text-slate-800 dark:text-slate-100" title={src.fileName}>
+                        {src.fileName}
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-slate-500 font-mono mt-0.5">
+                      {src.fileSizeBytes > 0
+                        ? `${(src.fileSizeBytes / (1024 * 1024)).toFixed(1)} MB`
+                        : "Cloud PDF"}{" "}
+                      • Cloud Store
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isDeleting}
+                    onClick={() => handleDeleteUploadedSource(src)}
+                    title="Remove this PDF from the cloud store"
+                    className="p-1 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer disabled:opacity-40"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* CLI Instructions for Very Large (>40 MB) or Bulk Folder Ingestion */}
       <div className="bg-indigo-950 text-white rounded-2xl p-6 shadow-card space-y-3">
         <div className="flex items-center gap-2 text-cyan-400 font-bold text-xs uppercase tracking-wider">
           <Terminal className="w-4 h-4" />
-          <span>Uploading Large (&gt;4 MB) Multi-PDF Textbooks &amp; Supplements via CLI</span>
+          <span>Uploading Very Large (&gt;{MAX_WEB_UPLOAD_MB} MB) PDFs or Syncing Local Textbook Folder via CLI</span>
         </div>
         <p className="text-xs text-slate-300 leading-relaxed">
-          PDFs up to <strong>4 MB</strong> can be uploaded directly on any subject card above. For large textbooks (10–60 MB), place one or more PDFs into{" "}
+          PDFs up to <strong>{MAX_WEB_UPLOAD_MB} MB</strong> can be uploaded directly on any subject card above (multi-file chunked upload supported). For files larger than <strong>{MAX_WEB_UPLOAD_MB} MB</strong> or bulk local folder ingestion, place your PDFs into{" "}
           <code className="px-1.5 py-0.5 rounded bg-indigo-900 text-cyan-300 font-mono">
             C:\Users\vande\Downloads\SAACA_Textbooks
           </code>{" "}
-          prefixed with the subject code (e.g.{" "}
+          (or a subject subfolder / prefixed with the subject code, e.g.{" "}
           <code className="px-1.5 py-0.5 rounded bg-indigo-900 text-cyan-300 font-mono">
             NAV_H - AIP Supplement.pdf
           </code>{" "}
@@ -818,7 +1124,7 @@ export default function AdminKnowledgeBasePage() {
           <code className="px-1.5 py-0.5 rounded bg-indigo-900 text-cyan-300 font-mono">
             R44_POH - Flight Manual.pdf
           </code>
-          ) and run{" "}
+          ), run{" "}
           <code className="px-1.5 py-0.5 rounded bg-indigo-900 text-cyan-300 font-mono">
             node scripts/ingest_sacaa_textbooks.mjs
           </code>{" "}
@@ -826,7 +1132,7 @@ export default function AdminKnowledgeBasePage() {
           <code className="px-1.5 py-0.5 rounded bg-indigo-900 text-cyan-300 font-mono">
             node scripts/ingest_sacaa_textbooks.mjs &quot;C:\folder&quot; --subject R44_POH
           </code>
-          ). Multiple PDFs per subject are indexed side-by-side without overwriting existing ones.
+          ), and then click <strong>Refresh Store</strong> above to pull the newly indexed cloud sources into the live portal immediately.
         </p>
       </div>
     </div>

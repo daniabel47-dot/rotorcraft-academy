@@ -47,7 +47,7 @@ export interface KnowledgeSourceEntry {
   state?: string;
   indexedAt?: string;
   isOptional?: boolean;
-  sourceOrigin?: 'BUNDLED' | 'UPLOADED';
+  sourceOrigin?: 'BUNDLED' | 'UPLOADED' | 'GEMINI_LIVE';
 }
 
 export interface QuestionOption {

@@ -3,14 +3,17 @@ import { GoogleGenAI } from "@google/genai";
 import { getGeminiConfig } from "@/lib/geminiRagTutor";
 import {
   findSubjectServer,
+  invalidateLiveGeminiStoreCache,
   loadMergedKnowledgeCatalog,
   loadUploadedKnowledgeSources,
   saveUploadedKnowledgeSources,
 } from "@/lib/knowledgeCatalogServer";
 import { isMandatorySubjectCode } from "@/lib/data/subjects";
+import { MAX_WEB_UPLOAD_BYTES, MAX_WEB_UPLOAD_MB, toAsciiSafe } from "@/lib/knowledgeSubjectClassifier";
 import { KnowledgeSourceEntry } from "@/types";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
@@ -18,19 +21,15 @@ const NO_STORE_HEADERS = {
   Expires: "0",
 };
 
-function toAscii(str: string): string {
-  return String(str || "")
-    .replace(/[\u2013\u2014]/g, "-")
-    .replace(/[^\x20-\x7E]/g, "");
-}
-
 function jsonResponse(payload: unknown, status = 200) {
   return NextResponse.json(payload, { status, headers: NO_STORE_HEADERS });
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const url = new URL(request.url);
+  const forceRefresh = url.searchParams.get("refresh") === "1" || url.searchParams.get("refresh") === "true";
   const { configured, hasApiKey, hasStoreName, storeName } = getGeminiConfig();
-  const catalog = await loadMergedKnowledgeCatalog();
+  const catalog = await loadMergedKnowledgeCatalog({ forceRefresh });
 
   return jsonResponse({
     configured,
@@ -44,7 +43,11 @@ export async function GET() {
     missingSubjects: catalog.missingSubjects,
     textbooks: catalog.textbooks,
     sourcesBySubject: catalog.sourcesBySubject,
+    unassignedSources: catalog.unassignedSources,
     optionalSubjects: catalog.optionalSubjects,
+    liveStoreSynced: catalog.liveStoreSynced,
+    liveStoreDocumentCount: catalog.liveStoreDocumentCount,
+    maxUploadMb: MAX_WEB_UPLOAD_MB,
     updatedAt: catalog.updatedAt,
   });
 }
@@ -53,6 +56,7 @@ export async function POST(request: Request) {
   const contentType = request.headers.get("content-type") || "";
 
   // 1. Multipart FormData: Direct PDF upload to Gemini File Search Store (supports multiple PDFs per subject!)
+  // Note: For PDFs larger than 3 MB (up to 40 MB), the Admin UI uses the chunked resumable endpoint /api/knowledge-base/upload.
   if (contentType.includes("multipart/form-data")) {
     try {
       const { configured, apiKey, storeName } = getGeminiConfig();
@@ -89,10 +93,18 @@ export async function POST(request: Request) {
       if (fileSizeBytes === 0) {
         return jsonResponse({ error: "Uploaded PDF file is empty." }, 400);
       }
+      if (fileSizeBytes > MAX_WEB_UPLOAD_BYTES) {
+        return jsonResponse(
+          {
+            error: `"${fileName}" exceeds the ${MAX_WEB_UPLOAD_MB} MB web upload limit. For files larger than ${MAX_WEB_UPLOAD_MB} MB, run node scripts/ingest_sacaa_textbooks.mjs.`,
+          },
+          413
+        );
+      }
 
-      const baseStem = toAscii(fileName.replace(/\.pdf$/i, "").trim());
+      const baseStem = toAsciiSafe(fileName.replace(/\.pdf$/i, "").trim());
       const isOptional = !isMandatorySubjectCode(subjectCode);
-      const displayName = toAscii(
+      const displayName = toAsciiSafe(
         customLabel ||
           `${subjectCode} - ${baseStem} (${isOptional ? "Optional Reference PDF" : "SACAA PPL-H Source"})`
       );
@@ -112,7 +124,7 @@ export async function POST(request: Request) {
               key: "curriculum",
               stringValue: isOptional ? "OPTIONAL_SUPPLEMENTAL" : "SACAA_PPL_H",
             },
-            { key: "source_file", stringValue: toAscii(fileName) },
+            { key: "source_file", stringValue: toAsciiSafe(fileName) },
           ],
         },
       });
@@ -156,12 +168,13 @@ export async function POST(request: Request) {
       ];
       await saveUploadedKnowledgeSources(next);
 
-      const catalog = await loadMergedKnowledgeCatalog();
+      const catalog = await loadMergedKnowledgeCatalog({ forceRefresh: true });
       return jsonResponse({
         success: true,
         source: newEntry,
         textbooks: catalog.textbooks,
         sourcesBySubject: catalog.sourcesBySubject,
+        unassignedSources: catalog.unassignedSources,
         indexedSubjects: catalog.indexedSubjects,
         indexedMandatorySubjects: catalog.indexedMandatorySubjects,
         missingSubjects: catalog.missingSubjects,
@@ -173,34 +186,36 @@ export async function POST(request: Request) {
         {
           error:
             err?.message ||
-            "Failed to upload PDF knowledge source. For PDFs larger than 4 MB, run node scripts/ingest_sacaa_textbooks.mjs.",
+            `Failed to upload PDF knowledge source. For PDFs larger than ${MAX_WEB_UPLOAD_MB} MB, run node scripts/ingest_sacaa_textbooks.mjs.`,
         },
         500
       );
     }
   }
 
-  // 2. JSON Actions: delete an uploaded source
+  // 2. JSON Actions: delete an uploaded or live-synced cloud store source
   try {
     const body = await request.json();
     if (body?.action === "delete_source") {
       const id = String(body.id || "");
       const documentName = String(body.documentName || "");
       const existing = await loadUploadedKnowledgeSources();
-      const target = existing.find(
+      const targetUploaded = existing.find(
         (e) => (id && e.id === id) || (documentName && e.documentName === documentName)
       );
-      if (!target) {
+      const targetDocumentName = targetUploaded?.documentName || documentName;
+
+      if (!targetUploaded && !targetDocumentName) {
         return jsonResponse({ error: "Uploaded PDF source not found." }, 404);
       }
 
-      if (target.documentName) {
+      if (targetDocumentName) {
         try {
           const { apiKey } = getGeminiConfig();
           if (apiKey) {
             const ai = new GoogleGenAI({ apiKey });
             await ai.fileSearchStores.documents.delete({
-              name: target.documentName,
+              name: targetDocumentName,
               config: { force: true },
             });
           }
@@ -209,13 +224,19 @@ export async function POST(request: Request) {
         }
       }
 
-      const next = existing.filter((e) => e !== target);
-      await saveUploadedKnowledgeSources(next);
-      const catalog = await loadMergedKnowledgeCatalog();
+      if (targetUploaded) {
+        const next = existing.filter((e) => e !== targetUploaded);
+        await saveUploadedKnowledgeSources(next);
+      } else {
+        invalidateLiveGeminiStoreCache();
+      }
+
+      const catalog = await loadMergedKnowledgeCatalog({ forceRefresh: true });
       return jsonResponse({
         success: true,
         textbooks: catalog.textbooks,
         sourcesBySubject: catalog.sourcesBySubject,
+        unassignedSources: catalog.unassignedSources,
         indexedSubjects: catalog.indexedSubjects,
         indexedMandatorySubjects: catalog.indexedMandatorySubjects,
         missingSubjects: catalog.missingSubjects,
