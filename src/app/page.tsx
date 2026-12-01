@@ -693,7 +693,7 @@ export default function HomePage() {
                   })}
                 </div>
 
-                {/* Practice Mode Rationale & Textbook Citation Display */}
+                {/* Practice Mode Explanation Display */}
                 {simulatorMode === "PRACTICE" && isAnswerSubmitted[currentQIndex] && (() => {
                   const correctOpt = currentQ.options.find((o) => o.is_correct);
                   const chosenOpt = currentQ.options.find((o) => o.option_id === selectedOptions[currentQIndex]);
@@ -702,22 +702,16 @@ export default function HomePage() {
                     <div className="p-3.5 rounded-xl bg-cyan-50/80 dark:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-800 text-xs text-cyan-950 dark:text-cyan-200 animate-fadeIn space-y-2">
                       <div>
                         <strong className="block mb-1 text-[11px] uppercase tracking-wider text-cyan-800 dark:text-cyan-300">
-                          Verified Explanation ({currentQ.syllabus_reference}):
+                          Verified Explanation:
                         </strong>
                         <p className="leading-relaxed">
-                          {correctOpt?.explanation || "See the SACAA textbook reference above for the verified rule."}
+                          {correctOpt?.explanation || "Review the correct option above."}
                         </p>
                       </div>
                       {showChosenMismatch && (
                         <p className="text-[11px] text-red-800 dark:text-red-300 leading-relaxed pt-1.5 border-t border-cyan-200/70 dark:border-cyan-800/70">
                           <strong>Why Option {chosenOpt.option_id} is incorrect:</strong> {chosenOpt.explanation}
                         </p>
-                      )}
-                      {currentQ.source_quote && (
-                        <blockquote className="text-[11px] italic text-slate-700 dark:text-slate-300 pl-2.5 border-l-2 border-cyan-500">
-                          &ldquo;{currentQ.source_quote}&rdquo;
-                          {currentQ.source_page ? ` (p. ${currentQ.source_page})` : ""}
-                        </blockquote>
                       )}
                     </div>
                   );

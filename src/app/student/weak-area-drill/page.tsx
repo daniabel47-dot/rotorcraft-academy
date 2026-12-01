@@ -7,6 +7,8 @@ import { QuestionCard } from "@/components/exam/QuestionCard";
 import { AiTutorDrawer } from "@/components/tutor/AiTutorDrawer";
 import { ExamResultModal } from "@/components/exam/ExamResultModal";
 import { UnansweredWarningModal } from "@/components/exam/UnansweredWarningModal";
+import { FlagQuestionModal } from "@/components/exam/FlagQuestionModal";
+import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
 import { Question, SubTopicPerformance, TestSession } from "@/types";
 import { TelemetryManager } from "@/lib/telemetry";
 import { ProfileManager } from "@/lib/profileManager";
@@ -24,7 +26,9 @@ import {
   ChevronDown,
   ChevronUp,
   Check,
-  Ban
+  Ban,
+  Bookmark,
+  X
 } from "lucide-react";
 import { formatScoreBg, shuffleQuestionsWithOptions } from "@/lib/utils";
 
@@ -38,6 +42,15 @@ export default function WeakAreaDrillPage() {
   const [aiTutorOpen, setAiTutorOpen] = useState(false);
   const [isListExpanded, setIsListExpanded] = useState(false);
   const [showUnansweredWarning, setShowUnansweredWarning] = useState(false);
+  const [isFlagModalOpen, setIsFlagModalOpen] = useState(false);
+  const [flagNotification, setFlagNotification] = useState<string | null>(null);
+  const [flaggedQuestions, setFlaggedQuestions] = useState<Set<string>>(() => {
+    try {
+      return new Set(FlaggedQuestionManager.getPendingFlags().map((f) => f.question_id));
+    } catch {
+      return new Set();
+    }
+  });
 
   const [weakTopics, setWeakTopics] = useState<SubTopicPerformance[]>([]);
 
@@ -164,6 +177,37 @@ export default function WeakAreaDrillPage() {
 
   const handleNextQuestion = () => {
     setCurrentIndex((prev) => Math.min(drillQuestions.length - 1, prev + 1));
+  };
+
+  const handleConfirmFlag = (reasonText: string) => {
+    if (!currentQuestion) return;
+    const activeProfile = ProfileManager.getProfile();
+    FlaggedQuestionManager.flagQuestion({
+      question: currentQuestion,
+      reason: reasonText,
+      user: {
+        id: activeProfile.id,
+        name: activeProfile.name,
+        email: activeProfile.email,
+      },
+      mode: "WEAK_AREA_DRILL",
+    });
+    setFlaggedQuestions((prev) => new Set(prev).add(currentQuestion.question_id));
+    setFlagNotification(
+      `Question ${currentQuestion.question_id} has been flagged for admin review.`
+    );
+    setTimeout(() => setFlagNotification(null), 5000);
+  };
+
+  const handleUnflagCurrentQuestion = () => {
+    if (!currentQuestion) return;
+    FlaggedQuestionManager.unflagQuestion(currentQuestion.question_id);
+    setFlaggedQuestions((prev) => {
+      const next = new Set(prev);
+      next.delete(currentQuestion.question_id);
+      return next;
+    });
+    setFlagNotification(null);
   };
 
   // Score
@@ -482,6 +526,23 @@ export default function WeakAreaDrillPage() {
       {/* Question Card with Free Selection & Submit Answer Button */}
       {currentQuestion && (
         <div className="space-y-4">
+          {flagNotification && (
+            <div className="p-3.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-950 dark:text-amber-200 text-xs font-semibold flex items-center justify-between gap-3 animate-fadeIn">
+              <div className="flex items-center gap-2">
+                <Bookmark className="w-4 h-4 text-amber-600 dark:text-amber-400 fill-amber-600 flex-shrink-0" />
+                <span>{flagNotification}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFlagNotification(null)}
+                className="text-amber-700 dark:text-amber-300 hover:text-amber-950 cursor-pointer p-0.5"
+                title="Dismiss"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
           <QuestionCard
             question={currentQuestion}
             selectedOptionId={answers[currentQuestion.question_id] || null}
@@ -491,6 +552,11 @@ export default function WeakAreaDrillPage() {
             onResetAnswer={handleResetAnswer}
             onNextQuestion={currentIndex < drillQuestions.length - 1 ? handleNextQuestion : undefined}
             showImmediateFeedback={true}
+            isFlaggedForReview={
+              flaggedQuestions.has(currentQuestion.question_id) ||
+              FlaggedQuestionManager.isQuestionFlagged(currentQuestion.question_id)
+            }
+            onToggleFlag={() => setIsFlagModalOpen(true)}
             onOpenAiTutor={() => setAiTutorOpen(true)}
             questionNumber={currentIndex + 1}
             totalQuestions={drillQuestions.length}
@@ -537,6 +603,26 @@ export default function WeakAreaDrillPage() {
         onReviewUnanswered={handleReviewUnanswered}
         onSubmitAnyway={handleConfirmSubmitAnyway}
         onClose={() => setShowUnansweredWarning(false)}
+      />
+
+      {/* Flag Question Modal */}
+      <FlagQuestionModal
+        isOpen={isFlagModalOpen}
+        question={currentQuestion || null}
+        existingReason={
+          currentQuestion
+            ? FlaggedQuestionManager.getFlagForQuestion(currentQuestion.question_id)?.reason || ""
+            : ""
+        }
+        isCurrentlyFlagged={
+          currentQuestion
+            ? flaggedQuestions.has(currentQuestion.question_id) ||
+              FlaggedQuestionManager.isQuestionFlagged(currentQuestion.question_id)
+            : false
+        }
+        onClose={() => setIsFlagModalOpen(false)}
+        onSubmitFlag={handleConfirmFlag}
+        onUnflag={handleUnflagCurrentQuestion}
       />
 
       {/* RAG AI Ground Tutor Slide-Over Drawer */}

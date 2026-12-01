@@ -4,7 +4,8 @@ import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
 import { SUBJECTS } from "@/lib/data/subjects";
-import { Question, SubjectCode, QuestionOption, UserProfile, SubTopic } from "@/types";
+import { OptionalSubjectManager } from "@/lib/optionalSubjects";
+import { Question, Subject, SubjectCode, QuestionOption, UserProfile, SubTopic } from "@/types";
 import { QuestionBankManager } from "@/lib/questionBank";
 import { UserManager } from "@/lib/userManager";
 import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
@@ -38,6 +39,8 @@ import {
 
 export default function AdminQuestionsPage() {
   const [questions, setQuestions] = useState<Question[]>([]);
+  const [optionalSubjects, setOptionalSubjects] = useState<Subject[]>([]);
+  const allSubjects: Subject[] = [...SUBJECTS, ...optionalSubjects];
   const [chaptersBySubject, setChaptersBySubject] = useState<Record<SubjectCode, SubTopic[]>>(() => {
     const map = {} as Record<SubjectCode, SubTopic[]>;
     for (const s of SUBJECTS) {
@@ -127,6 +130,7 @@ export default function AdminQuestionsPage() {
 
   useEffect(() => {
     QuestionBankManager.fetchQuestionsFromServer().then(syncQuestions);
+    OptionalSubjectManager.fetchFromServer().then((opts) => setOptionalSubjects(opts));
     syncQuestions();
     fetch("/api/knowledge-base/chapters", { cache: "no-store" })
       .then((r) => r.json())
@@ -202,7 +206,7 @@ export default function AdminQuestionsPage() {
   });
 
   // Available subtopics for currently selected subject in form (merged with PDF-synced & custom chapters)
-  const currentSubjectObj = SUBJECTS.find((s) => s.code === formSubject) || SUBJECTS[0];
+  const currentSubjectObj = allSubjects.find((s) => s.code === formSubject) || SUBJECTS[0];
   const currentSubjectChapters = chaptersBySubject[formSubject] || currentSubjectObj.subTopics;
 
   // Open Create Modal
@@ -218,10 +222,10 @@ export default function AdminQuestionsPage() {
     setFormSyllabusRef("FAA-H-8083-21B Chapter 3 / SACAA PPL(H) 2.1");
     setCorrectOptionLetter("B");
     setFormOptions({
-      A: { text: "", explanation: "Incorrect. Not the primary rotary aerodynamic mechanism." },
-      B: { text: "", explanation: "Correct. Valid rotary principle conforming to helicopter flight manual." },
-      C: { text: "", explanation: "Incorrect. Teetering rotor heads do not utilize this input." },
-      D: { text: "", explanation: "Incorrect. This describes non-applicable aerodynamic conditions." },
+      A: { text: "", explanation: "" },
+      B: { text: "", explanation: "" },
+      C: { text: "", explanation: "" },
+      D: { text: "", explanation: "" },
     });
     setModalMode("CREATE");
     setIsModalOpen(true);
@@ -302,7 +306,7 @@ export default function AdminQuestionsPage() {
       explanation: formOptions[letter].explanation || (letter === correctOptionLetter ? "Correct helicopter flight manual principle." : "Incorrect distractor."),
     }));
 
-    const subjectObj = SUBJECTS.find((s) => s.code === formSubject);
+    const subjectObj = allSubjects.find((s) => s.code === formSubject);
 
     const questionObj: Question = {
       question_id: formQuestionId,
@@ -391,7 +395,7 @@ export default function AdminQuestionsPage() {
         validQuestions.push({
           question_id: item.question_id || `${bulkTargetSubject.replace('_', '')}-BULK-${Date.now().toString().slice(-4)}-${idx + 1}`,
           subject_code: item.subject_code || bulkTargetSubject,
-          subject_name: item.subject_name || (SUBJECTS.find((s) => s.code === bulkTargetSubject)?.name || "Principles of Flight — Helicopter"),
+          subject_name: item.subject_name || (allSubjects.find((s) => s.code === bulkTargetSubject)?.name || "Principles of Flight — Helicopter"),
           sub_topic_id: item.sub_topic_id || "GENERAL_ROTARY",
           sub_topic_name: item.sub_topic_name || "General Rotary Theory",
           difficulty_level: item.difficulty_level || "EXAM_STANDARD",
@@ -517,7 +521,7 @@ export default function AdminQuestionsPage() {
       const errorRows: string[] = [];
       const seenBatchNorms = new Set<string>();
       let duplicateRowsCount = 0;
-      const subjectObj = SUBJECTS.find((s) => s.code === targetSubject) || SUBJECTS[0];
+      const subjectObj = allSubjects.find((s) => s.code === targetSubject) || SUBJECTS[0];
 
       for (let i = startIndex; i < rows.length; i++) {
         const row = rows[i];
@@ -626,7 +630,7 @@ export default function AdminQuestionsPage() {
   // Change bulk subject
   const handleBulkSubjectChange = (newSubject: SubjectCode) => {
     setBulkTargetSubject(newSubject);
-    const subObj = SUBJECTS.find((s) => s.code === newSubject) || SUBJECTS[0];
+    const subObj = allSubjects.find((s) => s.code === newSubject) || SUBJECTS[0];
     if (bulkParsedQuestions.length > 0) {
       setBulkParsedQuestions((prev) =>
         prev.map((q) => ({
@@ -887,11 +891,22 @@ export default function AdminQuestionsPage() {
             className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-950 focus:outline-none"
           >
             <option value="ALL">All Subjects</option>
-            {SUBJECTS.map((s) => (
-              <option key={s.code} value={s.code}>
-                {s.code} - {s.shortName}
-              </option>
-            ))}
+            <optgroup label="8 Mandatory SACAA PPL(H) Subjects">
+              {SUBJECTS.map((s) => (
+                <option key={s.code} value={s.code}>
+                  {s.code} - {s.shortName}
+                </option>
+              ))}
+            </optgroup>
+            {optionalSubjects.length > 0 && (
+              <optgroup label="Optional / Additional Subjects (Practice Only)">
+                {optionalSubjects.map((s) => (
+                  <option key={s.code} value={s.code}>
+                    {s.code} - {s.shortName} [Optional]
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
 
           {/* Status Filter */}
@@ -1308,7 +1323,7 @@ export default function AdminQuestionsPage() {
                           {opt.option_id}
                         </span>
                         <span className="font-bold">
-                          {opt.is_correct ? "Aerodynamically Correct" : "Distractor"}
+                          {opt.is_correct ? "Correct Answer" : "Distractor"}
                         </span>
                       </div>
                       <p className="mb-1">{opt.text}</p>
@@ -1723,7 +1738,7 @@ export default function AdminQuestionsPage() {
                         onChange={(e) => {
                           const code = e.target.value as SubjectCode;
                           setFormSubject(code);
-                          const subObj = SUBJECTS.find((s) => s.code === code);
+                          const subObj = allSubjects.find((s) => s.code === code);
                           const subjectChapters = chaptersBySubject[code] || subObj?.subTopics || [];
                           if (subjectChapters.length > 0) {
                             setFormSubTopicId(subjectChapters[0].id);
@@ -1732,11 +1747,22 @@ export default function AdminQuestionsPage() {
                         }}
                         className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-950 focus:outline-none focus:border-cyan-500"
                       >
-                        {SUBJECTS.map((s) => (
-                          <option key={s.code} value={s.code}>
-                            {s.code} - {s.name}
-                          </option>
-                        ))}
+                        <optgroup label="8 Mandatory SACAA PPL(H) Subjects">
+                          {SUBJECTS.map((s) => (
+                            <option key={s.code} value={s.code}>
+                              {s.code} - {s.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                        {optionalSubjects.length > 0 && (
+                          <optgroup label="Optional / Additional Subjects (Practice Only)">
+                            {optionalSubjects.map((s) => (
+                              <option key={s.code} value={s.code}>
+                                {s.code} - {s.name} [Optional]
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
                       </select>
                     </div>
 

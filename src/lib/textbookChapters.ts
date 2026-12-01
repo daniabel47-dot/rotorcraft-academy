@@ -1,7 +1,8 @@
 import { SUBJECTS } from "@/lib/data/subjects";
+import { loadOptionalSubjectsServer } from "@/lib/knowledgeCatalogServer";
 import { detectFixedWingContamination } from "@/lib/rotaryWingGuard";
 import { readUniversalStore } from "@/lib/universalStore";
-import { SubjectCode, SubTopic } from "@/types";
+import { Subject, SubjectCode, SubTopic } from "@/types";
 
 export const CHAPTERS_STORE_KEY = "textbook_chapters";
 export const CHAPTERS_FILE_NAME = "textbook_chapters.json";
@@ -116,10 +117,12 @@ export function mergeChaptersForSubject(
 }
 
 export function buildMergedChaptersMap(
-  stored: StoredTextbookChapters
+  stored: StoredTextbookChapters,
+  optionalSubjects: Subject[] = []
 ): Record<SubjectCode, SubTopic[]> {
   const out = {} as Record<SubjectCode, SubTopic[]>;
-  for (const subj of SUBJECTS) {
+  const allSubjects = [...SUBJECTS, ...optionalSubjects];
+  for (const subj of allSubjects) {
     out[subj.code] = mergeChaptersForSubject(
       subj.code,
       subj.subTopics,
@@ -134,6 +137,7 @@ export async function loadMergedTextbookChapters(): Promise<{
   syncedSubjects: string[];
   updatedAt: string | null;
 }> {
+  const optionalSubjects = await loadOptionalSubjectsServer();
   try {
     const stored = await readUniversalStore<StoredTextbookChapters>(
       CHAPTERS_STORE_KEY,
@@ -141,14 +145,14 @@ export async function loadMergedTextbookChapters(): Promise<{
       EMPTY_CHAPTERS
     );
     return {
-      chaptersBySubject: buildMergedChaptersMap(stored || EMPTY_CHAPTERS),
+      chaptersBySubject: buildMergedChaptersMap(stored || EMPTY_CHAPTERS, optionalSubjects),
       syncedSubjects: Array.isArray(stored?.syncedSubjects) ? stored.syncedSubjects : [],
       updatedAt: stored?.updatedAt || null,
     };
   } catch (err) {
     console.error("[textbookChapters] Fallback to baseline chapters:", err);
     return {
-      chaptersBySubject: buildMergedChaptersMap(EMPTY_CHAPTERS),
+      chaptersBySubject: buildMergedChaptersMap(EMPTY_CHAPTERS, optionalSubjects),
       syncedSubjects: [],
       updatedAt: null,
     };

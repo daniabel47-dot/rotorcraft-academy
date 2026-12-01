@@ -1,5 +1,6 @@
 // Telemetry & Test Performance Persistence Store (LocalStorage + Server Synchronization)
-import { SubTopicPerformance, SubjectCode, TestSession } from "@/types";
+import { MandatorySubjectCode, SubTopicPerformance, SubjectCode, TestSession } from "@/types";
+import { MANDATORY_SUBJECT_CODES, isMandatorySubjectCode } from "./data/subjects";
 
 const STORAGE_KEYS = {
   SUBTOPIC_PERF: "rotorcraft_subtopic_performance",
@@ -23,8 +24,8 @@ export interface SubjectScoreTelemetry {
   totalAnswered: number;
 }
 
-// Zero-baseline default subject scores for every user profile
-export const EMPTY_SUBJECT_SCORES: Record<SubjectCode, SubjectScoreTelemetry> = {
+// Zero-baseline default subject scores for the 8 mandatory SACAA PPL(H) subjects ONLY
+export const EMPTY_SUBJECT_SCORES: Record<MandatorySubjectCode, SubjectScoreTelemetry> = {
   POF_H: { code: "POF_H", score: 0, hours: 0, totalAnswered: 0 },
   ATG_H: { code: "ATG_H", score: 0, hours: 0, totalAnswered: 0 },
   FPP_H: { code: "FPP_H", score: 0, hours: 0, totalAnswered: 0 },
@@ -102,7 +103,12 @@ export class TelemetryManager {
 
   public static getWeakSubTopics(userId?: string): SubTopicPerformance[] {
     const all = this.getSubTopicPerformance(userId);
-    return Object.values(all).filter((t) => (t.total_attempted || 0) > 0 && t.percentage < 75);
+    return Object.values(all).filter(
+      (t) =>
+        isMandatorySubjectCode(t.subject_code) &&
+        (t.total_attempted || 0) > 0 &&
+        t.percentage < 75
+    );
   }
 
   public static recordQuestionAnswer(params: {
@@ -214,6 +220,8 @@ export class TelemetryManager {
 
   private static recalculateSubjectScore(subjectCode: SubjectCode, isCorrect: boolean, timeSpentSeconds: number, userId?: string) {
     if (!this.isBrowser()) return;
+    // Optional / non-mandatory subjects NEVER affect SACAA readiness scores or sign-off sheet calculations!
+    if (!isMandatorySubjectCode(subjectCode)) return;
     const uid = userId || this.getActiveUserId();
     if (!uid) return;
     try {
@@ -290,7 +298,7 @@ export class TelemetryManager {
       sessions.unshift(session);
       localStorage.setItem(this.getUserKey(STORAGE_KEYS.TEST_SESSIONS, uid), JSON.stringify(sessions));
 
-      if (session.subject_code) {
+      if (session.subject_code && isMandatorySubjectCode(session.subject_code)) {
         const scores = this.getSubjectScores(uid);
         const cur = scores[session.subject_code];
         if (cur) {
@@ -442,13 +450,16 @@ export class TelemetryManager {
 
   public static getOverallAverage(userId?: string): number {
     const scores = this.getSubjectScores(userId);
-    const vals = Object.values(scores);
-    const totalAnswered = vals.reduce((acc, s) => acc + (s.totalAnswered || 0), 0);
+    // Strictly average ONLY the 8 mandatory SACAA PPL(H) subjects (optional subjects never affect Readiness % or Sign-Off)
+    const mandatoryVals = MANDATORY_SUBJECT_CODES.map(
+      (code) => scores[code] || EMPTY_SUBJECT_SCORES[code]
+    );
+    const totalAnswered = mandatoryVals.reduce((acc, s) => acc + (s.totalAnswered || 0), 0);
     if (totalAnswered === 0) return 0;
-    const scoredVals = vals.filter((s) => (s.totalAnswered || 0) > 0);
+    const scoredVals = mandatoryVals.filter((s) => (s.totalAnswered || 0) > 0);
     if (scoredVals.length === 0) return 0;
     const sum = scoredVals.reduce((acc, s) => acc + s.score, 0);
-    return parseFloat((sum / vals.length).toFixed(1));
+    return parseFloat((sum / MANDATORY_SUBJECT_CODES.length).toFixed(1));
   }
 
   public static getTotalStudyHours(userId?: string): number {

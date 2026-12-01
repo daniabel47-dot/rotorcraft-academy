@@ -19,12 +19,13 @@ import {
 import { KnowledgeBaseManager } from "@/lib/ragKnowledgeStore";
 import { ProfileManager } from "@/lib/profileManager";
 import { TelemetryManager } from "@/lib/telemetry";
-import { SUBJECTS } from "@/lib/data/subjects";
+import { SUBJECTS, isMandatorySubjectCode } from "@/lib/data/subjects";
 import bundledCatalog from "@/lib/data/textbookCatalog.json";
 import {
   AiTutorQueryResponse,
   GroundedSourceCitation,
   GroundingSupportSpan,
+  Subject,
   SubjectCode,
   TutorChatTurn,
 } from "@/types";
@@ -46,7 +47,9 @@ interface KnowledgeStatus {
   engine: "GEMINI_FILE_SEARCH" | "LOCAL_FALLBACK";
   totalSubjects: number;
   indexedSubjects: string[];
+  indexedMandatorySubjects?: string[];
   missingSubjects: string[];
+  optionalSubjects?: Subject[];
   textbooks: {
     subjectCode: string;
     subjectName: string;
@@ -255,8 +258,14 @@ export default function AiTutorDedicatedPage() {
   }
 
   const indexedSet = new Set(kbStatus?.indexedSubjects || []);
-  const indexedCount = kbStatus?.indexedSubjects?.length ?? 6;
+  const optionalSubjects = kbStatus?.optionalSubjects || [];
+  const totalPdfCount = kbStatus?.textbooks?.length ?? 6;
+  const indexedMandatoryCount =
+    kbStatus?.indexedMandatorySubjects?.length ??
+    SUBJECTS.filter((s) => indexedSet.has(s.code)).length;
   const totalCount = kbStatus?.totalSubjects ?? 8;
+  const getPdfCountForSubject = (code: string) =>
+    (kbStatus?.textbooks || []).filter((t) => t.subjectCode === code).length;
 
   return (
     <div className="space-y-5 animate-fadeIn pb-12 max-w-5xl mx-auto">
@@ -286,7 +295,7 @@ export default function AiTutorDedicatedPage() {
             >
               <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               <span>
-                {indexedCount} of {totalCount} SACAA Textbooks Loaded
+                {indexedMandatoryCount} of {totalCount} SACAA Subjects • {totalPdfCount} {totalPdfCount === 1 ? "PDF" : "PDFs"} Loaded
               </span>
               {showSourcesPanel ? (
                 <ChevronUp className="w-3.5 h-3.5" />
@@ -316,7 +325,8 @@ export default function AiTutorDedicatedPage() {
             </div>
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
               {SUBJECTS.map((subj) => {
-                const isLoaded = kbStatus ? indexedSet.has(subj.code) : subj.code !== "POF_H" && subj.code !== "COM_H";
+                const pdfCount = getPdfCountForSubject(subj.code);
+                const isLoaded = pdfCount > 0 || indexedSet.has(subj.code);
                 return (
                   <div
                     key={subj.code}
@@ -339,13 +349,56 @@ export default function AiTutorDedicatedPage() {
                         {subj.shortName}
                       </div>
                       <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                        {isLoaded ? "Indexed & searchable" : "Textbook pending upload"}
+                        {isLoaded
+                          ? `${pdfCount || 1} ${pdfCount === 1 ? "PDF" : "PDFs"} indexed`
+                          : "Pending upload"}
                       </div>
                     </div>
                   </div>
                 );
               })}
             </div>
+
+            {optionalSubjects.length > 0 && (
+              <div className="mt-3 pt-3 border-t border-slate-200/70 dark:border-slate-800">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-violet-700 dark:text-violet-300 mb-2">
+                  Additional / Optional Reference Subjects (Not Required for SACAA Sign-Off)
+                </div>
+                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                  {optionalSubjects.map((subj) => {
+                    const pdfCount = getPdfCountForSubject(subj.code);
+                    const isLoaded = pdfCount > 0 || indexedSet.has(subj.code);
+                    return (
+                      <div
+                        key={subj.code}
+                        className={`p-2.5 rounded-xl border text-xs flex items-start gap-2 ${
+                          isLoaded
+                            ? "bg-violet-50/50 dark:bg-violet-950/30 border-violet-200 dark:border-violet-800"
+                            : "bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 opacity-75"
+                        }`}
+                      >
+                        {isLoaded ? (
+                          <CheckCircle2 className="w-4 h-4 text-violet-600 dark:text-violet-400 flex-shrink-0 mt-0.5" />
+                        ) : (
+                          <Clock className="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" />
+                        )}
+                        <div className="min-w-0">
+                          <div className="font-mono text-[10px] font-bold text-violet-900 dark:text-violet-300">
+                            {subj.code} • Optional
+                          </div>
+                          <div className="font-semibold text-[11px] text-slate-800 dark:text-slate-200 truncate">
+                            {subj.shortName}
+                          </div>
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                            {isLoaded ? `${pdfCount} ${pdfCount === 1 ? "PDF" : "PDFs"} indexed` : "No PDF yet"}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -365,18 +418,19 @@ export default function AiTutorDedicatedPage() {
                 : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
             }`}
           >
-            All Loaded Textbooks ({indexedCount})
+            All Loaded Sources ({totalPdfCount} PDFs)
           </button>
 
           {SUBJECTS.map((subj) => {
-            const isLoaded = kbStatus ? indexedSet.has(subj.code) : subj.code !== "POF_H" && subj.code !== "COM_H";
+            const pdfCount = getPdfCountForSubject(subj.code);
+            const isLoaded = pdfCount > 0 || indexedSet.has(subj.code);
             const isActive = selectedSubject === subj.code;
             return (
               <button
                 key={subj.code}
                 type="button"
                 onClick={() => setSelectedSubject(subj.code)}
-                title={isLoaded ? `Focus on ${subj.name} textbook` : `${subj.name} textbook pending upload`}
+                title={isLoaded ? `Focus on ${subj.name} (${pdfCount || 1} PDF)` : `${subj.name} pending upload`}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer flex items-center gap-1 ${
                   isActive
                     ? "bg-cyan-600 text-white shadow-xs"
@@ -386,7 +440,32 @@ export default function AiTutorDedicatedPage() {
                 }`}
               >
                 <span className="font-mono text-[10px]">{subj.code}</span>
+                {pdfCount > 1 && <span className="text-[9px] opacity-80">({pdfCount})</span>}
                 {!isLoaded && <span className="text-[9px]">(Pending)</span>}
+              </button>
+            );
+          })}
+
+          {optionalSubjects.map((subj) => {
+            const pdfCount = getPdfCountForSubject(subj.code);
+            const isLoaded = pdfCount > 0 || indexedSet.has(subj.code);
+            const isActive = selectedSubject === subj.code;
+            return (
+              <button
+                key={subj.code}
+                type="button"
+                onClick={() => setSelectedSubject(subj.code)}
+                title={`Optional Subject: ${subj.name} (${pdfCount} PDFs — not required for SACAA sign-off)`}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer flex items-center gap-1 ${
+                  isActive
+                    ? "bg-violet-700 text-white shadow-xs"
+                    : isLoaded
+                    ? "bg-violet-50 dark:bg-violet-950/50 text-violet-800 dark:text-violet-300 border border-violet-200 dark:border-violet-800 hover:bg-violet-100"
+                    : "bg-slate-50 dark:bg-slate-800/40 text-slate-400 border border-dashed border-slate-200 dark:border-slate-700"
+                }`}
+              >
+                <span className="font-mono text-[10px]">{subj.code}</span>
+                <span className="text-[9px] opacity-80">Opt</span>
               </button>
             );
           })}

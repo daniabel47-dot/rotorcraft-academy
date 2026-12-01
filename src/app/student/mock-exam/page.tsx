@@ -29,7 +29,9 @@ import {
   Award,
   Zap,
   Check,
-  Ban
+  Ban,
+  Bookmark,
+  X
 } from "lucide-react";
 import Link from "next/link";
 
@@ -53,6 +55,7 @@ function MockExamContent() {
   const [isTimeExpired, setIsTimeExpired] = useState(false);
   const [showUnansweredWarning, setShowUnansweredWarning] = useState(false);
   const [isFlagModalOpen, setIsFlagModalOpen] = useState(false);
+  const [flagNotification, setFlagNotification] = useState<string | null>(null);
   const [reviewMode, setReviewMode] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [examSessionKey, setExamSessionKey] = useState(0);
@@ -160,6 +163,10 @@ function MockExamContent() {
       mode: "MOCK",
     });
     setFlaggedIndices((prev) => new Set(prev).add(currentIndex));
+    setFlagNotification(
+      `Question ${currentQ.question_id} has been flagged for admin review.`
+    );
+    setTimeout(() => setFlagNotification(null), 5000);
   };
 
   const handleUnflagCurrentQuestion = () => {
@@ -171,6 +178,7 @@ function MockExamContent() {
       next.delete(currentIndex);
       return next;
     });
+    setFlagNotification(null);
   };
 
   // Submission handler supporting both user manual click and automatic time expiration
@@ -531,6 +539,23 @@ function MockExamContent() {
       <div className="grid lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Question Card */}
         <div className="lg:col-span-8 space-y-4">
+          {flagNotification && (
+            <div className="p-3.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-950 dark:text-amber-200 text-xs font-semibold flex items-center justify-between gap-3 animate-fadeIn">
+              <div className="flex items-center gap-2">
+                <Bookmark className="w-4 h-4 text-amber-600 dark:text-amber-400 fill-amber-600 flex-shrink-0" />
+                <span>{flagNotification}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFlagNotification(null)}
+                className="text-amber-700 dark:text-amber-300 hover:text-amber-950 cursor-pointer p-0.5"
+                title="Dismiss"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
           {currentQuestion ? (
             <QuestionCard
               question={currentQuestion}
@@ -538,8 +563,11 @@ function MockExamContent() {
               onSelectOption={handleSelectOption}
               showImmediateFeedback={reviewMode}
               isSubmitted={reviewMode}
-              isFlaggedForReview={flaggedIndices.has(currentIndex)}
-              onToggleFlag={!reviewMode ? handleToggleFlag : undefined}
+              isFlaggedForReview={
+                flaggedIndices.has(currentIndex) ||
+                FlaggedQuestionManager.isQuestionFlagged(currentQuestion.question_id)
+              }
+              onToggleFlag={handleToggleFlag}
               questionNumber={currentIndex + 1}
               totalQuestions={examQuestions.length}
             />
@@ -585,14 +613,18 @@ function MockExamContent() {
         </div>
 
         {/* Right Column: Question Grid Navigation */}
-        <div className="lg:col-span-4 space-y-4">
+        <div
+          className={`lg:col-span-4 space-y-4 lg:sticky lg:top-6 ${
+            reviewMode || examSubmitted ? "order-first lg:order-none" : ""
+          }`}
+        >
           <QuestionGridNav
             totalQuestions={examQuestions.length}
             currentIndex={currentIndex}
             answers={userAnswers}
             flaggedIndices={flaggedIndices}
             onSelectIndex={(idx) => setCurrentIndex(idx)}
-            isReviewMode={reviewMode}
+            isReviewMode={reviewMode || examSubmitted}
             questionResults={scoreResults.questionResults}
           />
         </div>
@@ -617,7 +649,10 @@ function MockExamContent() {
             ? FlaggedQuestionManager.getFlagForQuestion(currentQuestion.question_id)?.reason || ""
             : ""
         }
-        isCurrentlyFlagged={flaggedIndices.has(currentIndex)}
+        isCurrentlyFlagged={
+          flaggedIndices.has(currentIndex) ||
+          (currentQuestion ? FlaggedQuestionManager.isQuestionFlagged(currentQuestion.question_id) : false)
+        }
         onClose={() => setIsFlagModalOpen(false)}
         onSubmitFlag={handleConfirmFlag}
         onUnflag={handleUnflagCurrentQuestion}
@@ -634,6 +669,12 @@ function MockExamContent() {
           mode="MOCK"
           subjectName={activeSubjectObj.name}
           subTopicBreakdown={scoreResults.breakdown}
+          questionResults={scoreResults.questionResults}
+          onSelectQuestion={(idx) => {
+            setShowResultModal(false);
+            setReviewMode(true);
+            setCurrentIndex(idx);
+          }}
           isTimeExpired={isTimeExpired}
           onRetake={handleStartExam}
           onReviewAnswers={() => {
@@ -642,6 +683,7 @@ function MockExamContent() {
           }}
           onClose={() => {
             setShowResultModal(false);
+            setReviewMode(true);
           }}
           onExit={() => {
             setShowResultModal(false);

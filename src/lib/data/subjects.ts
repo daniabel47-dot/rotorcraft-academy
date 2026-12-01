@@ -1,4 +1,25 @@
-import { Subject } from "@/types";
+import { MandatorySubjectCode, Subject, SubjectCode } from "@/types";
+
+export const MANDATORY_SUBJECT_CODES: MandatorySubjectCode[] = [
+  "POF_H",
+  "ATG_H",
+  "FPP_H",
+  "ALW_H",
+  "MET_H",
+  "HP_H",
+  "NAV_H",
+  "COM_H",
+];
+
+const MANDATORY_SET = new Set<string>(MANDATORY_SUBJECT_CODES);
+
+/**
+ * Returns true ONLY for the 8 official mandatory SACAA PPL(H) subjects
+ * that count toward Exam Readiness % and the ATO SACAA Sign-Off Sheet.
+ */
+export function isMandatorySubjectCode(code?: SubjectCode | string | null): code is MandatorySubjectCode {
+  return Boolean(code && MANDATORY_SET.has(String(code).toUpperCase()));
+}
 
 export const SUBJECTS: Subject[] = [
   {

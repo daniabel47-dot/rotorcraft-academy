@@ -60,9 +60,11 @@ export async function POST(req: NextRequest) {
     });
   } catch (error: any) {
     console.error("[/api/generate-question] Error:", error?.message || error);
-    const status = String(error?.message || "").includes("No uploaded SACAA textbook")
-      ? 400
-      : 500;
+    const msg = String(error?.message || "");
+    const status =
+      msg.includes("No uploaded SACAA textbook") || msg.includes("No uploaded PDF")
+        ? 400
+        : 500;
     return NextResponse.json(
       { error: error?.message || "Failed to generate textbook-grounded questions." },
       { status }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { readUniversalStore, writeUniversalStore } from "@/lib/universalStore";
 import { LEGACY_DEMO_QUESTION_IDS } from "@/lib/data/initialQuestions";
+import { sanitizeQuestionSourceReferences } from "@/lib/sourceReferenceSanitizer";
 import { Question } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -41,8 +42,9 @@ function sanitizeQuestions(list: Question[]): Question[] {
   const seenIds = new Map<string, Question>();
   const seenTextNorms = new Set<string>();
 
-  for (const q of list) {
-    if (!q || !q.question_id || LEGACY_DEMO_QUESTION_IDS.has(q.question_id)) continue;
+  for (const rawQ of list) {
+    if (!rawQ || !rawQ.question_id || LEGACY_DEMO_QUESTION_IDS.has(rawQ.question_id)) continue;
+    const q = sanitizeQuestionSourceReferences(rawQ);
     const norm = normalizeQuestionText(q.question_text);
     if (norm && seenTextNorms.has(norm) && !seenIds.has(q.question_id)) {
       continue;
@@ -65,8 +67,9 @@ function mergeQuestionsIndefinitely(
   const byId = new Map<string, Question>();
   const textToId = new Map<string, string>();
 
-  for (const q of existing) {
-    if (!q || !q.question_id || LEGACY_DEMO_QUESTION_IDS.has(q.question_id)) continue;
+  for (const rawQ of existing) {
+    if (!rawQ || !rawQ.question_id || LEGACY_DEMO_QUESTION_IDS.has(rawQ.question_id)) continue;
+    const q = sanitizeQuestionSourceReferences(rawQ);
     byId.set(q.question_id, q);
     const norm = normalizeQuestionText(q.question_text);
     if (norm && !textToId.has(norm)) {
@@ -77,8 +80,9 @@ function mergeQuestionsIndefinitely(
   let addedCount = 0;
   const skippedDuplicateIds: string[] = [];
 
-  for (const q of incoming) {
-    if (!q || !q.question_id || LEGACY_DEMO_QUESTION_IDS.has(q.question_id)) continue;
+  for (const rawQ of incoming) {
+    if (!rawQ || !rawQ.question_id || LEGACY_DEMO_QUESTION_IDS.has(rawQ.question_id)) continue;
+    const q = sanitizeQuestionSourceReferences(rawQ);
     const norm = normalizeQuestionText(q.question_text);
     const existingOwnerId = norm ? textToId.get(norm) : undefined;
 
@@ -149,6 +153,12 @@ export async function POST(request: Request) {
         return jsonResponse({ success: true, count: 0, questions: [] });
       }
 
+      // Persist source-reference sanitization across all existing universal questions
+      if (body && typeof body === "object" && !Array.isArray(body) && body.action === "sanitize_all") {
+        await writeUniversalStore(STORE_KEY, FILE_NAME, existing);
+        return jsonResponse({ success: true, count: existing.length });
+      }
+
       // Atomic merge-safe batch upsert (never deletes existing universal questions!)
       if (
         body &&
@@ -192,11 +202,12 @@ export async function POST(request: Request) {
         if (LEGACY_DEMO_QUESTION_IDS.has(body.question_id)) {
           return jsonResponse({ error: "Demo question IDs are disabled" }, 400);
         }
-        const incomingNorm = normalizeQuestionText(body.question_text);
+        const sanitizedBody = sanitizeQuestionSourceReferences(body as Question);
+        const incomingNorm = normalizeQuestionText(sanitizedBody.question_text);
         const dupMatch = incomingNorm
           ? existing.find(
               (q) =>
-                q.question_id !== body.question_id &&
+                q.question_id !== sanitizedBody.question_id &&
                 normalizeQuestionText(q.question_text) === incomingNorm
             )
           : undefined;
@@ -212,7 +223,7 @@ export async function POST(request: Request) {
 
         const map = new Map<string, Question>();
         existing.forEach((q) => map.set(q.question_id, q));
-        map.set(body.question_id, body as Question);
+        map.set(sanitizedBody.question_id, sanitizedBody);
         const merged = sanitizeQuestions(Array.from(map.values()));
         await writeUniversalStore(STORE_KEY, FILE_NAME, merged);
         return jsonResponse({ success: true, count: merged.length, questions: merged });

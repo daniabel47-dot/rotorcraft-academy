@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
 import { SUBJECTS } from "@/lib/data/subjects";
-import { getGeminiConfig, loadTextbookCatalog, MODEL_FALLBACK_CHAIN } from "@/lib/geminiRagTutor";
+import { getGeminiConfig, MODEL_FALLBACK_CHAIN } from "@/lib/geminiRagTutor";
+import { findSubjectServer, loadMergedKnowledgeCatalog, loadOptionalSubjectsServer } from "@/lib/knowledgeCatalogServer";
 import {
   HELICOPTER_ONLY_SYSTEM_DIRECTIVE,
   detectFixedWingContamination,
@@ -141,7 +142,8 @@ export async function POST(request: Request) {
       const subjectCode = String(body.subjectCode || "") as SubjectCode;
       const name = String(body.name || "").trim();
       const description = String(body.description || "").trim();
-      const subj = SUBJECTS.find((s) => s.code === subjectCode);
+      const subj = await findSubjectServer(subjectCode);
+      const optionalSubjects = await loadOptionalSubjectsServer();
       if (!subj || !name) {
         return jsonResponse({ error: "Valid subjectCode and chapter name are required." }, 400);
       }
@@ -160,7 +162,7 @@ export async function POST(request: Request) {
       const newChapter: SubTopic = {
         id: slugifyChapterId(subjectCode.replace("_H", ""), name, currentList.length),
         name,
-        description: description || `SACAA PPL(H) helicopter chapter: ${name}`,
+        description: description || `Helicopter study chapter: ${name}`,
       };
       nextStored.chaptersBySubject[subjectCode] = [...currentList, newChapter];
       await writeUniversalStore(CHAPTERS_STORE_KEY, CHAPTERS_FILE_NAME, nextStored);
@@ -168,7 +170,7 @@ export async function POST(request: Request) {
       return jsonResponse({
         success: true,
         addedChapter: newChapter,
-        chaptersBySubject: buildMergedChaptersMap(nextStored),
+        chaptersBySubject: buildMergedChaptersMap(nextStored, optionalSubjects),
         syncedSubjects: nextStored.syncedSubjects,
         updatedAt: nextStored.updatedAt,
       });
@@ -183,16 +185,18 @@ export async function POST(request: Request) {
         );
       }
 
-      const catalog = loadTextbookCatalog();
+      const catalog = await loadMergedKnowledgeCatalog();
       const targetCode = String(body.subjectCode || "ALL");
-      const targets =
+      const subjectCodesToSync =
         targetCode === "ALL"
-          ? catalog.textbooks
-          : catalog.textbooks.filter((t) => t.subjectCode === targetCode);
+          ? catalog.indexedSubjects
+          : catalog.indexedSubjects.includes(targetCode)
+          ? [targetCode]
+          : [];
 
-      if (targets.length === 0) {
+      if (subjectCodesToSync.length === 0) {
         return jsonResponse(
-          { error: `No uploaded PDF textbook found for ${targetCode}.` },
+          { error: `No uploaded PDF knowledge source found for ${targetCode}.` },
           400
         );
       }
@@ -200,11 +204,23 @@ export async function POST(request: Request) {
       const ai = new GoogleGenAI({ apiKey });
       const extractedCounts: Record<string, number> = {};
 
-      for (const book of targets) {
-        const code = book.subjectCode as SubjectCode;
-        const extracted = await extractChaptersFromPdf(ai, storeName, code, book.displayName);
+      for (const code of subjectCodesToSync) {
+        const subjectDocs = catalog.sourcesBySubject[code] || [];
+        if (subjectDocs.length === 0) continue;
+        const combinedTitle =
+          subjectDocs.length === 1
+            ? subjectDocs[0].displayName
+            : `${subjectDocs[0].subjectName} (${subjectDocs.length} PDF sources: ${subjectDocs
+                .map((d) => d.fileName)
+                .join(", ")})`;
+        const extracted = await extractChaptersFromPdf(
+          ai,
+          storeName,
+          code as SubjectCode,
+          combinedTitle
+        );
         if (extracted.length > 0) {
-          nextStored.chaptersBySubject[code] = extracted;
+          nextStored.chaptersBySubject[code as SubjectCode] = extracted;
           if (!nextStored.syncedSubjects.includes(code)) {
             nextStored.syncedSubjects.push(code);
           }
@@ -217,7 +233,7 @@ export async function POST(request: Request) {
       return jsonResponse({
         success: true,
         extractedCounts,
-        chaptersBySubject: buildMergedChaptersMap(nextStored),
+        chaptersBySubject: buildMergedChaptersMap(nextStored, catalog.optionalSubjects),
         syncedSubjects: nextStored.syncedSubjects,
         updatedAt: nextStored.updatedAt,
       });

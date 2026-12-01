@@ -69,18 +69,25 @@ export function QuestionCard({
         </div>
 
         <div className="flex items-center gap-2">
-          {/* Mark for Review Button */}
+          {/* Mark for Review / Flag Question Button */}
           {onToggleFlag && (
             <button
+              type="button"
               onClick={onToggleFlag}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
                 isFlaggedForReview
                   ? "bg-amber-500 text-white border-amber-600 shadow-xs"
-                  : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                  : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-amber-50 dark:hover:bg-amber-950/40 hover:border-amber-300"
               }`}
             >
               <Bookmark className={`w-3.5 h-3.5 ${isFlaggedForReview ? "fill-white" : ""}`} />
-              <span>{isFlaggedForReview ? "Flagged for Review" : "Mark for Review"}</span>
+              <span>
+                {isFlaggedForReview
+                  ? "Flagged for Review"
+                  : showFeedback
+                  ? "Flag Question / Answer"
+                  : "Mark for Review"}
+              </span>
             </button>
           )}
 
@@ -214,7 +221,7 @@ export function QuestionCard({
             <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-950 dark:text-emerald-200 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 text-xs font-bold">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
-                <span>Correct! Option {selectedOptionId} is the aerodynamically valid rotary principle.</span>
+                <span>Correct! Option {selectedOptionId} is the correct answer.</span>
               </div>
             </div>
           ) : (
@@ -223,8 +230,8 @@ export function QuestionCard({
                 <XCircle className="w-5 h-5 text-red-600 dark:text-red-400 flex-shrink-0" />
                 <span>
                   {hasSelected 
-                    ? `Incorrect selection (Option ${selectedOptionId}). Review the flight manual rationale below.`
-                    : "Question Unanswered (Time expired before answer selection). Review the correct rotary principle below."}
+                    ? `Incorrect selection (Option ${selectedOptionId}). Review the explanation below.`
+                    : "Question Unanswered (Time expired before answer selection). Review the correct answer and explanation below."}
                 </span>
               </div>
             </div>
@@ -235,10 +242,10 @@ export function QuestionCard({
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-950 dark:text-white flex items-center gap-1.5">
                 <BookOpen className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
-                Option-by-Option Rationale & Helicopter Syllabi Proof
+                Option-by-Option Explanation
               </h3>
               <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                {question.syllabus_reference}
+                {question.subject_name} • {question.sub_topic_name}
               </span>
             </div>
 
@@ -263,7 +270,7 @@ export function QuestionCard({
                       Option {opt.option_id}
                     </span>
                     <span className="font-semibold">
-                      {opt.is_correct ? "Aerodynamically Correct" : "Distractor"}
+                      {opt.is_correct ? "Correct Answer" : "Incorrect"}
                     </span>
                   </div>
                   <p>{opt.explanation}</p>
@@ -271,19 +278,38 @@ export function QuestionCard({
               ))}
             </div>
 
-            <div className="mt-4 p-3 rounded-lg bg-indigo-900 text-white flex items-center justify-between">
+            <div className="mt-4 p-3 rounded-lg bg-indigo-900 text-white flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-2">
-                <Bot className="w-4 h-4 text-cyan-400" />
-                <span className="text-xs font-medium">Need deeper rotary explanation from the flight manual?</span>
+                <Bot className="w-4 h-4 text-cyan-400 flex-shrink-0" />
+                <span className="text-xs font-medium">
+                  Spot an issue with this question or answer, or need a deeper explanation?
+                </span>
               </div>
-              {onOpenAiTutor && (
-                <button
-                  onClick={onOpenAiTutor}
-                  className="px-3 py-1 rounded bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold text-xs transition-colors"
-                >
-                  Ask Ground Tutor
-                </button>
-              )}
+              <div className="flex items-center gap-2 flex-shrink-0">
+                {onToggleFlag && (
+                  <button
+                    type="button"
+                    onClick={onToggleFlag}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-bold text-xs transition-colors cursor-pointer ${
+                      isFlaggedForReview
+                        ? "bg-amber-500 text-indigo-950"
+                        : "bg-indigo-800 hover:bg-amber-500 hover:text-indigo-950 text-amber-300 border border-amber-400/40"
+                    }`}
+                  >
+                    <Bookmark className={`w-3.5 h-3.5 ${isFlaggedForReview ? "fill-indigo-950" : ""}`} />
+                    <span>{isFlaggedForReview ? "Flagged (Edit)" : "Flag Question / Answer"}</span>
+                  </button>
+                )}
+                {onOpenAiTutor && (
+                  <button
+                    type="button"
+                    onClick={onOpenAiTutor}
+                    className="px-3 py-1.5 rounded bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold text-xs transition-colors cursor-pointer"
+                  >
+                    Ask Ground Tutor
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>

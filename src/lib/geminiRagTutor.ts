@@ -10,6 +10,7 @@ import {
   TutorChatTurn,
 } from "@/types";
 import { executeRagGroundTutorQuery } from "./ragEngine";
+import { loadMergedKnowledgeCatalog } from "./knowledgeCatalogServer";
 import {
   HELICOPTER_ONLY_SYSTEM_DIRECTIVE,
   isFixedWingOnlyQuery,
@@ -115,11 +116,16 @@ function utf8ByteOffsetToCharIndex(text: string, byteOffset: number): number {
   return buf.subarray(0, safeEnd).toString("utf8").length;
 }
 
-function buildSystemInstruction(subjectCode?: SubjectCode, isFilteredToSubject?: boolean): string {
+function buildSystemInstruction(
+  subjectCode?: SubjectCode,
+  isFilteredToSubject?: boolean,
+  resolvedSubjectName?: string
+): string {
+  const label = resolvedSubjectName || (subjectCode ? SUBJECT_LABELS[subjectCode] || subjectCode : "");
   const subjectScope =
     subjectCode && isFilteredToSubject
-      ? `You are currently focused on the SACAA PPL(H) subject: ${subjectCode} — ${SUBJECT_LABELS[subjectCode]}.`
-      : `You are searching across all uploaded SACAA PPL(H) approved helicopter textbooks.`;
+      ? `You are currently focused on the helicopter subject: ${subjectCode} — ${label}.`
+      : `You are searching across all uploaded SACAA PPL(H) approved helicopter textbooks and optional reference PDFs.`;
 
   return `You are the Rotorcraft Academy RAG Ground Tutor — a strict, textbook-grounded ground school instructor for South African Civil Aviation Authority (SACAA) Private Pilot Licence (Helicopter) [PPL(H)] student pilots.
 
@@ -188,11 +194,14 @@ export async function executeGeminiFileSearchTutor(
     };
   }
 
-  // Check if the requested subjectCode actually has an indexed textbook in the store
-  const catalog = loadTextbookCatalog();
+  // Check if the requested subjectCode actually has >= 1 indexed PDF in the merged knowledge store (mandatory or optional)
+  const catalog = await loadMergedKnowledgeCatalog();
   const hasSubjectBook =
     Boolean(subjectCode) &&
     (!catalog || catalog.indexedSubjects.includes(subjectCode as string));
+  const resolvedSubjectObj = subjectCode
+    ? catalog.allSubjects.find((s) => s.code === subjectCode)
+    : undefined;
 
   const metadataFilter =
     subjectCode && hasSubjectBook ? `subject_code = "${subjectCode}"` : undefined;
@@ -260,7 +269,11 @@ export async function executeGeminiFileSearchTutor(
         contents,
         config: {
           abortSignal: AbortSignal.timeout(25000),
-          systemInstruction: buildSystemInstruction(subjectCode, Boolean(metadataFilter)),
+          systemInstruction: buildSystemInstruction(
+            subjectCode,
+            Boolean(metadataFilter),
+            resolvedSubjectObj?.name
+          ),
           temperature: 0.15,
           tools: [
             {

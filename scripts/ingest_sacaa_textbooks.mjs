@@ -78,11 +78,19 @@ function upsertEnvVar(filePath, key, value) {
   fs.writeFileSync(filePath, content, "utf8");
 }
 
-function detectSubjectCode(fileName) {
+function detectSubjectCode(fileName, forcedSubjectCode) {
+  if (forcedSubjectCode) {
+    return forcedSubjectCode.toUpperCase().replace(/[^A-Z0-9_]+/g, "_");
+  }
   const upper = fileName.toUpperCase();
   const codes = Object.keys(SUBJECT_NAMES);
   for (const code of codes) {
     if (upper.includes(code)) return code;
+  }
+  // Support optional subject prefixes like "R44_POH - Robinson R44 Flight Manual.pdf" or "MOUNTAIN_OPS — Notes.pdf"
+  const prefixMatch = fileName.match(/^([A-Z0-9_]{3,20})\s*[-—–_]/);
+  if (prefixMatch && prefixMatch[1]) {
+    return prefixMatch[1].toUpperCase();
   }
   if (upper.includes("PRINCIPLES") || upper.includes("FLIGHT")) return "POF_H";
   if (upper.includes("TECHNICAL") || upper.includes("GENERAL")) return "ATG_H";
@@ -95,12 +103,21 @@ function detectSubjectCode(fileName) {
   return "GENERAL";
 }
 
-function buildDisplayTitle(fileName, subjectCode) {
-  const baseName = toAscii(fileName.replace(/\.pdf$/i, "").trim());
+function buildLegacyDisplayTitle(subjectCode) {
   if (subjectCode !== "GENERAL" && SUBJECT_NAMES[subjectCode]) {
     return toAscii(`${subjectCode} - ${SUBJECT_NAMES[subjectCode]} (SACAA PPL-H Textbook)`);
   }
-  return toAscii(`${baseName} (SACAA PPL-H Textbook)`);
+  return null;
+}
+
+function buildDisplayTitle(fileName, subjectCode) {
+  const baseName = toAscii(fileName.replace(/\.pdf$/i, "").trim());
+  const isMandatory = Boolean(SUBJECT_NAMES[subjectCode]);
+  const tag = isMandatory ? "SACAA PPL-H Source" : "Optional Reference";
+  if (baseName.toUpperCase().startsWith(subjectCode.toUpperCase())) {
+    return toAscii(`${baseName} (${tag})`);
+  }
+  return toAscii(`${subjectCode} - ${baseName} (${tag})`);
 }
 
 async function waitForOperation(ai, operation, label) {
@@ -121,7 +138,17 @@ async function waitForOperation(ai, operation, label) {
 }
 
 async function main() {
-  const textbooksDir = process.argv[2] || DEFAULT_TEXTBOOKS_DIR;
+  // Support optional --subject CODE flag so admins can batch-upload multiple PDFs into any mandatory or optional subject
+  let forcedSubjectCode = null;
+  let textbooksDir = DEFAULT_TEXTBOOKS_DIR;
+  const cliArgs = process.argv.slice(2);
+  for (let i = 0; i < cliArgs.length; i++) {
+    if (cliArgs[i] === "--subject" && cliArgs[i + 1]) {
+      forcedSubjectCode = cliArgs[++i];
+    } else if (!cliArgs[i].startsWith("--")) {
+      textbooksDir = cliArgs[i];
+    }
+  }
   const envVars = parseEnvFile(ENV_LOCAL_PATH);
   const apiKey = process.env.GEMINI_API_KEY || envVars.GEMINI_API_KEY;
 
@@ -151,7 +178,7 @@ async function main() {
   for (const f of pdfFiles) {
     const stat = fs.statSync(path.join(textbooksDir, f));
     const mb = (stat.size / (1024 * 1024)).toFixed(1);
-    const code = detectSubjectCode(f);
+    const code = detectSubjectCode(f, forcedSubjectCode);
     console.log(`   • [${code}] ${f} (${mb} MB)`);
   }
 
@@ -187,8 +214,9 @@ async function main() {
   upsertEnvVar(ENV_LOCAL_PATH, "GEMINI_FILE_SEARCH_STORE_NAME", storeName);
   console.log(`💾 Saved GEMINI_FILE_SEARCH_STORE_NAME to .env.local`);
 
-  // 2. List already-indexed documents so re-runs are idempotent
+  // 2. List already-indexed documents so re-runs are idempotent across MULTIPLE PDFs per subject!
   const existingDocsByTitle = new Map();
+  const existingDocsBySourceFile = new Map();
   const existingDocs = [];
   try {
     const docPager = await ai.fileSearchStores.documents.list({ parent: storeName });
@@ -197,6 +225,12 @@ async function main() {
       if (doc.displayName) {
         existingDocsByTitle.set(doc.displayName, doc);
       }
+      const metaList = Array.isArray(doc.customMetadata) ? doc.customMetadata : [];
+      const srcMeta = metaList.find((m) => m.key === "source_file")?.stringValue;
+      const subjMeta = metaList.find((m) => m.key === "subject_code")?.stringValue;
+      if (srcMeta) {
+        existingDocsBySourceFile.set(`${(subjMeta || "").toUpperCase()}::${srcMeta.toLowerCase()}`, doc);
+      }
     }
   } catch (err) {
     console.warn(`⚠️  Could not list existing documents (continuing): ${err.message}`);
@@ -204,26 +238,38 @@ async function main() {
 
   console.log(`\n📄 Documents currently in store: ${existingDocs.length}`);
 
-  // 3. Upload each missing PDF
+  // 3. Upload each missing PDF (supports MULTIPLE PDFs per subject!)
   const catalogEntries = [];
+  const usedLegacySubjectTitles = new Set();
   for (const fileName of pdfFiles) {
     const fullPath = path.join(textbooksDir, fileName);
     const stat = fs.statSync(fullPath);
-    const subjectCode = detectSubjectCode(fileName);
+    const subjectCode = detectSubjectCode(fileName, forcedSubjectCode);
+    const asciiFile = toAscii(fileName);
     const displayName = buildDisplayTitle(fileName, subjectCode);
+    const legacyTitle = buildLegacyDisplayTitle(subjectCode);
+    const sourceKey = `${subjectCode.toUpperCase()}::${asciiFile.toLowerCase()}`;
 
-    if (existingDocsByTitle.has(displayName)) {
-      const existing = existingDocsByTitle.get(displayName);
-      console.log(`\n⏭️  Skipping already-indexed textbook: ${displayName}`);
+    const matchedExisting =
+      existingDocsBySourceFile.get(sourceKey) ||
+      existingDocsByTitle.get(displayName) ||
+      (legacyTitle && !usedLegacySubjectTitles.has(legacyTitle) && existingDocsByTitle.get(legacyTitle));
+
+    if (matchedExisting) {
+      if (legacyTitle && matchedExisting.displayName === legacyTitle) {
+        usedLegacySubjectTitles.add(legacyTitle);
+      }
+      console.log(`\n⏭️  Skipping already-indexed PDF: [${subjectCode}] ${fileName}`);
       catalogEntries.push({
         subjectCode,
         subjectName: SUBJECT_NAMES[subjectCode] || subjectCode,
-        displayName,
+        displayName: matchedExisting.displayName || displayName,
         fileName,
         fileSizeBytes: stat.size,
-        documentName: existing.name || null,
-        state: existing.state || "ACTIVE",
-        indexedAt: existing.createTime || new Date().toISOString(),
+        documentName: matchedExisting.name || null,
+        state: matchedExisting.state || "ACTIVE",
+        indexedAt: matchedExisting.createTime || new Date().toISOString(),
+        isOptional: !Boolean(SUBJECT_NAMES[subjectCode]),
       });
       continue;
     }
@@ -242,8 +288,11 @@ async function main() {
         mimeType: "application/pdf",
         customMetadata: [
           { key: "subject_code", stringValue: subjectCode },
-          { key: "curriculum", stringValue: "SACAA_PPL_H" },
-          { key: "source_file", stringValue: toAscii(fileName) },
+          {
+            key: "curriculum",
+            stringValue: SUBJECT_NAMES[subjectCode] ? "SACAA_PPL_H" : "OPTIONAL_SUPPLEMENTAL",
+          },
+          { key: "source_file", stringValue: asciiFile },
         ],
       },
     });

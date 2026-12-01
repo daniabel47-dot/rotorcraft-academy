@@ -27,6 +27,8 @@ interface ExamResultProps {
   mode: 'PRACTICE' | 'MOCK' | 'WEAK_DRILL';
   subjectName?: string;
   subTopicBreakdown?: Record<string, { total: number; correct: number }>;
+  questionResults?: Record<number, boolean>;
+  onSelectQuestion?: (index: number) => void;
   onRetake: () => void;
   onReviewAnswers: () => void;
   onClose?: () => void;
@@ -43,6 +45,8 @@ export function ExamResultModal({
   mode,
   subjectName = "Helicopter Theoretical Ground Exam",
   subTopicBreakdown = {},
+  questionResults,
+  onSelectQuestion,
   onRetake,
   onReviewAnswers,
   onClose,
@@ -151,6 +155,53 @@ export function ExamResultModal({
             </div>
           </div>
         </div>
+
+        {/* Question Navigation Block (Click any question number to jump straight to review) */}
+        {questionResults && totalQuestions > 0 && onSelectQuestion && (
+          <div className="my-6 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                  Question Navigation
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Click any question number to review your answer and explanation
+                </p>
+              </div>
+              <div className="flex items-center gap-3 text-[11px] font-semibold">
+                <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />
+                  <span>{correctCount} Correct</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-red-700 dark:text-red-400">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-red-500" />
+                  <span>{Math.max(0, totalQuestions - correctCount)} Wrong</span>
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-6 sm:grid-cols-10 gap-2">
+              {Array.from({ length: totalQuestions }).map((_, idx) => {
+                const isRight = questionResults[idx] === true;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => onSelectQuestion(idx)}
+                    title={`Review Question ${idx + 1} (${isRight ? "Correct" : "Incorrect"})`}
+                    className={`h-9 rounded-lg font-mono font-bold text-xs border transition-all flex items-center justify-center cursor-pointer shadow-2xs ${
+                      isRight
+                        ? "bg-emerald-500 hover:bg-emerald-600 border-emerald-600 text-white"
+                        : "bg-red-500 hover:bg-red-600 border-red-600 text-white"
+                    }`}
+                  >
+                    {idx + 1}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Subtopic Performance Breakdown */}
         {Object.keys(subTopicBreakdown).length > 0 && (

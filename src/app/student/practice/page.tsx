@@ -2,7 +2,8 @@
 
 import React, { useState, useMemo, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { SUBJECTS } from "@/lib/data/subjects";
+import { SUBJECTS, isMandatorySubjectCode } from "@/lib/data/subjects";
+import { OptionalSubjectManager } from "@/lib/optionalSubjects";
 import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
 import { QuestionBankManager } from "@/lib/questionBank";
 import { QuestionCard } from "@/components/exam/QuestionCard";
@@ -10,7 +11,7 @@ import { ExamResultModal } from "@/components/exam/ExamResultModal";
 import { UnansweredWarningModal } from "@/components/exam/UnansweredWarningModal";
 import { FlagQuestionModal } from "@/components/exam/FlagQuestionModal";
 import { AiTutorDrawer } from "@/components/tutor/AiTutorDrawer";
-import { SubjectCode, Question, TestSession, UserProfile } from "@/types";
+import { Subject, SubjectCode, Question, TestSession, UserProfile } from "@/types";
 import { TelemetryManager } from "@/lib/telemetry";
 import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
 import { ProfileManager } from "@/lib/profileManager";
@@ -41,6 +42,7 @@ function PracticeModeContent() {
     : null;
 
   const [allQuestions, setAllQuestions] = useState<Question[]>(INITIAL_QUESTIONS);
+  const [optionalSubjects, setOptionalSubjects] = useState<Subject[]>([]);
   const [selectedSubject, setSelectedSubject] = useState<SubjectCode | null>(validParamSubject);
   const [selectedSubTopic, setSelectedSubTopic] = useState<string>("ALL");
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -104,6 +106,12 @@ function PracticeModeContent() {
     };
 
     QuestionBankManager.fetchQuestionsFromServer().then(sync);
+    OptionalSubjectManager.fetchFromServer().then((opts) => {
+      setOptionalSubjects(opts);
+      if (paramSubject && opts.some((s) => s.code === paramSubject)) {
+        setSelectedSubject(paramSubject as SubjectCode);
+      }
+    });
     sync();
     syncFlags();
     syncProfile();
@@ -335,8 +343,12 @@ function PracticeModeContent() {
   };
 
   const activeSubjectObj = selectedSubject
-    ? SUBJECTS.find((s) => s.code === selectedSubject)
+    ? SUBJECTS.find((s) => s.code === selectedSubject) ||
+      optionalSubjects.find((s) => s.code === selectedSubject)
     : undefined;
+  const isSelectedSubjectOptional = Boolean(
+    selectedSubject && !isMandatorySubjectCode(selectedSubject)
+  );
 
   const handleSelectPracticeSubject = (subjectCode: SubjectCode) => {
     setSelectedSubject(subjectCode);
@@ -395,7 +407,7 @@ function PracticeModeContent() {
               </span>
               <span className="text-xs text-slate-400">•</span>
               <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                Immediate Textbook Explanations
+                Immediate Detailed Explanations
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black text-indigo-950 dark:text-white tracking-tight">
@@ -406,50 +418,122 @@ function PracticeModeContent() {
             </p>
           </div>
 
-          <div className="grid sm:grid-cols-2 gap-3.5">
-            {visibleSubjects.map((s) => {
-              const liveCount = allQuestions.filter((q) => q.subject_code === s.code).length;
-              return (
-                <button
-                  key={s.code}
-                  type="button"
-                  onClick={() => handleSelectPracticeSubject(s.code)}
-                  className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-850 hover:border-cyan-500 hover:bg-cyan-50/40 dark:hover:bg-cyan-950/30 text-left transition-all cursor-pointer group flex flex-col justify-between gap-2.5"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-900 text-cyan-400">
-                        {s.code}
-                      </span>
-                      <span
-                        className={`text-[11px] font-mono font-semibold ${
-                          liveCount > 0
-                            ? "text-emerald-700 dark:text-emerald-400"
-                            : "text-slate-400 dark:text-slate-500"
-                        }`}
-                      >
-                        {liveCount} {liveCount === 1 ? "Question" : "Questions"} Ready
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-indigo-900 dark:text-cyan-300">
+                Mandatory SACAA PPL(H) Exam Subjects
+              </h2>
+              <span className="text-[11px] text-slate-500">
+                Counts toward Readiness % &amp; SACAA Sign-Off
+              </span>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-3.5">
+              {visibleSubjects.map((s) => {
+                const liveCount = allQuestions.filter((q) => q.subject_code === s.code).length;
+                return (
+                  <button
+                    key={s.code}
+                    type="button"
+                    onClick={() => handleSelectPracticeSubject(s.code)}
+                    className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-850 hover:border-cyan-500 hover:bg-cyan-50/40 dark:hover:bg-cyan-950/30 text-left transition-all cursor-pointer group flex flex-col justify-between gap-2.5"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-900 text-cyan-400">
+                          {s.code}
+                        </span>
+                        <span
+                          className={`text-[11px] font-mono font-semibold ${
+                            liveCount > 0
+                              ? "text-emerald-700 dark:text-emerald-400"
+                              : "text-slate-400 dark:text-slate-500"
+                          }`}
+                        >
+                          {liveCount} {liveCount === 1 ? "Question" : "Questions"} Ready
+                        </span>
+                      </div>
+                      <h3 className="text-sm font-bold text-indigo-950 dark:text-white group-hover:text-cyan-700 dark:group-hover:text-cyan-300 transition-colors">
+                        {s.name}
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 mt-1 leading-relaxed">
+                        {s.description}
+                      </p>
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 flex items-center justify-between text-[11px]">
+                      <span className="text-slate-500 font-medium">{s.subTopics.length} Chapters / Sub-Topics</span>
+                      <span className="text-cyan-600 dark:text-cyan-400 font-bold flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+                        <span>Start Practice</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
                       </span>
                     </div>
-                    <h2 className="text-sm font-bold text-indigo-950 dark:text-white group-hover:text-cyan-700 dark:group-hover:text-cyan-300 transition-colors">
-                      {s.name}
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 mt-1 leading-relaxed">
-                      {s.description}
-                    </p>
-                  </div>
-
-                  <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 flex items-center justify-between text-[11px]">
-                    <span className="text-slate-500 font-medium">{s.subTopics.length} Chapters / Sub-Topics</span>
-                    <span className="text-cyan-600 dark:text-cyan-400 font-bold flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-                      <span>Start Practice</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
+                  </button>
+                );
+              })}
+            </div>
           </div>
+
+          {optionalSubjects.length > 0 && (
+            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-violet-800 dark:text-violet-300">
+                  Additional / Optional Study Knowledge
+                </h2>
+                <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-violet-100 dark:bg-violet-950/60 text-violet-800 dark:text-violet-300">
+                  Optional • Excluded from Readiness % &amp; SACAA Sign-Off
+                </span>
+              </div>
+              <div className="grid sm:grid-cols-2 gap-3.5">
+                {optionalSubjects.map((s) => {
+                  const liveCount = allQuestions.filter((q) => q.subject_code === s.code).length;
+                  return (
+                    <button
+                      key={s.code}
+                      type="button"
+                      onClick={() => handleSelectPracticeSubject(s.code)}
+                      className="p-4 rounded-xl border border-violet-200 dark:border-violet-800/70 bg-violet-50/40 dark:bg-violet-950/20 hover:border-violet-500 hover:bg-violet-50 dark:hover:bg-violet-950/40 text-left transition-all cursor-pointer group flex flex-col justify-between gap-2.5"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-violet-900 text-violet-200">
+                              {s.code}
+                            </span>
+                            <span className="font-mono text-[9px] font-bold px-1.5 py-0.5 rounded bg-violet-200/70 dark:bg-violet-900 text-violet-900 dark:text-violet-200 uppercase">
+                              Optional
+                            </span>
+                          </div>
+                          <span
+                            className={`text-[11px] font-mono font-semibold ${
+                              liveCount > 0
+                                ? "text-emerald-700 dark:text-emerald-400"
+                                : "text-slate-400 dark:text-slate-500"
+                            }`}
+                          >
+                            {liveCount} {liveCount === 1 ? "Question" : "Questions"} Ready
+                          </span>
+                        </div>
+                        <h3 className="text-sm font-bold text-indigo-950 dark:text-white group-hover:text-violet-700 dark:group-hover:text-violet-300 transition-colors">
+                          {s.name}
+                        </h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 mt-1 leading-relaxed">
+                          {s.description}
+                        </p>
+                      </div>
+
+                      <div className="pt-2 border-t border-violet-200/60 dark:border-violet-800/60 flex items-center justify-between text-[11px]">
+                        <span className="text-slate-500 font-medium">{s.subTopics.length} Topics</span>
+                        <span className="text-violet-700 dark:text-violet-300 font-bold flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+                          <span>Start Optional Study</span>
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -460,10 +544,15 @@ function PracticeModeContent() {
       {/* Top Engine Header & Filters */}
       <div className="bg-canvas-pure rounded-2xl border border-canvas-border p-5 shadow-card flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex flex-wrap items-center gap-2 mb-1">
             <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950/60 text-cyan-900 dark:text-cyan-300 uppercase">
               Mode 1: Unlimited Practice
             </span>
+            {isSelectedSubjectOptional && (
+              <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-violet-100 dark:bg-violet-950/60 text-violet-800 dark:text-violet-300 uppercase">
+                Optional Study • Not Required for Sign-Off
+              </span>
+            )}
             <span className="text-xs text-slate-400">•</span>
             <span className="text-xs text-slate-500 font-medium">Select answer freely, then click Submit</span>
           </div>
@@ -496,11 +585,22 @@ function PracticeModeContent() {
               }}
               className="bg-transparent font-medium text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
             >
-              {visibleSubjects.map((s) => (
-                <option key={s.code} value={s.code}>
-                  {s.shortName}
-                </option>
-              ))}
+              <optgroup label="Mandatory SACAA Subjects">
+                {visibleSubjects.map((s) => (
+                  <option key={s.code} value={s.code}>
+                    {s.shortName}
+                  </option>
+                ))}
+              </optgroup>
+              {optionalSubjects.length > 0 && (
+                <optgroup label="Optional / Additional Knowledge">
+                  {optionalSubjects.map((s) => (
+                    <option key={s.code} value={s.code}>
+                      {s.shortName} (Optional)
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
           </div>
 

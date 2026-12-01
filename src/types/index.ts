@@ -1,6 +1,6 @@
 // TypeScript Definitions for Rotorcraft Academy (PPL-H)
 
-export type SubjectCode =
+export type MandatorySubjectCode =
   | 'POF_H'
   | 'ATG_H'
   | 'FPP_H'
@@ -9,6 +9,9 @@ export type SubjectCode =
   | 'HP_H'
   | 'NAV_H'
   | 'COM_H';
+
+// Supports the 8 mandatory SACAA PPL(H) subjects plus admin-created optional subjects
+export type SubjectCode = MandatorySubjectCode | (string & {});
 
 export interface SubTopic {
   id: string;
@@ -26,6 +29,23 @@ export interface Subject {
   subTopics: SubTopic[];
   sacaaQuestionCount: number;
   timeLimitMinutes: number;
+  /** True for additional non-mandatory knowledge subjects (Practice & RAG Tutor only; excluded from Readiness % and SACAA Sign-Off Sheet) */
+  isOptional?: boolean;
+  createdAt?: string;
+}
+
+export interface KnowledgeSourceEntry {
+  id?: string;
+  subjectCode: SubjectCode;
+  subjectName: string;
+  displayName: string;
+  fileName: string;
+  fileSizeBytes: number;
+  documentName?: string | null;
+  state?: string;
+  indexedAt?: string;
+  isOptional?: boolean;
+  sourceOrigin?: 'BUNDLED' | 'UPLOADED';
 }
 
 export interface QuestionOption {

@@ -23,21 +23,32 @@ export function QuestionGridNav({
   questionResults = {},
 }: QuestionGridNavProps) {
   const answeredCount = Object.keys(answers).length;
-  const flaggedCount = flaggedIndices.size;
+  const correctCount = isReviewMode
+    ? Array.from({ length: totalQuestions }).filter((_, idx) => questionResults[idx] === true).length
+    : 0;
+  const wrongCount = isReviewMode ? Math.max(0, totalQuestions - correctCount) : 0;
 
   return (
     <div className="bg-canvas-pure rounded-xl border border-canvas-border p-4 shadow-card">
-      <div className="flex items-center justify-between pb-3 mb-3 border-b border-canvas-border text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-canvas-border text-xs">
         <h4 className="font-bold text-slate-900 dark:text-white tracking-tight">
-          {isReviewMode ? "Exam Review Grid" : "Question Grid"}
+          {isReviewMode ? "Question Review Navigation" : "Question Grid"}
         </h4>
-        <span className="font-mono text-slate-500 dark:text-slate-400 font-semibold">
-          {answeredCount} / {totalQuestions} Answered
-        </span>
+        {isReviewMode ? (
+          <span className="font-mono font-semibold text-[11px] flex items-center gap-2">
+            <span className="text-emerald-600 dark:text-emerald-400">{correctCount} Right</span>
+            <span className="text-slate-300 dark:text-slate-600">•</span>
+            <span className="text-red-600 dark:text-red-400">{wrongCount} Wrong</span>
+          </span>
+        ) : (
+          <span className="font-mono text-slate-500 dark:text-slate-400 font-semibold">
+            {answeredCount} / {totalQuestions} Answered
+          </span>
+        )}
       </div>
 
       {/* Grid Buttons */}
-      <div className="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-8 gap-2 mb-4">
+      <div className="grid grid-cols-5 sm:grid-cols-6 gap-2 mb-4">
         {Array.from({ length: totalQuestions }).map((_, idx) => {
           const isCurrent = idx === currentIndex;
           const isAnswered = answers[idx] !== undefined && answers[idx] !== "";
@@ -46,16 +57,16 @@ export function QuestionGridNav({
           let btnClass = "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-slate-400";
 
           if (isReviewMode) {
-            const isCorrect = questionResults[idx] ?? false;
+            const isCorrect = questionResults[idx] === true;
             if (isCorrect) {
               btnClass = isCurrent
-                ? "border-emerald-600 bg-emerald-600 text-white font-bold ring-2 ring-cyan-400 shadow-sm"
-                : "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 font-bold";
+                ? "border-emerald-700 bg-emerald-600 text-white font-bold ring-2 ring-indigo-900 dark:ring-cyan-400 ring-offset-2 dark:ring-offset-slate-900 shadow-sm"
+                : "border-emerald-600 bg-emerald-500 hover:bg-emerald-600 text-white font-bold";
             } else {
               // Incorrect or unanswered
               btnClass = isCurrent
-                ? "border-red-600 bg-red-600 text-white font-bold ring-2 ring-cyan-400 shadow-sm"
-                : "border-red-400 bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-400 font-bold";
+                ? "border-red-700 bg-red-600 text-white font-bold ring-2 ring-indigo-900 dark:ring-cyan-400 ring-offset-2 dark:ring-offset-slate-900 shadow-sm"
+                : "border-red-600 bg-red-500 hover:bg-red-600 text-white font-bold";
             }
           } else {
             if (isCurrent) {
@@ -70,7 +81,13 @@ export function QuestionGridNav({
           return (
             <button
               key={idx}
+              type="button"
               onClick={() => onSelectIndex(idx)}
+              title={
+                isReviewMode
+                  ? `Question ${idx + 1} — ${questionResults[idx] === true ? "Correct" : "Incorrect"}`
+                  : `Jump to Question ${idx + 1}`
+              }
               className={`relative h-9 rounded-lg border text-xs font-mono transition-all flex items-center justify-center cursor-pointer ${btnClass}`}
             >
               <span>{idx + 1}</span>
@@ -94,8 +111,8 @@ export function QuestionGridNav({
             <span>Incorrect / Unanswered</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <div className="w-3 h-3 rounded ring-2 ring-cyan-400 bg-slate-200 dark:bg-slate-700"></div>
-            <span>Current</span>
+            <div className="w-3 h-3 rounded ring-2 ring-indigo-900 dark:ring-cyan-400 bg-slate-200 dark:bg-slate-700"></div>
+            <span>Reviewing</span>
           </div>
         </div>
       ) : (
