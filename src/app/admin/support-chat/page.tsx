@@ -18,10 +18,17 @@ import {
 import { UserManager } from "@/lib/userManager";
 import { ModalPortal } from "@/components/ui/ModalPortal";
 import {
+  MessageNotificationEngine,
+  DeviceNotificationPermission,
+  NOTIFICATION_PREFS_UPDATED_EVENT,
+} from "@/lib/messageNotificationEngine";
+import {
   Headphones,
   MessageSquare,
   Send,
   Bell,
+  BellRing,
+  BellOff,
   Clock,
   CheckCircle2,
   AlertTriangle,
@@ -35,6 +42,8 @@ import {
   ExternalLink,
   Check,
   RotateCcw,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 
 function SupportChatConsoleContent() {
@@ -59,6 +68,8 @@ function SupportChatConsoleContent() {
   const [replyText, setReplyText] = useState("");
   const [sendingReply, setSendingReply] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [devicePermission, setDevicePermission] = useState<DeviceNotificationPermission>("default");
 
   // Ping Support Admin Modal
   const [isPingModalOpen, setIsPingModalOpen] = useState(false);
@@ -90,6 +101,18 @@ function SupportChatConsoleContent() {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(null), 4500);
   };
+
+  useEffect(() => {
+    const syncPrefs = () => {
+      setSoundEnabled(MessageNotificationEngine.isSoundEnabled());
+      setDevicePermission(MessageNotificationEngine.getDevicePermission());
+    };
+    syncPrefs();
+    window.addEventListener(NOTIFICATION_PREFS_UPDATED_EVENT, syncPrefs);
+    return () => {
+      window.removeEventListener(NOTIFICATION_PREFS_UPDATED_EVENT, syncPrefs);
+    };
+  }, []);
 
   useEffect(() => {
     const syncUsers = () => {
@@ -213,6 +236,14 @@ function SupportChatConsoleContent() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [selectedThread?.id, selectedThread?.messages.length]);
 
+  useEffect(() => {
+    const activeId = hasChatAccess && activeTab === "CHATS" ? selectedThread?.id || null : null;
+    MessageNotificationEngine.setActiveChatContext({ activeAdminChatId: activeId });
+    return () => {
+      MessageNotificationEngine.setActiveChatContext({ activeAdminChatId: null });
+    };
+  }, [hasChatAccess, activeTab, selectedThread?.id]);
+
   if (!hasChatAccess) {
     return (
       <div className="max-w-xl mx-auto my-12 p-8 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-card text-center space-y-4">
@@ -278,9 +309,46 @@ function SupportChatConsoleContent() {
   ).length;
   const openIssuesCount = chatState.issues.filter((i) => i.status === "OPEN").length;
 
+  const handleToggleSound = () => {
+    const next = !soundEnabled;
+    MessageNotificationEngine.setSoundEnabled(next);
+    setSoundEnabled(next);
+    if (next) {
+      MessageNotificationEngine.playAlertSound("TEST", { force: true });
+      showToast("Message alert sound enabled.");
+    } else {
+      showToast("Message alert sound muted.");
+    }
+  };
+
+  const handleEnableDeviceAlerts = async () => {
+    const perm = await MessageNotificationEngine.requestDevicePermission();
+    setDevicePermission(perm);
+    if (perm === "granted") {
+      MessageNotificationEngine.setSoundEnabled(true);
+      setSoundEnabled(true);
+      MessageNotificationEngine.triggerTestAlert(activeAdmin);
+      showToast("Device pop-up notifications & sound alerts enabled!");
+    } else if (perm === "denied") {
+      showToast("Browser blocked device notifications. Allow notifications for this site in your browser address bar settings.");
+    }
+  };
+
+  const handleTestAlert = async () => {
+    if (devicePermission === "default") {
+      const perm = await MessageNotificationEngine.requestDevicePermission();
+      setDevicePermission(perm);
+    }
+    MessageNotificationEngine.triggerTestAlert(activeAdmin);
+  };
+
   const handleSendReply = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedThread || !replyText.trim() || sendingReply) return;
+    MessageNotificationEngine.unlockAudio();
+    if (MessageNotificationEngine.getDevicePermission() === "default") {
+      MessageNotificationEngine.requestDevicePermission().catch(() => {});
+    }
     setSendingReply(true);
     try {
       const next = await SupportChatManager.sendAdminReply(
@@ -455,11 +523,76 @@ function SupportChatConsoleContent() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Device OS Notification Permission Control */}
+          {devicePermission !== "unsupported" && (
+            <button
+              type="button"
+              onClick={handleEnableDeviceAlerts}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border font-bold text-xs shadow-xs cursor-pointer transition-colors ${
+                devicePermission === "granted"
+                  ? "bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100"
+                  : devicePermission === "denied"
+                  ? "bg-rose-50 dark:bg-rose-950/60 border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-300"
+                  : "bg-cyan-500 hover:bg-cyan-400 border-cyan-400 text-indigo-950 font-black"
+              }`}
+              title={
+                devicePermission === "granted"
+                  ? "Native OS device pop-up notifications are enabled"
+                  : devicePermission === "denied"
+                  ? "Blocked in browser settings — allow notifications in your browser site permissions"
+                  : "Enable native OS device pop-up notifications with sound"
+              }
+            >
+              {devicePermission === "denied" ? (
+                <BellOff className="w-3.5 h-3.5" />
+              ) : (
+                <BellRing className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {devicePermission === "granted"
+                  ? "Device Pop-Ups: ON"
+                  : devicePermission === "denied"
+                  ? "Pop-Ups Blocked"
+                  : "Enable Device Pop-Ups"}
+              </span>
+            </button>
+          )}
+
+          {/* Sound Toggle */}
+          <button
+            type="button"
+            onClick={handleToggleSound}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border font-bold text-xs shadow-xs cursor-pointer transition-colors ${
+              soundEnabled
+                ? "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:bg-slate-50"
+                : "bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400"
+            }`}
+            title={soundEnabled ? "Click to mute notification sound" : "Click to unmute notification sound"}
+          >
+            {soundEnabled ? (
+              <Volume2 className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+            ) : (
+              <VolumeX className="w-3.5 h-3.5" />
+            )}
+            <span>{soundEnabled ? "Sound: ON" : "Sound: Muted"}</span>
+          </button>
+
+          {/* Test Alert Button */}
+          <button
+            type="button"
+            onClick={handleTestAlert}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-300 font-bold text-xs shadow-xs cursor-pointer transition-colors"
+            title="Play sound chime and preview the on-screen & device pop-up alert"
+          >
+            <BellRing className="w-3.5 h-3.5" />
+            <span>Test Alert</span>
+          </button>
+
           <button
             type="button"
             onClick={() => handleOpenCreateIssue(selectedThread)}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm cursor-pointer transition-colors"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm cursor-pointer transition-colors"
           >
             <ShieldAlert className="w-4 h-4" />
             <span>Create Issue (for Dani Abel)</span>

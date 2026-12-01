@@ -13,6 +13,7 @@ import { AdminNotificationManager } from "@/lib/adminNotifications";
 import { SupportChatManager } from "@/lib/supportChatManager";
 import { NewUserTour } from "@/components/tour/NewUserTour";
 import { LiveSupportChatWidget } from "@/components/support/LiveSupportChatWidget";
+import { MessageNotificationCenter } from "@/components/support/MessageNotificationCenter";
 import { Menu, AlertTriangle, Database } from "lucide-react";
 
 interface StorageHealthStatus {
@@ -171,6 +172,9 @@ export default function AdminLayout({
 
       {/* Live Customer Support Chat (auto-hidden for chat-enabled support admins) */}
       <LiveSupportChatWidget />
+
+      {/* Global Device Notification, Audible Chime & High-Visibility Message Pop-Up Center */}
+      <MessageNotificationCenter />
     </div>
   );
 }

@@ -7,9 +7,16 @@ import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
 import { AdminNotificationManager, AdminNotification } from "@/lib/adminNotifications";
 import { UserManager } from "@/lib/userManager";
 import { SupportChatManager, SUPPORT_CHAT_CACHE_KEY } from "@/lib/supportChatManager";
+import {
+  MessageNotificationEngine,
+  DeviceNotificationPermission,
+  NOTIFICATION_PREFS_UPDATED_EVENT,
+} from "@/lib/messageNotificationEngine";
 import { FlaggedQuestionRecord, SupportNotificationItem } from "@/types";
 import { 
   Bell, 
+  BellRing,
+  BellOff,
   Bookmark, 
   CheckCircle2, 
   ExternalLink, 
@@ -22,7 +29,9 @@ import {
   PlusCircle,
   Calendar,
   ChevronDown,
-  Headphones
+  Headphones,
+  Volume2,
+  VolumeX
 } from "lucide-react";
 
 export function AdminNotificationBell() {
@@ -37,7 +46,21 @@ export function AdminNotificationBell() {
   const [currentActorId, setCurrentActorId] = useState<string>("");
   const [openExtendMenuId, setOpenExtendMenuId] = useState<string | null>(null);
   const [toastNotification, setToastNotification] = useState<string | null>(null);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [devicePermission, setDevicePermission] = useState<DeviceNotificationPermission>("default");
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const syncPrefs = () => {
+      setSoundEnabled(MessageNotificationEngine.isSoundEnabled());
+      setDevicePermission(MessageNotificationEngine.getDevicePermission());
+    };
+    syncPrefs();
+    window.addEventListener(NOTIFICATION_PREFS_UPDATED_EVENT, syncPrefs);
+    return () => {
+      window.removeEventListener(NOTIFICATION_PREFS_UPDATED_EVENT, syncPrefs);
+    };
+  }, []);
 
   useEffect(() => {
     const sync = () => {
@@ -174,15 +197,21 @@ export function AdminNotificationBell() {
       <button
         onClick={handleToggle}
         className={`relative p-2 rounded-xl border transition-all cursor-pointer flex items-center justify-center ${
-          totalUnread > 0
+          unreadSupportCount > 0
+            ? "border-rose-400 dark:border-rose-600 bg-rose-50 dark:bg-rose-950/60 text-rose-900 dark:text-rose-200 ring-2 ring-rose-500/35 hover:bg-rose-100"
+            : totalUnread > 0
             ? "border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 hover:bg-amber-100"
             : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50"
         }`}
-        title={`${totalUnread} New Notifications (Pass Expirations & Question Flags)`}
+        title={`${totalUnread} New Notifications (Live Messages, Pass Expirations & Question Flags)`}
       >
-        <Bell className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+        {unreadSupportCount > 0 ? (
+          <BellRing className="w-4 h-4 text-rose-600 dark:text-rose-400 animate-bellRing" />
+        ) : (
+          <Bell className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+        )}
         {totalUnread > 0 && (
-          <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] px-1 items-center justify-center rounded-full bg-rose-600 text-[10px] font-mono font-bold text-white shadow-xs animate-pulse">
+          <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] px-1 items-center justify-center rounded-full bg-rose-600 text-[10px] font-mono font-bold text-white shadow-xs animate-bounce">
             {totalUnread}
           </span>
         )}
@@ -642,6 +671,79 @@ export function AdminNotificationBell() {
           {/* TAB 3: LIVE SUPPORT CHAT & SYSTEM ISSUES */}
           {activeTab === "SUPPORT_ISSUES" && (
             <div>
+              <div className="px-3 py-2 border-b border-canvas-border dark:border-slate-800 bg-slate-50/90 dark:bg-slate-850/90 flex items-center justify-between gap-2 text-[10px]">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const next = !soundEnabled;
+                      MessageNotificationEngine.setSoundEnabled(next);
+                      setSoundEnabled(next);
+                      if (next) {
+                        MessageNotificationEngine.playAlertSound("TEST", { force: true });
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border font-bold cursor-pointer transition-colors ${
+                      soundEnabled
+                        ? "border-cyan-300 dark:border-cyan-700 bg-cyan-50 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300"
+                        : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500"
+                    }`}
+                  >
+                    {soundEnabled ? <Volume2 className="w-3 h-3" /> : <VolumeX className="w-3 h-3" />}
+                    <span>{soundEnabled ? "Sound ON" : "Muted"}</span>
+                  </button>
+
+                  {devicePermission !== "unsupported" && (
+                    <button
+                      type="button"
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        const perm = await MessageNotificationEngine.requestDevicePermission();
+                        setDevicePermission(perm);
+                        if (perm === "granted") {
+                          MessageNotificationEngine.triggerTestAlert(
+                            UserManager.getCurrentUser() || UserManager.getActiveAdminUser()
+                          );
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border font-bold cursor-pointer transition-colors ${
+                        devicePermission === "granted"
+                          ? "border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300"
+                          : devicePermission === "denied"
+                          ? "border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300"
+                          : "border-cyan-400 bg-cyan-500 text-indigo-950 font-black"
+                      }`}
+                    >
+                      {devicePermission === "denied" ? (
+                        <BellOff className="w-3 h-3" />
+                      ) : (
+                        <BellRing className="w-3 h-3" />
+                      )}
+                      <span>
+                        {devicePermission === "granted"
+                          ? "Pop-Ups ON"
+                          : devicePermission === "denied"
+                          ? "Blocked"
+                          : "Enable Pop-Ups"}
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    MessageNotificationEngine.triggerTestAlert(
+                      UserManager.getCurrentUser() || UserManager.getActiveAdminUser()
+                    );
+                  }}
+                  className="px-2 py-1 rounded-lg bg-indigo-900 hover:bg-indigo-800 text-cyan-300 font-bold cursor-pointer transition-colors"
+                >
+                  Test Alert
+                </button>
+              </div>
               {unreadSupportCount > 0 && currentActorId && (
                 <div className="px-3 py-1.5 border-b border-canvas-border dark:border-slate-800 bg-slate-50/60 dark:bg-slate-850/60 flex items-center justify-between text-[11px]">
                   <span className="font-semibold text-rose-600 dark:text-rose-400">

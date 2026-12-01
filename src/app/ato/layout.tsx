@@ -13,6 +13,7 @@ import { AdminNotificationBell } from "@/components/navigation/AdminNotification
 import { RevokedAccessLockout } from "@/components/auth/RevokedAccessLockout";
 import { NewUserTour } from "@/components/tour/NewUserTour";
 import { LiveSupportChatWidget } from "@/components/support/LiveSupportChatWidget";
+import { MessageNotificationCenter } from "@/components/support/MessageNotificationCenter";
 import { Menu, Ban } from "lucide-react";
 
 export default function AtoLayout({
@@ -151,6 +152,9 @@ export default function AtoLayout({
 
       {/* Live Customer Support Chat Floating Button */}
       <LiveSupportChatWidget user={activeAto} />
+
+      {/* Global Device Notification, Audible Chime & High-Visibility Message Pop-Up Center */}
+      <MessageNotificationCenter />
     </div>
   );
 }

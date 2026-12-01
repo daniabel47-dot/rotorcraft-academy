@@ -15,6 +15,7 @@ import { UserProfile } from "@/types";
 import { RevokedAccessLockout } from "@/components/auth/RevokedAccessLockout";
 import { NewUserTour } from "@/components/tour/NewUserTour";
 import { LiveSupportChatWidget } from "@/components/support/LiveSupportChatWidget";
+import { MessageNotificationCenter } from "@/components/support/MessageNotificationCenter";
 import { PauseCircle, Ban, AlertTriangle, ShieldAlert, Menu, Clock } from "lucide-react";
 
 export default function StudentLayout({
@@ -305,6 +306,9 @@ export default function StudentLayout({
 
       {/* Live Customer Support Chat Floating Button */}
       <LiveSupportChatWidget user={profile} />
+
+      {/* Global Device Notification, Audible Chime & High-Visibility Message Pop-Up Center */}
+      <MessageNotificationCenter />
     </div>
   );
 }

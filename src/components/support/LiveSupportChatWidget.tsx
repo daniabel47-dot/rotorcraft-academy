@@ -6,14 +6,22 @@ import { SupportChatManager, SUPPORT_CHAT_CACHE_KEY } from "@/lib/supportChatMan
 import { UserManager } from "@/lib/userManager";
 import { ProfileManager } from "@/lib/profileManager";
 import {
+  MessageNotificationEngine,
+  DeviceNotificationPermission,
+  OPEN_SUPPORT_WIDGET_EVENT,
+  NOTIFICATION_PREFS_UPDATED_EVENT,
+} from "@/lib/messageNotificationEngine";
+import {
   Headphones,
-  X,
   Send,
-  Bell,
+  BellRing,
+  BellOff,
   Clock,
   CheckCircle2,
   MessageSquare,
   Minimize2,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 
 interface LiveSupportChatWidgetProps {
@@ -31,11 +39,23 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
   const [messageInput, setMessageInput] = useState("");
   const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [liveToast, setLiveToast] = useState<string | null>(null);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [devicePermission, setDevicePermission] = useState<DeviceNotificationPermission>("default");
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const lastUnreadCountRef = useRef<number>(0);
   const lastUserMarkKeyRef = useRef<string>("");
+
+  useEffect(() => {
+    const syncPrefs = () => {
+      setSoundEnabled(MessageNotificationEngine.isSoundEnabled());
+      setDevicePermission(MessageNotificationEngine.getDevicePermission());
+    };
+    syncPrefs();
+    window.addEventListener(NOTIFICATION_PREFS_UPDATED_EVENT, syncPrefs);
+    return () => {
+      window.removeEventListener(NOTIFICATION_PREFS_UPDATED_EVENT, syncPrefs);
+    };
+  }, []);
 
   useEffect(() => {
     const syncUser = () => {
@@ -65,6 +85,26 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
       !isChatAgent &&
       hasLiveSupportPermission
   );
+
+  // Sync open state with global notification center & allow opening from pop-ups / OS notifications
+  useEffect(() => {
+    MessageNotificationEngine.setActiveChatContext({ isWidgetOpen: isOpen });
+    return () => {
+      MessageNotificationEngine.setActiveChatContext({ isWidgetOpen: false });
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!shouldRender) return;
+    const onOpenWidget = () => {
+      MessageNotificationEngine.unlockAudio();
+      setIsOpen(true);
+    };
+    window.addEventListener(OPEN_SUPPORT_WIDGET_EVENT, onOpenWidget);
+    return () => {
+      window.removeEventListener(OPEN_SUPPORT_WIDGET_EVENT, onOpenWidget);
+    };
+  }, [shouldRender]);
 
   // Live polling for messages & 24h reminders
   useEffect(() => {
@@ -116,25 +156,6 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
     ? SupportChatManager.isThreadOverdue24h(userThread, "USER")
     : false;
 
-  // Show live notification toast if a new reply or 24h reminder arrives while closed
-  useEffect(() => {
-    if (!shouldRender || isOpen) {
-      lastUnreadCountRef.current = unreadBadgeCount;
-      return;
-    }
-    if (unreadBadgeCount > lastUnreadCountRef.current && userThread?.lastMessagePreview) {
-      setLiveToast(
-        isOverdue24h
-          ? `24h Reminder: Unread reply from Customer Support`
-          : `Customer Support: "${userThread.lastMessagePreview.slice(0, 80)}"`
-      );
-      const t = setTimeout(() => setLiveToast(null), 7000);
-      lastUnreadCountRef.current = unreadBadgeCount;
-      return () => clearTimeout(t);
-    }
-    lastUnreadCountRef.current = unreadBadgeCount;
-  }, [unreadBadgeCount, isOpen, shouldRender, userThread?.lastMessagePreview, isOverdue24h]);
-
   // Mark opened by user whenever chat drawer opens and has unread replies
   useEffect(() => {
     if (!isOpen || !currentUser || !userThread) return;
@@ -160,6 +181,10 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
     e.preventDefault();
     if (!currentUser || !messageInput.trim() || sending) return;
     setErrorMsg(null);
+    MessageNotificationEngine.unlockAudio();
+    if (MessageNotificationEngine.getDevicePermission() === "default") {
+      MessageNotificationEngine.requestDevicePermission().catch(() => {});
+    }
     setSending(true);
     try {
       const next = await SupportChatManager.sendUserMessage(currentUser, messageInput.trim());
@@ -169,6 +194,23 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
       setErrorMsg(err?.message || "Could not send message. Please try again.");
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleToggleSound = () => {
+    const next = !soundEnabled;
+    MessageNotificationEngine.setSoundEnabled(next);
+    setSoundEnabled(next);
+    if (next) {
+      MessageNotificationEngine.playAlertSound("TEST", { force: true });
+    }
+  };
+
+  const handleRequestDeviceAlerts = async () => {
+    const perm = await MessageNotificationEngine.requestDevicePermission();
+    setDevicePermission(perm);
+    if (perm === "granted") {
+      MessageNotificationEngine.triggerTestAlert(currentUser);
     }
   };
 
@@ -187,35 +229,6 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
 
   return (
     <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-2.5">
-      {/* Live Notification Toast above Button */}
-      {!isOpen && liveToast && (
-        <div
-          onClick={() => {
-            setLiveToast(null);
-            setIsOpen(true);
-          }}
-          className="max-w-xs bg-indigo-950 text-white border border-cyan-500/50 rounded-2xl px-4 py-3 shadow-2xl cursor-pointer animate-fadeIn flex items-start gap-2.5"
-        >
-          <Bell className="w-4 h-4 text-cyan-400 flex-shrink-0 mt-0.5 animate-pulse" />
-          <div className="text-xs leading-snug flex-1">
-            <div className="font-bold text-cyan-300 text-[10px] uppercase tracking-wider mb-0.5">
-              Live Support Notification
-            </div>
-            <p className="text-slate-200">{liveToast}</p>
-          </div>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setLiveToast(null);
-            }}
-            className="text-slate-400 hover:text-white cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
       {/* Open Live Chat Window */}
       {isOpen && (
         <div className="w-[360px] sm:w-[390px] max-w-[calc(100vw-2rem)] h-[520px] max-h-[calc(100vh-6rem)] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl flex flex-col overflow-hidden animate-fadeIn">
@@ -235,15 +248,80 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setIsOpen(false)}
-              className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-indigo-900 transition-colors cursor-pointer"
-              title="Minimize Support Chat"
-            >
-              <Minimize2 className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1 flex-shrink-0">
+              <button
+                type="button"
+                onClick={handleToggleSound}
+                className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-indigo-900 transition-colors cursor-pointer"
+                title={soundEnabled ? "Notification Sound: ON (Click to mute)" : "Notification Sound: MUTED (Click to enable)"}
+              >
+                {soundEnabled ? (
+                  <Volume2 className="w-4 h-4 text-cyan-300" />
+                ) : (
+                  <VolumeX className="w-4 h-4 text-slate-400" />
+                )}
+              </button>
+              {devicePermission !== "unsupported" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (devicePermission === "granted") {
+                      MessageNotificationEngine.triggerTestAlert(currentUser);
+                    } else {
+                      handleRequestDeviceAlerts();
+                    }
+                  }}
+                  className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                    devicePermission === "granted"
+                      ? "text-emerald-400 hover:bg-indigo-900"
+                      : devicePermission === "denied"
+                      ? "text-rose-400 hover:bg-indigo-900"
+                      : "text-amber-300 hover:bg-indigo-900"
+                  }`}
+                  title={
+                    devicePermission === "granted"
+                      ? "Device Pop-Up Alerts: ACTIVE (Click to test alert)"
+                      : devicePermission === "denied"
+                      ? "Device notifications are blocked in your browser site settings"
+                      : "Enable Device Pop-Up Notifications with Sound"
+                  }
+                >
+                  {devicePermission === "denied" ? (
+                    <BellOff className="w-4 h-4" />
+                  ) : (
+                    <BellRing className="w-4 h-4" />
+                  )}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-indigo-900 transition-colors cursor-pointer"
+                title="Minimize Support Chat"
+              >
+                <Minimize2 className="w-4 h-4" />
+              </button>
+            </div>
           </div>
+
+          {/* Device Notification Enable Strip (shown when OS permission not yet granted) */}
+          {devicePermission === "default" && (
+            <div className="bg-cyan-50 dark:bg-cyan-950/60 border-b border-cyan-200 dark:border-cyan-800 px-3.5 py-2 text-[11px] text-cyan-950 dark:text-cyan-200 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <BellRing className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 flex-shrink-0" />
+                <span className="truncate font-semibold">
+                  Turn on device pop-ups &amp; sound for replies
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleRequestDeviceAlerts}
+                className="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-black text-[10px] cursor-pointer flex-shrink-0"
+              >
+                Enable
+              </button>
+            </div>
+          )}
 
           {/* 24h Unopened Reminder Banner */}
           {isOverdue24h && (
@@ -343,20 +421,30 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
       <button
         type="button"
         onClick={() => {
-          setLiveToast(null);
+          MessageNotificationEngine.unlockAudio();
           setIsOpen((prev) => !prev);
         }}
-        className="relative inline-flex items-center gap-2.5 px-4 py-3 rounded-full bg-indigo-900 hover:bg-indigo-800 text-white border border-cyan-400/40 shadow-xl transition-all hover:scale-105 cursor-pointer"
+        className={`relative inline-flex items-center gap-2.5 px-4 py-3 rounded-full bg-indigo-900 hover:bg-indigo-800 text-white border transition-all hover:scale-105 cursor-pointer ${
+          unreadBadgeCount > 0
+            ? "border-cyan-400 ring-4 ring-rose-500/40 shadow-[0_0_25px_rgba(244,63,94,0.55)]"
+            : "border-cyan-400/40 shadow-xl"
+        }`}
         aria-label="Open Live Customer Support Chat"
       >
         <span className="relative flex items-center justify-center">
-          <Headphones className="w-5 h-5 text-cyan-400" />
+          {unreadBadgeCount > 0 ? (
+            <BellRing className="w-5 h-5 text-cyan-300 animate-bellRing" />
+          ) : (
+            <Headphones className="w-5 h-5 text-cyan-400" />
+          )}
           <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-indigo-900" />
         </span>
-        <span className="text-xs font-bold tracking-tight">Support Chat</span>
+        <span className="text-xs font-bold tracking-tight">
+          {unreadBadgeCount > 0 ? "New Support Reply" : "Support Chat"}
+        </span>
 
         {unreadBadgeCount > 0 && (
-          <span className="flex h-5 min-w-[20px] px-1.5 items-center justify-center rounded-full bg-rose-600 text-[10px] font-mono font-bold text-white shadow-sm animate-pulse">
+          <span className="flex h-5 min-w-[20px] px-1.5 items-center justify-center rounded-full bg-rose-600 text-[10px] font-mono font-bold text-white shadow-sm animate-bounce">
             {unreadBadgeCount}
           </span>
         )}
