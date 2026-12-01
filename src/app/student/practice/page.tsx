@@ -35,10 +35,13 @@ import Link from "next/link";
 
 function PracticeModeContent() {
   const searchParams = useSearchParams();
-  const initialSubject = (searchParams.get("subject") as SubjectCode) || "ALL";
+  const paramSubject = searchParams.get("subject");
+  const validParamSubject = SUBJECTS.some((s) => s.code === paramSubject)
+    ? (paramSubject as SubjectCode)
+    : null;
 
   const [allQuestions, setAllQuestions] = useState<Question[]>(INITIAL_QUESTIONS);
-  const [selectedSubject, setSelectedSubject] = useState<SubjectCode | "ALL">(initialSubject);
+  const [selectedSubject, setSelectedSubject] = useState<SubjectCode | null>(validParamSubject);
   const [selectedSubTopic, setSelectedSubTopic] = useState<string>("ALL");
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, 'A' | 'B' | 'C' | 'D'>>({});
@@ -115,11 +118,12 @@ function PracticeModeContent() {
     };
   }, []);
 
-  // Filter base questions based on selected subject and subtopic
+  // Filter base questions strictly for the chosen subject and optional subtopic
   const baseQuestions = useMemo(() => {
+    if (!selectedSubject) return [];
     return allQuestions.filter((q) => {
       if (assignedSubjectCodes && !assignedSubjectCodes.has(q.subject_code)) return false;
-      if (selectedSubject !== "ALL" && q.subject_code !== selectedSubject) return false;
+      if (q.subject_code !== selectedSubject) return false;
       if (selectedSubTopic !== "ALL" && q.sub_topic_id !== selectedSubTopic) return false;
       return true;
     });
@@ -228,7 +232,7 @@ function PracticeModeContent() {
     const scorePct = total > 0 ? parseFloat(((correct / total) * 100).toFixed(1)) : 0;
     const passed = scorePct >= 75;
 
-    const sessionSubject = selectedSubject !== "ALL" ? selectedSubject : (filteredQuestions[0]?.subject_code || "POF_H");
+    const sessionSubject = selectedSubject || filteredQuestions[0]?.subject_code || "POF_H";
 
     const sessionRecord: TestSession = {
       session_id: `PRAC-${Date.now().toString().slice(-6)}`,
@@ -330,7 +334,24 @@ function PracticeModeContent() {
     setFlagNotification(null);
   };
 
-  const activeSubjectObj = SUBJECTS.find((s) => s.code === selectedSubject);
+  const activeSubjectObj = selectedSubject
+    ? SUBJECTS.find((s) => s.code === selectedSubject)
+    : undefined;
+
+  const handleSelectPracticeSubject = (subjectCode: SubjectCode) => {
+    setSelectedSubject(subjectCode);
+    setSelectedSubTopic("ALL");
+    setCurrentIndex(0);
+    setAnswers({});
+    setSubmittedAnswers({});
+    setIsReviewMode(false);
+    setIsPracticeSubmitted(false);
+    setShowResultModal(false);
+    setPracticeResults(null);
+    sessionStartTimeRef.current = Date.now();
+    const pool = allQuestions.filter((q) => q.subject_code === subjectCode);
+    setShuffledQuestions(shuffleQuestionsWithOptions(pool));
+  };
 
   if (profile.status === "REVOKED" || profile.status === "SUSPENDED") {
     return (
@@ -362,6 +383,78 @@ function PracticeModeContent() {
     );
   }
 
+  // Subject Selection Gate: student must select a subject before practice questions are shown
+  if (!selectedSubject) {
+    return (
+      <div className="max-w-4xl mx-auto py-6 animate-fadeIn pb-12">
+        <div className="bg-canvas-pure rounded-2xl border border-canvas-border shadow-card p-6 sm:p-8 space-y-6">
+          <div>
+            <div className="flex items-center gap-2 mb-2">
+              <span className="font-mono text-[10px] font-bold px-2.5 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950/60 text-cyan-900 dark:text-cyan-300 uppercase">
+                Mode 1: Unlimited Practice
+              </span>
+              <span className="text-xs text-slate-400">•</span>
+              <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                Immediate Textbook Explanations
+              </span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-black text-indigo-950 dark:text-white tracking-tight">
+              Select a Subject to Start Practicing
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">
+              Choose the SACAA PPL(H) ground school subject you want to study. Once selected, you can filter by chapter or sub-topic and review detailed explanations after every question.
+            </p>
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-3.5">
+            {visibleSubjects.map((s) => {
+              const liveCount = allQuestions.filter((q) => q.subject_code === s.code).length;
+              return (
+                <button
+                  key={s.code}
+                  type="button"
+                  onClick={() => handleSelectPracticeSubject(s.code)}
+                  className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-850 hover:border-cyan-500 hover:bg-cyan-50/40 dark:hover:bg-cyan-950/30 text-left transition-all cursor-pointer group flex flex-col justify-between gap-2.5"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-900 text-cyan-400">
+                        {s.code}
+                      </span>
+                      <span
+                        className={`text-[11px] font-mono font-semibold ${
+                          liveCount > 0
+                            ? "text-emerald-700 dark:text-emerald-400"
+                            : "text-slate-400 dark:text-slate-500"
+                        }`}
+                      >
+                        {liveCount} {liveCount === 1 ? "Question" : "Questions"} Ready
+                      </span>
+                    </div>
+                    <h2 className="text-sm font-bold text-indigo-950 dark:text-white group-hover:text-cyan-700 dark:group-hover:text-cyan-300 transition-colors">
+                      {s.name}
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 mt-1 leading-relaxed">
+                      {s.description}
+                    </p>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 flex items-center justify-between text-[11px]">
+                    <span className="text-slate-500 font-medium">{s.subTopics.length} Chapters / Sub-Topics</span>
+                    <span className="text-cyan-600 dark:text-cyan-400 font-bold flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+                      <span>Start Practice</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 animate-fadeIn pb-12">
       {/* Top Engine Header & Filters */}
@@ -375,33 +468,34 @@ function PracticeModeContent() {
             <span className="text-xs text-slate-500 font-medium">Select answer freely, then click Submit</span>
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-indigo-950 dark:text-white tracking-tight">
-            Helicopter Theory Practice Engine
+            {activeSubjectObj ? activeSubjectObj.name : "Helicopter Theory Practice Engine"}
           </h1>
         </div>
 
         {/* Filter Controls & Finish Practice Test Button */}
         <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedSubject(null);
+              setSelectedSubTopic("ALL");
+            }}
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+            <span>Change Subject</span>
+          </button>
+
           {/* Subject Dropdown */}
           <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs">
             <Filter className="w-3.5 h-3.5 text-slate-500" />
             <select
               value={selectedSubject}
               onChange={(e) => {
-                const nextSub = e.target.value as SubjectCode | "ALL";
-                setSelectedSubject(nextSub);
-                setSelectedSubTopic("ALL");
-                setCurrentIndex(0);
-                setAnswers({});
-                setSubmittedAnswers({});
-                const pool = allQuestions.filter((q) => {
-                  if (nextSub !== "ALL" && q.subject_code !== nextSub) return false;
-                  return true;
-                });
-                setShuffledQuestions(shuffleQuestionsWithOptions(pool));
+                handleSelectPracticeSubject(e.target.value as SubjectCode);
               }}
               className="bg-transparent font-medium text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
             >
-              <option value="ALL">All {visibleSubjects.length} PPL(H) Subjects</option>
               {visibleSubjects.map((s) => (
                 <option key={s.code} value={s.code}>
                   {s.shortName}
@@ -568,15 +662,25 @@ function PracticeModeContent() {
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-4">
             Try switching to &quot;All Sub-Topics&quot; or selecting another subject.
           </p>
-          <button
-            onClick={() => {
-              setSelectedSubject("ALL");
-              setSelectedSubTopic("ALL");
-            }}
-            className="px-4 py-2 rounded-lg bg-indigo-900 text-cyan-400 text-xs font-bold cursor-pointer"
-          >
-            Clear Filters
-          </button>
+          <div className="flex items-center justify-center gap-2">
+            {selectedSubTopic !== "ALL" && (
+              <button
+                onClick={() => setSelectedSubTopic("ALL")}
+                className="px-4 py-2 rounded-lg bg-cyan-500 text-indigo-950 text-xs font-bold cursor-pointer"
+              >
+                Show All Sub-Topics
+              </button>
+            )}
+            <button
+              onClick={() => {
+                setSelectedSubject(null);
+                setSelectedSubTopic("ALL");
+              }}
+              className="px-4 py-2 rounded-lg bg-indigo-900 text-cyan-400 text-xs font-bold cursor-pointer"
+            >
+              Choose Another Subject
+            </button>
+          </div>
         </div>
       )}
 
