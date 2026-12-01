@@ -5,6 +5,16 @@ import { TelemetryManager } from "./telemetry";
 const USERS_STORAGE_KEY = "rotorcraft_all_users";
 const ACTIVE_ATO_ID_KEY = "rotorcraft_active_ato_id";
 const ACTIVE_ADMIN_ID_KEY = "rotorcraft_active_admin_id";
+const PENDING_USER_OPS_KEY = "rotorcraft_pending_user_ops";
+const DELETED_USER_IDS_KEY = "rotorcraft_deleted_user_ids";
+
+interface PendingUserOp {
+  opId: string;
+  type: "create" | "upsert" | "delete";
+  userId: string;
+  user?: UserProfile;
+  queuedAt: string;
+}
 
 export const DEMO_USER_IDS = new Set<string>([
   "usr_student_01",
@@ -699,12 +709,14 @@ export class UserManager {
     const accessUntilRevoked =
       userData.access_until_revoked !== undefined ? userData.access_until_revoked : true;
 
+    const nowIso = new Date().toISOString();
     const newUser: UserProfile = {
       ...userData,
       id: (userData as any).id || `usr_${userData.role.toLowerCase()}_${Date.now().toString().slice(-6)}_${Math.random().toString(36).slice(2, 5)}`,
       status: userData.status || "ACTIVE",
       avatarInitials: userData.avatarInitials || initials,
-      createdAt: userData.createdAt || new Date().toISOString(),
+      createdAt: userData.createdAt || nowIso,
+      updatedAt: nowIso,
       lastLoginAt: userData.lastLoginAt || "Never",
       access_expires_at: accessUntilRevoked
         ? "2099-12-31T23:59:59Z"
@@ -740,9 +752,9 @@ export class UserManager {
     // Initialize telemetry stats to strictly 0 for this new user
     TelemetryManager.initZeroTelemetry(newUser.id);
 
-    // Atomically persist the new user to universal server directory & profile store
+    // Atomically persist the new user to permanent server store via durable outbox
     if (this.isBrowser()) {
-      this.persistSingleUserToServer(newUser);
+      this.persistSingleUserToServer(newUser, "create");
     }
 
     return newUser;
@@ -769,6 +781,7 @@ export class UserManager {
     const updatedUser: UserProfile = {
       ...users[idx],
       ...updates,
+      updatedAt: new Date().toISOString(),
       avatarInitials: initials,
     };
 
@@ -784,7 +797,7 @@ export class UserManager {
     }
 
     users[idx] = updatedUser;
-    this.saveUsers(users);
+    this.saveUsers(users, updatedUser);
 
     // Sync active student profile if this exact active profile was updated
     const active = ProfileManager.getProfile();
@@ -811,19 +824,21 @@ export class UserManager {
       }
     }
 
+    const nowIso = new Date().toISOString();
     const updatedUser: UserProfile = {
       ...users[idx],
       status,
       statusReason: status === "ACTIVE" ? undefined : (reason || users[idx].statusReason),
-      statusUpdatedAt: new Date().toISOString(),
+      statusUpdatedAt: nowIso,
+      updatedAt: nowIso,
       access_expires_at: expiresAt,
       access_until_revoked: accessUntilRevoked,
       extension_request_status: status === "ACTIVE" ? "APPROVED" : users[idx].extension_request_status,
-      extension_approved_at: status === "ACTIVE" ? new Date().toISOString() : users[idx].extension_approved_at,
+      extension_approved_at: status === "ACTIVE" ? nowIso : users[idx].extension_approved_at,
     };
 
     users[idx] = updatedUser;
-    this.saveUsers(users);
+    this.saveUsers(users, updatedUser);
 
     // If changing the active logged-in student, sync immediately to their local session
     const active = ProfileManager.getProfile();
@@ -869,6 +884,7 @@ export class UserManager {
     const baseTime = !isNaN(currentExpiry) && currentExpiry > Date.now() ? currentExpiry : Date.now();
     const newExpiry = new Date(baseTime + additionalDays * 86400000).toISOString();
 
+    const nowIso = new Date().toISOString();
     // When an account's access is extended, restore ACTIVE status and clear any holds/revocations
     const updatedUser: UserProfile = {
       ...users[idx],
@@ -876,12 +892,13 @@ export class UserManager {
       status: "ACTIVE", // Restored to active upon approved extension
       statusReason: undefined,
       extension_request_status: "APPROVED",
-      extension_approved_at: new Date().toISOString(),
-      statusUpdatedAt: new Date().toISOString(),
+      extension_approved_at: nowIso,
+      statusUpdatedAt: nowIso,
+      updatedAt: nowIso,
     };
 
     users[idx] = updatedUser;
-    this.saveUsers(users);
+    this.saveUsers(users, updatedUser);
 
     const active = ProfileManager.getProfile();
     if (
@@ -907,16 +924,18 @@ export class UserManager {
     const idx = users.findIndex((u) => u.id === userId);
     if (idx === -1) return null;
 
+    const nowIso = new Date().toISOString();
     const updatedUser: UserProfile = {
       ...users[idx],
       extension_request_status: "PENDING",
-      extension_requested_at: new Date().toISOString(),
+      extension_requested_at: nowIso,
       extension_requested_days: requestedDays,
       extension_requested_reason: reason.trim(),
+      updatedAt: nowIso,
     };
 
     users[idx] = updatedUser;
-    this.saveUsers(users);
+    this.saveUsers(users, updatedUser);
 
     const active = ProfileManager.getProfile();
     if (active && (active.id === userId || active.email === updatedUser.email)) {
@@ -1071,17 +1090,19 @@ export class UserManager {
     if (idx === -1) return null;
 
     const ato = users[idx];
+    const nowIso = new Date().toISOString();
     const updatedUser: UserProfile = {
       ...ato,
       seat_increase_status: "PENDING",
-      seat_increase_requested_at: new Date().toISOString(),
+      seat_increase_requested_at: nowIso,
       seat_increase_student_seats: requestedStudentSeats,
       seat_increase_ato_seats: requestedAtoSeats,
       seat_increase_reason: reason.trim(),
+      updatedAt: nowIso,
     };
 
     users[idx] = updatedUser;
-    this.saveUsers(users);
+    this.saveUsers(users, updatedUser);
 
     const active = ProfileManager.getProfile();
     if (active && (active.id === atoId || active.email === updatedUser.email)) {
@@ -1130,18 +1151,20 @@ export class UserManager {
     const studentIncrease = addStudentSeats !== undefined ? addStudentSeats : (ato.seat_increase_student_seats || 5);
     const atoIncrease = addAtoSeats !== undefined ? addAtoSeats : (ato.seat_increase_ato_seats || 5);
     const approverName = typeof approver === "string" ? approver : approver?.name || "Rotorcraft Operations Super Admin";
+    const nowIso = new Date().toISOString();
 
     const updatedUser: UserProfile = {
       ...ato,
       student_seat_limit: (ato.student_seat_limit || 10) + studentIncrease,
       ato_seat_limit: (ato.ato_seat_limit || 20) + atoIncrease,
       seat_increase_status: "APPROVED",
-      seat_increase_approved_at: new Date().toISOString(),
+      seat_increase_approved_at: nowIso,
       seat_increase_approved_by: approverName,
+      updatedAt: nowIso,
     };
 
     users[idx] = updatedUser;
-    this.saveUsers(users);
+    this.saveUsers(users, updatedUser);
 
     try {
       const { AdminNotificationManager } = require("./adminNotifications");
@@ -1179,20 +1202,32 @@ export class UserManager {
   }
 
   public static deleteUser(id: string): boolean {
+    if (!id || id === SUPER_ADMIN_USER.id) return false;
     const users = this.getAllStoredUsers();
     const filtered = users.filter((u) => u.id !== id);
     if (filtered.length === users.length) return false;
 
     if (this.isBrowser()) {
+      this.recordDeletedUserIds([id]);
       localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(filtered));
+
+      // Clean up local telemetry caches for the deleted user
+      try {
+        localStorage.removeItem(`rotorcraft_subtopic_performance_${id}`);
+        localStorage.removeItem(`rotorcraft_subject_scores_${id}`);
+        localStorage.removeItem(`rotorcraft_test_sessions_${id}`);
+        localStorage.removeItem(`rotorcraft_total_study_hours_${id}`);
+        localStorage.removeItem(`rotorcraft_question_history_${id}`);
+        localStorage.removeItem(`rotorcraft_bot_queries_${id}`);
+      } catch {}
+
+      const active = ProfileManager.getProfile();
+      if (active?.id === id) {
+        ProfileManager.clearProfile();
+      }
+
       window.dispatchEvent(new Event("rotorcraft_users_updated"));
-      fetch("/api/users", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        cache: "no-store",
-        keepalive: true,
-        body: JSON.stringify({ action: "delete", id }),
-      }).catch(() => {});
+      this.persistDeleteToServer(id);
     }
     return true;
   }
@@ -1455,28 +1490,209 @@ export class UserManager {
   }
 
   private static inFlightUsersFetch: Promise<UserProfile[]> | null = null;
+  private static inFlightOutboxFlush: Promise<void> | null = null;
 
-  private static mergeUserLists(serverUsers: UserProfile[], localUsers: UserProfile[]): UserProfile[] {
+  private static getDeletedUserIds(): Set<string> {
+    if (!this.isBrowser()) return new Set();
+    try {
+      const raw = localStorage.getItem(DELETED_USER_IDS_KEY);
+      if (!raw) return new Set();
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? new Set(parsed.filter((id) => typeof id === "string")) : new Set();
+    } catch {
+      return new Set();
+    }
+  }
+
+  private static recordDeletedUserIds(ids: string[]): Set<string> {
+    const existing = this.getDeletedUserIds();
+    for (const id of ids) {
+      if (id && id !== SUPER_ADMIN_USER.id) {
+        existing.add(id);
+      }
+    }
+    if (this.isBrowser()) {
+      try {
+        localStorage.setItem(DELETED_USER_IDS_KEY, JSON.stringify(Array.from(existing)));
+      } catch {}
+    }
+    return existing;
+  }
+
+  private static getPendingUserOps(): PendingUserOp[] {
+    if (!this.isBrowser()) return [];
+    try {
+      const raw = localStorage.getItem(PENDING_USER_OPS_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private static savePendingUserOps(ops: PendingUserOp[]): void {
+    if (!this.isBrowser()) return;
+    try {
+      if (ops.length === 0) {
+        localStorage.removeItem(PENDING_USER_OPS_KEY);
+      } else {
+        localStorage.setItem(PENDING_USER_OPS_KEY, JSON.stringify(ops));
+      }
+    } catch {}
+  }
+
+  private static enqueuePendingUserOp(op: Omit<PendingUserOp, "opId" | "queuedAt">): PendingUserOp {
+    const entry: PendingUserOp = {
+      ...op,
+      opId: `op_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      queuedAt: new Date().toISOString(),
+    };
+    const existing = this.getPendingUserOps();
+    const filtered = existing.filter((prev) => {
+      if (prev.userId !== op.userId) return true;
+      // A delete supersedes any pending create/upsert for the same user
+      if (op.type === "delete") return false;
+      // An upsert replaces any prior pending upsert for the same user (keeps latest fields)
+      if (op.type === "upsert" && prev.type === "upsert") return false;
+      if (op.type === "upsert" && prev.type === "create") {
+        // Upgrade the pending create payload with the latest fields
+        entry.type = "create";
+        return false;
+      }
+      return true;
+    });
+    filtered.push(entry);
+    this.savePendingUserOps(filtered);
+    return entry;
+  }
+
+  private static removePendingUserOp(opId: string): void {
+    const remaining = this.getPendingUserOps().filter((op) => op.opId !== opId);
+    this.savePendingUserOps(remaining);
+  }
+
+  private static async postUsersWithRetry(bodyObj: unknown): Promise<Response> {
+    const run = () =>
+      fetch("/api/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        keepalive: true,
+        body: JSON.stringify(bodyObj),
+      });
+
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const res = await run();
+        if (res.ok || (res.status >= 400 && res.status < 500)) {
+          return res;
+        }
+        lastErr = new Error(`HTTP ${res.status}`);
+      } catch (err) {
+        lastErr = err;
+      }
+      if (attempt < 2) {
+        await new Promise((r) => setTimeout(r, 350 * (attempt + 1)));
+      }
+    }
+    throw lastErr || new Error("Failed to sync user mutation");
+  }
+
+  private static syncActiveProfileFromDirectory(
+    users: UserProfile[],
+    deletedIds: Set<string>
+  ): void {
+    if (!this.isBrowser()) return;
+    try {
+      const active = ProfileManager.getProfile();
+      if (!active || !active.id) return;
+
+      if (active.id !== SUPER_ADMIN_USER.id && deletedIds.has(active.id)) {
+        ProfileManager.clearProfile();
+        return;
+      }
+
+      const fresh = users.find((u) => u.id === active.id);
+      if (fresh) {
+        const mergedActive: UserProfile = {
+          ...fresh,
+          hasCompletedTour: Boolean(fresh.hasCompletedTour || active.hasCompletedTour) || undefined,
+          tourCompletedAt: fresh.tourCompletedAt || active.tourCompletedAt,
+        };
+        if (JSON.stringify(mergedActive) !== JSON.stringify(active)) {
+          localStorage.setItem("rotorcraft_user_profile", JSON.stringify(mergedActive));
+          window.dispatchEvent(new Event("rotorcraft_profile_updated"));
+        }
+      }
+    } catch {}
+  }
+
+  private static mergeUserLists(
+    serverUsers: UserProfile[],
+    localUsers: UserProfile[],
+    deletedIds: Set<string>,
+    pendingOps: PendingUserOp[]
+  ): UserProfile[] {
     const map = new Map<string, UserProfile>();
+    const pendingByUserId = new Map<string, PendingUserOp>();
+    for (const op of pendingOps) {
+      pendingByUserId.set(op.userId, op);
+    }
+
+    const parseMs = (iso?: string) => {
+      if (!iso) return 0;
+      const ms = Date.parse(iso);
+      return Number.isNaN(ms) ? 0 : ms;
+    };
+
     serverUsers.forEach((u) => {
-      if (u && u.id && !DEMO_USER_IDS.has(u.id) && !u.isDemo) {
+      if (!u || !u.id || DEMO_USER_IDS.has(u.id) || u.isDemo) return;
+      if (u.id !== SUPER_ADMIN_USER.id && deletedIds.has(u.id)) return;
+      const pending = pendingByUserId.get(u.id);
+      if (pending?.type === "delete") return;
+
+      map.set(u.id, {
+        ...u,
+        access_until_revoked: u.access_until_revoked !== false,
+        access_expires_at:
+          u.access_until_revoked !== false
+            ? "2099-12-31T23:59:59Z"
+            : u.access_expires_at || "2099-12-31T23:59:59Z",
+      });
+    });
+
+    // Only keep local-only users or local edits that are still queued in pending ops
+    // (Never resurrect users that were explicitly deleted on another device!)
+    for (const op of pendingOps) {
+      if (op.type === "delete" || !op.user) continue;
+      const u = op.user;
+      if (!u.id || DEMO_USER_IDS.has(u.id) || u.isDemo) continue;
+      if (u.id !== SUPER_ADMIN_USER.id && deletedIds.has(u.id)) continue;
+
+      const existing = map.get(u.id);
+      if (!existing || parseMs(u.updatedAt) >= parseMs(existing.updatedAt)) {
         map.set(u.id, {
+          ...existing,
           ...u,
           access_until_revoked: u.access_until_revoked !== false,
-          access_expires_at: u.access_until_revoked !== false ? "2099-12-31T23:59:59Z" : u.access_expires_at || "2099-12-31T23:59:59Z",
+          access_expires_at:
+            u.access_until_revoked !== false
+              ? "2099-12-31T23:59:59Z"
+              : u.access_expires_at || "2099-12-31T23:59:59Z",
+          hasCompletedTour: Boolean(existing?.hasCompletedTour || u.hasCompletedTour) || undefined,
+          tourCompletedAt: existing?.tourCompletedAt || u.tourCompletedAt,
         });
       }
-    });
+    }
+
+    // Monotonically preserve tour completion from local cache for existing non-deleted users
     localUsers.forEach((u) => {
       if (!u || !u.id || DEMO_USER_IDS.has(u.id) || u.isDemo) return;
+      if (u.id !== SUPER_ADMIN_USER.id && deletedIds.has(u.id)) return;
       const existing = map.get(u.id);
-      if (!existing) {
-        map.set(u.id, {
-          ...u,
-          access_until_revoked: u.access_until_revoked !== false,
-          access_expires_at: u.access_until_revoked !== false ? "2099-12-31T23:59:59Z" : u.access_expires_at || "2099-12-31T23:59:59Z",
-        });
-      } else if ((u.hasCompletedTour || u.tourCompletedAt) && !existing.hasCompletedTour) {
+      if (existing && (u.hasCompletedTour || u.tourCompletedAt) && !existing.hasCompletedTour) {
         map.set(u.id, {
           ...existing,
           hasCompletedTour: true,
@@ -1504,46 +1720,116 @@ export class UserManager {
     return Array.from(emailMap.values());
   }
 
-  private static persistSingleUserToServer(user: UserProfile): void {
-    if (!this.isBrowser()) return;
-    const postWithRetry = async (url: string, bodyObj: unknown) => {
-      const run = () =>
-        fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          cache: "no-store",
-          keepalive: true,
-          body: JSON.stringify(bodyObj),
-        });
-      try {
-        const res = await run();
-        if (!res.ok && res.status >= 500) {
-          await new Promise((r) => setTimeout(r, 400));
-          return await run();
-        }
-        return res;
-      } catch {
-        await new Promise((r) => setTimeout(r, 400));
-        return await run();
-      }
-    };
+  private static applyServerDirectoryResponse(
+    serverUsers: UserProfile[],
+    serverDeletedIds?: string[]
+  ): UserProfile[] {
+    const deletedIds = this.recordDeletedUserIds(serverDeletedIds || []);
+    const pendingOps = this.getPendingUserOps();
+    const localRaw = localStorage.getItem(USERS_STORAGE_KEY);
+    const localUsers: UserProfile[] = localRaw ? JSON.parse(localRaw) : [];
 
-    postWithRetry("/api/users", user)
+    const merged = this.mergeUserLists(serverUsers, localUsers, deletedIds, pendingOps);
+    localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(merged));
+    this.syncActiveProfileFromDirectory(merged, deletedIds);
+    window.dispatchEvent(new Event("rotorcraft_users_updated"));
+    return merged;
+  }
+
+  private static persistSingleUserToServer(
+    user: UserProfile,
+    action: "create" | "upsert" = "upsert"
+  ): void {
+    if (!this.isBrowser()) return;
+    const queued = this.enqueuePendingUserOp({
+      type: action,
+      userId: user.id,
+      user,
+    });
+
+    this.postUsersWithRetry({ action, user })
       .then(async (res) => {
         if (res.ok) {
+          this.removePendingUserOp(queued.opId);
           const data = await res.json().catch(() => null);
           if (data && Array.isArray(data.users)) {
-            const localRaw = localStorage.getItem(USERS_STORAGE_KEY);
-            const localUsers: UserProfile[] = localRaw ? JSON.parse(localRaw) : [];
-            const merged = this.mergeUserLists(data.users, localUsers);
-            localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(merged));
-            window.dispatchEvent(new Event("rotorcraft_users_updated"));
+            this.applyServerDirectoryResponse(data.users, data.deletedIds);
+          }
+        } else if (res.status === 410) {
+          // User was explicitly deleted on the server — drop pending op & purge locally
+          this.removePendingUserOp(queued.opId);
+          const deletedIds = this.recordDeletedUserIds([user.id]);
+          const localRaw = localStorage.getItem(USERS_STORAGE_KEY);
+          const localUsers: UserProfile[] = localRaw ? JSON.parse(localRaw) : [];
+          const remaining = localUsers.filter((u) => u.id !== user.id);
+          localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(remaining));
+          this.syncActiveProfileFromDirectory(remaining, deletedIds);
+          window.dispatchEvent(new Event("rotorcraft_users_updated"));
+        }
+      })
+      .catch(() => {
+        // Op stays in rotorcraft_pending_user_ops and will be flushed automatically on next sync
+      });
+  }
+
+  private static persistDeleteToServer(userId: string): void {
+    if (!this.isBrowser()) return;
+    const queued = this.enqueuePendingUserOp({
+      type: "delete",
+      userId,
+    });
+
+    this.postUsersWithRetry({ action: "delete", id: userId })
+      .then(async (res) => {
+        if (res.ok || res.status === 404 || res.status === 410) {
+          this.removePendingUserOp(queued.opId);
+          const data = await res.json().catch(() => null);
+          if (data && Array.isArray(data.users)) {
+            this.applyServerDirectoryResponse(data.users, data.deletedIds);
           }
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        // Delete op stays queued and will be retried automatically on next sync
+      });
+  }
 
-    postWithRetry("/api/profile", user).catch(() => {});
+  public static async flushPendingUserOps(): Promise<void> {
+    if (!this.isBrowser()) return;
+    if (this.inFlightOutboxFlush) return this.inFlightOutboxFlush;
+
+    const ops = this.getPendingUserOps();
+    if (ops.length === 0) return;
+
+    const flushTask = (async () => {
+      for (const op of ops) {
+        try {
+          const payload =
+            op.type === "delete"
+              ? { action: "delete", id: op.userId }
+              : { action: op.type, user: op.user };
+          const res = await this.postUsersWithRetry(payload);
+          if (res.ok || res.status === 410 || res.status === 400) {
+            this.removePendingUserOp(op.opId);
+            if (res.status === 410) {
+              this.recordDeletedUserIds([op.userId]);
+            }
+          }
+        } catch {
+          // Stop flushing on connectivity loss; remaining ops stay safely queued
+          break;
+        }
+      }
+    })();
+
+    this.inFlightOutboxFlush = flushTask;
+    try {
+      await flushTask;
+    } finally {
+      if (this.inFlightOutboxFlush === flushTask) {
+        this.inFlightOutboxFlush = null;
+      }
+    }
   }
 
   public static async fetchUsersFromServer(): Promise<UserProfile[]> {
@@ -1553,32 +1839,27 @@ export class UserManager {
     const req = (async () => {
       try {
         this.purgeLegacyDemoStorage();
-        const res = await fetch("/api/users", { cache: "no-store" });
+        // Commit any queued creates/updates/deletes before pulling authoritative server state
+        await this.flushPendingUserOps();
+
+        const res = await fetch("/api/users?includeMeta=1", { cache: "no-store" });
         if (res.ok) {
-          const serverUsers: UserProfile[] = await res.json();
-          if (Array.isArray(serverUsers) && serverUsers.length > 0) {
-            const localRaw = localStorage.getItem(USERS_STORAGE_KEY);
-            const localUsers: UserProfile[] = localRaw ? JSON.parse(localRaw) : [];
+          const payload = await res.json();
+          const serverUsers: UserProfile[] = Array.isArray(payload)
+            ? payload
+            : Array.isArray(payload?.users)
+            ? payload.users
+            : [];
+          const serverDeletedIds: string[] = Array.isArray(payload?.deletedIds)
+            ? payload.deletedIds
+            : [];
 
-            const merged = this.mergeUserLists(serverUsers, localUsers);
-            localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(merged));
-            window.dispatchEvent(new Event("rotorcraft_users_updated"));
-
-            if (merged.length > serverUsers.length) {
-              fetch("/api/users", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                cache: "no-store",
-                keepalive: true,
-                body: JSON.stringify(merged),
-              }).catch(() => {});
-            }
-
-            return merged;
+          if (serverUsers.length > 0) {
+            return this.applyServerDirectoryResponse(serverUsers, serverDeletedIds);
           }
         }
       } catch {
-        // ignore network errors
+        // Preserve local cache if temporarily offline
       }
       return this.getAllStoredUsers();
     })();
@@ -1595,33 +1876,30 @@ export class UserManager {
 
   public static resetToDefaults(): void {
     if (!this.isBrowser()) return;
+    // Never wipe permanent server users — only reset local browser cache and re-sync from server
     localStorage.removeItem(USERS_STORAGE_KEY);
-    this.saveUsers(INITIAL_SYSTEM_USERS);
+    localStorage.removeItem(PENDING_USER_OPS_KEY);
+    this.fetchUsersFromServer();
   }
 
-  private static saveUsers(users: UserProfile[]) {
+  private static saveUsers(users: UserProfile[], changedUser?: UserProfile) {
     if (!this.isBrowser()) return;
     try {
       localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
       window.dispatchEvent(new Event("rotorcraft_users_updated"));
 
-      // Direct sync with server API to guarantee cross-device persistence
-      fetch("/api/users", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        cache: "no-store",
-        keepalive: true,
-        body: JSON.stringify(users),
-      })
+      if (changedUser) {
+        this.persistSingleUserToServer(changedUser, "upsert");
+        return;
+      }
+
+      // Fallback batch sync (still respects server tombstones & timestamps)
+      this.postUsersWithRetry(users)
         .then(async (res) => {
           if (res.ok) {
             const data = await res.json().catch(() => null);
             if (data && Array.isArray(data.users)) {
-              const localRaw = localStorage.getItem(USERS_STORAGE_KEY);
-              const localUsers: UserProfile[] = localRaw ? JSON.parse(localRaw) : [];
-              const merged = this.mergeUserLists(data.users, localUsers);
-              localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(merged));
-              window.dispatchEvent(new Event("rotorcraft_users_updated"));
+              this.applyServerDirectoryResponse(data.users, data.deletedIds);
             }
           }
         })

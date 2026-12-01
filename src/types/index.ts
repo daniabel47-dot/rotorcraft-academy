@@ -169,6 +169,7 @@ export interface UserProfile {
   statusReason?: string;
   statusUpdatedAt?: string;
   createdAt?: string;
+  updatedAt?: string;
   lastLoginAt?: string;
   phone?: string;
   splNumber?: string;

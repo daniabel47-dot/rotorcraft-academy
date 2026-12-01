@@ -216,6 +216,7 @@ export class ProfileManager {
         ato_name: safeAtoName,
         ato_id: safeAtoId,
         avatarInitials: initials || current.avatarInitials || "RA",
+        updatedAt: new Date().toISOString(),
       };
 
       if (current.role === "ADMIN") {
@@ -261,14 +262,31 @@ export class ProfileManager {
 
   private static async syncProfileToServer(profile: UserProfile): Promise<void> {
     if (!profile.id) return;
-    try {
-      await fetch("/api/profile", {
+    const run = () =>
+      fetch("/api/profile", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        keepalive: true,
         body: JSON.stringify(profile),
       });
-    } catch {
-      // offline
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const res = await run();
+        if (res.status === 410) {
+          this.clearProfile();
+          return;
+        }
+        if (res.ok || (res.status >= 400 && res.status < 500)) {
+          return;
+        }
+      } catch {
+        // retry on transient network errors
+      }
+      if (attempt < 2) {
+        await new Promise((r) => setTimeout(r, 350 * (attempt + 1)));
+      }
     }
   }
 
@@ -280,7 +298,13 @@ export class ProfileManager {
       if (!targetId) return null;
 
       const url = `/api/profile?userId=${encodeURIComponent(targetId)}`;
-      const res = await fetch(url);
+      const res = await fetch(url, { cache: "no-store" });
+      if (res.status === 410) {
+        if (active?.id === targetId) {
+          this.clearProfile();
+        }
+        return null;
+      }
       if (res.ok) {
         const data = await res.json();
         if (data && data.id === targetId && data.name) {

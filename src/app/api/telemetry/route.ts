@@ -1,8 +1,15 @@
 import { NextResponse } from "next/server";
 import { readUniversalStore, writeUniversalStore } from "@/lib/universalStore";
+import { isUserDeletedOnServer, safeStorageId } from "@/lib/userStoreServer";
 import { SubTopicPerformance, TestSession } from "@/types";
 
 export const dynamic = "force-dynamic";
+
+const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+  Pragma: "no-cache",
+  Expires: "0",
+};
 
 const EMPTY_SUBJECT_SCORES = {
   POF_H: { code: "POF_H", score: 0, hours: 0, totalAnswered: 0 },
@@ -21,10 +28,15 @@ interface StoredTelemetryPayload {
   subTopicPerformance?: Record<string, SubTopicPerformance>;
   questionHistory?: Record<string, { questionId: string; attempts: number; correctCount: number; lastAttemptedAt: string }>;
   botInteractionCount?: number;
+  totalStudyHours?: number;
+}
+
+function jsonResponse(payload: unknown, status = 200) {
+  return NextResponse.json(payload, { status, headers: NO_STORE_HEADERS });
 }
 
 function telemetryStoreInfo(userId: string) {
-  const safeId = userId.replace(/[^a-zA-Z0-9_-]/g, "_");
+  const safeId = safeStorageId(userId);
   return {
     key: `telemetry:${safeId}`,
     file: `telemetry/${safeId}.json`,
@@ -37,56 +49,83 @@ export async function GET(request: Request) {
     const userId = searchParams.get("userId");
 
     if (!userId) {
-      return NextResponse.json({
+      return jsonResponse({
         sessions: [],
         subjectScores: EMPTY_SUBJECT_SCORES,
         subTopicPerformance: {},
         questionHistory: {},
         botInteractionCount: 0,
+        totalStudyHours: 0,
       });
     }
 
+    if (await isUserDeletedOnServer(userId)) {
+      return jsonResponse({ error: "User account deleted", deleted: true }, 410);
+    }
+
     const { key, file } = telemetryStoreInfo(userId);
-    const data = await readUniversalStore<StoredTelemetryPayload>(key, file, {
-      sessions: [],
-      subjectScores: EMPTY_SUBJECT_SCORES,
-      subTopicPerformance: {},
-      questionHistory: {},
-      botInteractionCount: 0,
-    });
-    return NextResponse.json(data);
+    const data = await readUniversalStore<StoredTelemetryPayload>(
+      key,
+      file,
+      {
+        sessions: [],
+        subjectScores: EMPTY_SUBJECT_SCORES,
+        subTopicPerformance: {},
+        questionHistory: {},
+        botInteractionCount: 0,
+        totalStudyHours: 0,
+      },
+      { throwOnRedisError: true, skipSeedWrite: true }
+    );
+    return jsonResponse(data);
   } catch (err) {
     console.error("GET /api/telemetry error:", err);
-    return NextResponse.json({
-      sessions: [],
-      subjectScores: EMPTY_SUBJECT_SCORES,
-      subTopicPerformance: {},
-      questionHistory: {},
-      botInteractionCount: 0,
-    });
+    return jsonResponse({ error: "Telemetry temporarily unavailable" }, 503);
   }
 }
 
 export async function POST(request: Request) {
+  let body: any;
   try {
-    const body = await request.json();
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: "Invalid JSON payload" }, 400);
+  }
+
+  try {
     const userId = body.userId || (body.session && body.session.user_id);
     if (!userId) {
-      return NextResponse.json({ error: "userId is required" }, { status: 400 });
+      return jsonResponse({ error: "userId is required" }, 400);
+    }
+
+    if (await isUserDeletedOnServer(userId)) {
+      return jsonResponse({ error: "User account deleted", deleted: true }, 410);
     }
 
     const { key, file } = telemetryStoreInfo(userId);
-    const existingData = await readUniversalStore<StoredTelemetryPayload>(key, file, {
-      sessions: [],
-      subjectScores: { ...EMPTY_SUBJECT_SCORES },
-      subTopicPerformance: {},
-      questionHistory: {},
-      botInteractionCount: 0,
-    });
+    let existingData: StoredTelemetryPayload;
+    try {
+      existingData = await readUniversalStore<StoredTelemetryPayload>(
+        key,
+        file,
+        {
+          sessions: [],
+          subjectScores: { ...EMPTY_SUBJECT_SCORES },
+          subTopicPerformance: {},
+          questionHistory: {},
+          botInteractionCount: 0,
+          totalStudyHours: 0,
+        },
+        { throwOnRedisError: true, skipSeedWrite: true }
+      );
+    } catch (readErr) {
+      console.error("POST /api/telemetry read error (refusing to overwrite):", readErr);
+      return jsonResponse({ error: "Telemetry store temporarily unavailable. Please retry." }, 503);
+    }
 
     if (!Array.isArray(existingData.sessions)) existingData.sessions = [];
 
-    // Monotonic merge of test sessions — preserves user test history indefinitely across devices
+    // Monotonic merge of test sessions — preserves user test history permanently until user deleted
     const sessionMap = new Map<string, TestSession>();
     for (const s of existingData.sessions) {
       if (s && s.session_id) sessionMap.set(s.session_id, s);
@@ -152,10 +191,17 @@ export async function POST(request: Request) {
       );
     }
 
+    if (typeof body.totalStudyHours === "number" && !Number.isNaN(body.totalStudyHours)) {
+      existingData.totalStudyHours = Math.max(
+        existingData.totalStudyHours || 0,
+        body.totalStudyHours
+      );
+    }
+
     await writeUniversalStore(key, file, existingData);
-    return NextResponse.json({ success: true, count: existingData.sessions.length });
+    return jsonResponse({ success: true, count: existingData.sessions.length });
   } catch (err) {
     console.error("POST /api/telemetry error:", err);
-    return NextResponse.json({ error: "Failed to persist telemetry" }, { status: 500 });
+    return jsonResponse({ error: "Failed to persist telemetry permanently" }, 503);
   }
 }

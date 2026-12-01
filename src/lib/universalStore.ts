@@ -1,28 +1,80 @@
 import fs from "fs";
 import path from "path";
+import { Pool } from "pg";
 import { createClient, type RedisClientType } from "redis";
 import { resolveDataFile } from "@/lib/serverDataDir";
 
-export type StorageBackendMode = "REDIS_CLOUD" | "UPSTASH_REDIS" | "LOCAL_DISK" | "EPHEMERAL_TMP";
+export type StorageBackendMode =
+  | "POSTGRES"
+  | "REDIS_CLOUD"
+  | "UPSTASH_REDIS"
+  | "LOCAL_DISK"
+  | "EPHEMERAL_TMP";
+
+export type StorageDurabilityLevel =
+  | "ACID_DATABASE"
+  | "PERSISTENT_KEY_VALUE"
+  | "LOCAL_DISK"
+  | "EPHEMERAL";
 
 export interface StorageHealthInfo {
   mode: StorageBackendMode;
+  durabilityLevel: StorageDurabilityLevel;
   persistentAcrossDevices: boolean;
   providerLabel: string;
   isVercel: boolean;
+  connected?: boolean;
+  redisEvictionPolicy?: string | null;
+  storedUsersCount?: number;
+  recommendation?: string;
   warning?: string;
 }
 
-const KEY_PREFIX = "rotorcraft:v1:";
+export const KEY_PREFIX = "rotorcraft:v1:";
 
-// Reuse TCP Redis client across warm serverless invocations and Next.js HMR reloads
-const globalForRedis = globalThis as typeof globalThis & {
+// Reuse DB pools / Redis clients across warm serverless invocations and Next.js HMR reloads
+const globalForStore = globalThis as typeof globalThis & {
+  __rotorcraftPgPool?: Pool | null;
+  __rotorcraftPgUrl?: string;
+  __rotorcraftPgSchemaReady?: Promise<void> | null;
   __rotorcraftRedisClient?: RedisClientType | null;
   __rotorcraftRedisUrl?: string;
   __rotorcraftRedisConnectPromise?: Promise<RedisClientType> | null;
 };
 
-function getTcpRedisUrl(): string | null {
+function isPostgresConnectionString(val: string): boolean {
+  return val.startsWith("postgres://") || val.startsWith("postgresql://");
+}
+
+export function getPostgresUrl(): string | null {
+  const direct = [
+    process.env.POSTGRES_URL,
+    process.env.DATABASE_URL,
+    process.env.NEON_DATABASE_URL,
+    process.env.SUPABASE_DB_URL,
+    process.env.POSTGRES_PRISMA_URL,
+    process.env.POSTGRES_URL_NON_POOLING,
+  ];
+  for (const raw of direct) {
+    const val = (raw || "").trim();
+    if (val && isPostgresConnectionString(val)) {
+      return val;
+    }
+  }
+
+  for (const key of Object.keys(process.env)) {
+    if (key.endsWith("_POSTGRES_URL") || key.endsWith("_DATABASE_URL")) {
+      const val = (process.env[key] || "").trim();
+      if (val && isPostgresConnectionString(val)) {
+        return val;
+      }
+    }
+  }
+
+  return null;
+}
+
+export function getTcpRedisUrl(): string | null {
   const direct = [process.env.REDIS_URL, process.env.KV_URL];
   for (const raw of direct) {
     const val = (raw || "").trim();
@@ -43,7 +95,7 @@ function getTcpRedisUrl(): string | null {
   return null;
 }
 
-function getUpstashRestCredentials(): { url: string; token: string } | null {
+export function getUpstashRestCredentials(): { url: string; token: string } | null {
   const directPairs: [string | undefined, string | undefined][] = [
     [process.env.UPSTASH_REDIS_REST_URL, process.env.UPSTASH_REDIS_REST_TOKEN],
     [process.env.KV_REST_API_URL, process.env.KV_REST_API_TOKEN],
@@ -79,31 +131,115 @@ function getUpstashRestCredentials(): { url: string; token: string } | null {
   return null;
 }
 
-async function getConnectedRedisClient(): Promise<RedisClientType | null> {
+export async function getPostgresPool(): Promise<Pool | null> {
+  const url = getPostgresUrl();
+  if (!url) return null;
+
+  if (globalForStore.__rotorcraftPgPool && globalForStore.__rotorcraftPgUrl === url) {
+    return globalForStore.__rotorcraftPgPool;
+  }
+
+  if (globalForStore.__rotorcraftPgPool) {
+    try {
+      await globalForStore.__rotorcraftPgPool.end();
+    } catch {}
+    globalForStore.__rotorcraftPgPool = null;
+    globalForStore.__rotorcraftPgSchemaReady = null;
+  }
+
+  const isLocal =
+    url.includes("localhost") || url.includes("127.0.0.1") || url.includes("sslmode=disable");
+
+  const pool = new Pool({
+    connectionString: url,
+    max: 5,
+    idleTimeoutMillis: 15000,
+    connectionTimeoutMillis: 6000,
+    ssl: isLocal ? undefined : { rejectUnauthorized: false },
+  });
+
+  pool.on("error", (err) => {
+    console.error("PostgreSQL pool error:", err?.message || err);
+  });
+
+  globalForStore.__rotorcraftPgUrl = url;
+  globalForStore.__rotorcraftPgPool = pool;
+  globalForStore.__rotorcraftPgSchemaReady = null;
+  return pool;
+}
+
+export async function ensurePostgresSchema(pool: Pool): Promise<void> {
+  if (globalForStore.__rotorcraftPgSchemaReady) {
+    return globalForStore.__rotorcraftPgSchemaReady;
+  }
+
+  const schemaPromise = (async () => {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS rotorcraft_kv (
+        store_key TEXT PRIMARY KEY,
+        value JSONB NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS rotorcraft_users (
+        id TEXT PRIMARY KEY,
+        email TEXT NOT NULL,
+        role TEXT NOT NULL,
+        data JSONB NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+
+    await pool.query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_rotorcraft_users_email_lower
+      ON rotorcraft_users (LOWER(email));
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS rotorcraft_deleted_users (
+        id TEXT PRIMARY KEY,
+        email TEXT,
+        deleted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        deleted_by TEXT
+      );
+    `);
+  })().catch((err) => {
+    globalForStore.__rotorcraftPgSchemaReady = null;
+    throw err;
+  });
+
+  globalForStore.__rotorcraftPgSchemaReady = schemaPromise;
+  return schemaPromise;
+}
+
+export async function getConnectedRedisClient(): Promise<RedisClientType | null> {
   const url = getTcpRedisUrl();
   if (!url) return null;
 
   if (
-    globalForRedis.__rotorcraftRedisClient &&
-    globalForRedis.__rotorcraftRedisUrl === url &&
-    globalForRedis.__rotorcraftRedisClient.isReady
+    globalForStore.__rotorcraftRedisClient &&
+    globalForStore.__rotorcraftRedisUrl === url &&
+    globalForStore.__rotorcraftRedisClient.isReady
   ) {
-    return globalForRedis.__rotorcraftRedisClient;
+    return globalForStore.__rotorcraftRedisClient;
   }
 
   if (
-    globalForRedis.__rotorcraftRedisConnectPromise &&
-    globalForRedis.__rotorcraftRedisUrl === url
+    globalForStore.__rotorcraftRedisConnectPromise &&
+    globalForStore.__rotorcraftRedisUrl === url
   ) {
-    return globalForRedis.__rotorcraftRedisConnectPromise;
+    return globalForStore.__rotorcraftRedisConnectPromise;
   }
 
   // Close stale client if URL changed or socket closed
-  if (globalForRedis.__rotorcraftRedisClient) {
+  if (globalForStore.__rotorcraftRedisClient) {
     try {
-      await globalForRedis.__rotorcraftRedisClient.disconnect();
+      await globalForStore.__rotorcraftRedisClient.disconnect();
     } catch {}
-    globalForRedis.__rotorcraftRedisClient = null;
+    globalForStore.__rotorcraftRedisClient = null;
   }
 
   const client = createClient({
@@ -122,21 +258,21 @@ async function getConnectedRedisClient(): Promise<RedisClientType | null> {
   });
 
   client.on("end", () => {
-    if (globalForRedis.__rotorcraftRedisClient === client) {
-      globalForRedis.__rotorcraftRedisClient = null;
+    if (globalForStore.__rotorcraftRedisClient === client) {
+      globalForStore.__rotorcraftRedisClient = null;
     }
   });
 
-  globalForRedis.__rotorcraftRedisUrl = url;
+  globalForStore.__rotorcraftRedisUrl = url;
   const connectPromise = client
     .connect()
     .then(() => {
-      globalForRedis.__rotorcraftRedisClient = client;
+      globalForStore.__rotorcraftRedisClient = client;
       return client;
     })
     .catch((err) => {
-      if (globalForRedis.__rotorcraftRedisClient === client) {
-        globalForRedis.__rotorcraftRedisClient = null;
+      if (globalForStore.__rotorcraftRedisClient === client) {
+        globalForStore.__rotorcraftRedisClient = null;
       }
       try {
         client.disconnect().catch(() => {});
@@ -144,58 +280,16 @@ async function getConnectedRedisClient(): Promise<RedisClientType | null> {
       throw err;
     })
     .finally(() => {
-      if (globalForRedis.__rotorcraftRedisConnectPromise === connectPromise) {
-        globalForRedis.__rotorcraftRedisConnectPromise = null;
+      if (globalForStore.__rotorcraftRedisConnectPromise === connectPromise) {
+        globalForStore.__rotorcraftRedisConnectPromise = null;
       }
     });
 
-  globalForRedis.__rotorcraftRedisConnectPromise = connectPromise;
+  globalForStore.__rotorcraftRedisConnectPromise = connectPromise;
   return connectPromise;
 }
 
-export function getStorageHealth(): StorageHealthInfo {
-  const isVercel = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
-  const tcpRedis = getTcpRedisUrl();
-  const restRedis = getUpstashRestCredentials();
-
-  if (tcpRedis) {
-    return {
-      mode: "REDIS_CLOUD",
-      persistentAcrossDevices: true,
-      providerLabel: "Redis Cloud Store via REDIS_URL (Shared Across All Devices)",
-      isVercel,
-    };
-  }
-
-  if (restRedis) {
-    return {
-      mode: "UPSTASH_REDIS",
-      persistentAcrossDevices: true,
-      providerLabel: "Upstash Redis Cloud Store (Shared Across All Devices)",
-      isVercel,
-    };
-  }
-
-  if (!isVercel) {
-    return {
-      mode: "LOCAL_DISK",
-      persistentAcrossDevices: true,
-      providerLabel: "Local Server Disk Store (.data/)",
-      isVercel: false,
-    };
-  }
-
-  return {
-    mode: "EPHEMERAL_TMP",
-    persistentAcrossDevices: false,
-    providerLabel: "Temporary Serverless Container Storage (/tmp)",
-    isVercel: true,
-    warning:
-      "Connect a Redis database in Vercel (REDIS_URL or Upstash Redis) and redeploy so users, questions, telemetry, and live support chats persist permanently across all devices.",
-  };
-}
-
-async function upstashRestCommand(command: (string | number)[]): Promise<any> {
+export async function upstashRestCommand(command: (string | number)[]): Promise<any> {
   const creds = getUpstashRestCredentials();
   if (!creds) return null;
 
@@ -215,10 +309,166 @@ async function upstashRestCommand(command: (string | number)[]): Promise<any> {
   }
 
   const json = await res.json();
+  if (json && typeof json.error === "string" && json.error.length > 0) {
+    throw new Error(`Upstash Redis command error: ${json.error}`);
+  }
   return json?.result ?? null;
 }
 
-function readLocalSeedOrFile<T>(relativeFilePath: string, fallback: T): T {
+export function getStorageHealth(): StorageHealthInfo {
+  const isVercel = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+  const pgUrl = getPostgresUrl();
+  const tcpRedis = getTcpRedisUrl();
+  const restRedis = getUpstashRestCredentials();
+
+  if (pgUrl) {
+    return {
+      mode: "POSTGRES",
+      durabilityLevel: "ACID_DATABASE",
+      persistentAcrossDevices: true,
+      providerLabel: "PostgreSQL ACID Database (Permanent Disk-Backed Storage)",
+      isVercel,
+      recommendation: "Optimal permanent storage: ACID PostgreSQL database is connected.",
+    };
+  }
+
+  if (tcpRedis) {
+    return {
+      mode: "REDIS_CLOUD",
+      durabilityLevel: "PERSISTENT_KEY_VALUE",
+      persistentAcrossDevices: true,
+      providerLabel: "Redis Cloud Store via REDIS_URL (Shared Across All Devices)",
+      isVercel,
+      recommendation:
+        "Redis persists user hashes with no TTL until deleted. For guaranteed ACID disk durability with zero eviction/inactivity risk, connect a PostgreSQL database (Neon or Supabase) via DATABASE_URL / POSTGRES_URL — existing Redis users will auto-migrate.",
+    };
+  }
+
+  if (restRedis) {
+    return {
+      mode: "UPSTASH_REDIS",
+      durabilityLevel: "PERSISTENT_KEY_VALUE",
+      persistentAcrossDevices: true,
+      providerLabel: "Upstash Redis Cloud Store (Shared Across All Devices)",
+      isVercel,
+      recommendation:
+        "Upstash Redis persists user hashes with no TTL until deleted. For relational ACID durability, backups, and zero memory-eviction risk, you can connect PostgreSQL (Neon or Supabase) via DATABASE_URL / POSTGRES_URL.",
+    };
+  }
+
+  if (!isVercel) {
+    return {
+      mode: "LOCAL_DISK",
+      durabilityLevel: "LOCAL_DISK",
+      persistentAcrossDevices: true,
+      providerLabel: "Local Server Disk Store (.data/)",
+      isVercel: false,
+      recommendation:
+        "Local disk persists permanently on this machine. For production on Vercel, connect PostgreSQL (Neon/Supabase) via DATABASE_URL.",
+    };
+  }
+
+  return {
+    mode: "EPHEMERAL_TMP",
+    durabilityLevel: "EPHEMERAL",
+    persistentAcrossDevices: false,
+    providerLabel: "Temporary Serverless Container Storage (/tmp)",
+    isVercel: true,
+    warning:
+      "Connect a permanent database in Vercel (recommended: Neon/Supabase PostgreSQL via DATABASE_URL, or Redis via REDIS_URL / Upstash) and redeploy so Super Admin, ATO, and Student data persist permanently until deleted.",
+    recommendation:
+      "Action required: /tmp on Vercel is wiped on redeploys and cold starts. Attach Neon Postgres (free tier) or Supabase Postgres via Vercel Storage.",
+  };
+}
+
+export async function inspectLiveStorageHealth(): Promise<StorageHealthInfo> {
+  const base = getStorageHealth();
+
+  if (base.mode === "POSTGRES") {
+    try {
+      const pool = await getPostgresPool();
+      if (pool) {
+        await ensurePostgresSchema(pool);
+        const res = await pool.query<{ cnt: string }>(
+          "SELECT COUNT(*)::text AS cnt FROM rotorcraft_users"
+        );
+        return {
+          ...base,
+          connected: true,
+          storedUsersCount: parseInt(res.rows[0]?.cnt || "0", 10),
+        };
+      }
+    } catch (err: any) {
+      return {
+        ...base,
+        connected: false,
+        warning: `PostgreSQL connection check failed: ${err?.message || "Unknown error"}`,
+      };
+    }
+  }
+
+  if (base.mode === "REDIS_CLOUD") {
+    try {
+      const client = await getConnectedRedisClient();
+      if (client) {
+        await client.ping();
+        let evictionPolicy: string | null = null;
+        try {
+          const cfg = await client.configGet("maxmemory-policy");
+          evictionPolicy =
+            typeof cfg === "object" && cfg
+              ? (cfg as Record<string, string>)["maxmemory-policy"] || null
+              : null;
+        } catch {
+          // Some managed Redis plans restrict CONFIG GET; ignore safely
+        }
+        const hashLen = await client.hLen(`${KEY_PREFIX}users_hash`).catch(() => 0);
+        const warning =
+          evictionPolicy && evictionPolicy !== "noeviction"
+            ? `Redis maxmemory-policy is "${evictionPolicy}" (not "noeviction"). If Redis hits its memory limit, keys could be evicted. Set eviction policy to "noeviction" or connect PostgreSQL (Neon/Supabase) via DATABASE_URL.`
+            : undefined;
+        return {
+          ...base,
+          connected: true,
+          redisEvictionPolicy: evictionPolicy,
+          storedUsersCount: hashLen > 0 ? hashLen : undefined,
+          warning,
+        };
+      }
+    } catch (err: any) {
+      return {
+        ...base,
+        connected: false,
+        warning: `Redis connection check failed: ${err?.message || "Unknown error"}`,
+      };
+    }
+  }
+
+  if (base.mode === "UPSTASH_REDIS") {
+    try {
+      const pong = await upstashRestCommand(["PING"]);
+      const hashLen = await upstashRestCommand(["HLEN", `${KEY_PREFIX}users_hash`]).catch(() => 0);
+      return {
+        ...base,
+        connected: Boolean(pong),
+        storedUsersCount: typeof hashLen === "number" && hashLen > 0 ? hashLen : undefined,
+      };
+    } catch (err: any) {
+      return {
+        ...base,
+        connected: false,
+        warning: `Upstash Redis connection check failed: ${err?.message || "Unknown error"}`,
+      };
+    }
+  }
+
+  return {
+    ...base,
+    connected: base.mode === "LOCAL_DISK",
+  };
+}
+
+export function readLocalSeedOrFile<T>(relativeFilePath: string, fallback: T): T {
   try {
     const file = resolveDataFile(relativeFilePath);
     if (fs.existsSync(file)) {
@@ -234,30 +484,102 @@ function readLocalSeedOrFile<T>(relativeFilePath: string, fallback: T): T {
   return fallback;
 }
 
-function writeLocalFile<T>(relativeFilePath: string, value: T): void {
+export function writeLocalFileAtomic<T>(relativeFilePath: string, value: T): void {
   try {
     const file = resolveDataFile(relativeFilePath);
-    fs.writeFileSync(file, JSON.stringify(value, null, 2), "utf-8");
+    const tmpFile = `${file}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(value, null, 2), "utf-8");
+    fs.renameSync(tmpFile, file);
   } catch (err) {
-    console.error(`universalStore local write error (${relativeFilePath}):`, err);
+    // Fallback to direct write if rename across mounts ever fails
+    try {
+      const file = resolveDataFile(relativeFilePath);
+      fs.writeFileSync(file, JSON.stringify(value, null, 2), "utf-8");
+    } catch (fallbackErr) {
+      console.error(`universalStore local write error (${relativeFilePath}):`, err, fallbackErr);
+    }
+  }
+}
+
+export function deleteLocalFile(relativeFilePath: string): void {
+  try {
+    const file = resolveDataFile(relativeFilePath);
+    if (fs.existsSync(file)) {
+      fs.unlinkSync(file);
+    }
+  } catch (err) {
+    console.error(`universalStore local delete error (${relativeFilePath}):`, err);
   }
 }
 
 /**
  * Universal server-side read:
- * 1. If REDIS_URL (or KV_URL / *_REDIS_URL) is configured, reads from shared Redis Cloud via official `redis` client.
- * 2. Else if Upstash REST (UPSTASH_REDIS_REST_URL + TOKEN or KV_REST_API_URL + TOKEN) is configured, reads via REST.
- * 3. Otherwise reads from local server disk (.data/) or serverless /tmp fallback.
+ * 1. PostgreSQL (DATABASE_URL / POSTGRES_URL) -> durable ACID rotorcraft_kv table.
+ * 2. Redis Cloud TCP (REDIS_URL / KV_URL).
+ * 3. Upstash Redis REST (UPSTASH_REDIS_REST_URL + TOKEN or KV_REST_API_URL + TOKEN).
+ * 4. Local server disk (.data/) or serverless /tmp fallback.
  */
 export async function readUniversalStore<T>(
   storeKey: string,
   relativeFilePath: string,
   fallback: T,
-  options?: { throwOnRedisError?: boolean }
+  options?: { throwOnRedisError?: boolean; skipSeedWrite?: boolean }
 ): Promise<T> {
   const fullKey = `${KEY_PREFIX}${storeKey}`;
 
-  // 1. Primary: Official Redis TCP/TLS client (REDIS_URL)
+  // 1. Primary: PostgreSQL ACID Database
+  if (getPostgresUrl()) {
+    try {
+      const pool = await getPostgresPool();
+      if (pool) {
+        await ensurePostgresSchema(pool);
+        const res = await pool.query<{ value: T }>(
+          "SELECT value FROM rotorcraft_kv WHERE store_key = $1",
+          [storeKey]
+        );
+        if (res.rows.length > 0) {
+          return res.rows[0].value as T;
+        }
+        // Optional migration from Redis if user just added Postgres alongside existing Redis
+        let seed: T | null = null;
+        if (getTcpRedisUrl()) {
+          try {
+            const rClient = await getConnectedRedisClient();
+            const raw = rClient ? await rClient.get(fullKey) : null;
+            if (typeof raw === "string" && raw.length > 0) {
+              seed = JSON.parse(raw) as T;
+            }
+          } catch {}
+        } else if (getUpstashRestCredentials()) {
+          try {
+            const raw = await upstashRestCommand(["GET", fullKey]);
+            if (typeof raw === "string" && raw.length > 0) {
+              seed = JSON.parse(raw) as T;
+            }
+          } catch {}
+        }
+        if (seed === null) {
+          seed = readLocalSeedOrFile<T>(relativeFilePath, fallback);
+        }
+        if (!options?.skipSeedWrite && seed !== null && seed !== undefined) {
+          await pool.query(
+            `INSERT INTO rotorcraft_kv (store_key, value, updated_at)
+             VALUES ($1, $2::jsonb, NOW())
+             ON CONFLICT (store_key) DO NOTHING`,
+            [storeKey, JSON.stringify(seed)]
+          );
+        }
+        return seed;
+      }
+    } catch (err) {
+      console.error(`universalStore POSTGRES GET fallback (${storeKey}):`, err);
+      if (options?.throwOnRedisError) {
+        throw err;
+      }
+    }
+  }
+
+  // 2. Secondary: Official Redis TCP/TLS client (REDIS_URL)
   if (getTcpRedisUrl()) {
     try {
       const client = await getConnectedRedisClient();
@@ -266,9 +588,10 @@ export async function readUniversalStore<T>(
         if (typeof raw === "string" && raw.length > 0) {
           return JSON.parse(raw) as T;
         }
-        // First read: seed Redis from local/bundled file or fallback so initial data exists universally
         const seed = readLocalSeedOrFile<T>(relativeFilePath, fallback);
-        await client.set(fullKey, JSON.stringify(seed));
+        if (!options?.skipSeedWrite && seed !== null && seed !== undefined) {
+          await client.set(fullKey, JSON.stringify(seed), { NX: true });
+        }
         return seed;
       }
     } catch (err) {
@@ -279,7 +602,7 @@ export async function readUniversalStore<T>(
     }
   }
 
-  // 2. Secondary: Upstash Redis REST
+  // 3. Tertiary: Upstash Redis REST
   const creds = getUpstashRestCredentials();
   if (creds) {
     try {
@@ -288,7 +611,9 @@ export async function readUniversalStore<T>(
         return JSON.parse(raw) as T;
       }
       const seed = readLocalSeedOrFile<T>(relativeFilePath, fallback);
-      await upstashRestCommand(["SET", fullKey, JSON.stringify(seed)]);
+      if (!options?.skipSeedWrite && seed !== null && seed !== undefined) {
+        await upstashRestCommand(["SET", fullKey, JSON.stringify(seed), "NX"]);
+      }
       return seed;
     } catch (err) {
       console.error(`universalStore Upstash REST GET fallback (${storeKey}):`, err);
@@ -298,20 +623,24 @@ export async function readUniversalStore<T>(
     }
   }
 
-  // 3. Local disk / serverless /tmp fallback
+  // 4. Local disk / serverless /tmp fallback
   const localVal = readLocalSeedOrFile<T>(relativeFilePath, fallback);
-  try {
-    const file = resolveDataFile(relativeFilePath);
-    if (!fs.existsSync(file)) {
-      fs.writeFileSync(file, JSON.stringify(localVal, null, 2), "utf-8");
-    }
-  } catch {}
+  if (!options?.skipSeedWrite && localVal !== null && localVal !== undefined) {
+    try {
+      const file = resolveDataFile(relativeFilePath);
+      if (!fs.existsSync(file)) {
+        writeLocalFileAtomic(relativeFilePath, localVal);
+      }
+    } catch {}
+  }
   return localVal;
 }
 
 /**
  * Universal server-side write:
- * Persists to shared cloud Redis (REDIS_URL or Upstash REST) when configured AND mirrors to writable local server disk.
+ * Persists to configured cloud database (PostgreSQL, Redis TCP, or Upstash REST) with NO TTL
+ * AND mirrors atomically to local server disk.
+ * Throws if a configured cloud backend fails to write so callers never falsely report success.
  */
 export async function writeUniversalStore<T>(
   storeKey: string,
@@ -321,25 +650,67 @@ export async function writeUniversalStore<T>(
   const fullKey = `${KEY_PREFIX}${storeKey}`;
   const serialized = JSON.stringify(value);
 
+  if (getPostgresUrl()) {
+    const pool = await getPostgresPool();
+    if (!pool) {
+      throw new Error(`PostgreSQL pool unavailable for key ${storeKey}`);
+    }
+    await ensurePostgresSchema(pool);
+    await pool.query(
+      `INSERT INTO rotorcraft_kv (store_key, value, updated_at)
+       VALUES ($1, $2::jsonb, NOW())
+       ON CONFLICT (store_key) DO UPDATE
+       SET value = EXCLUDED.value, updated_at = NOW()`,
+      [storeKey, serialized]
+    );
+  } else if (getTcpRedisUrl()) {
+    const client = await getConnectedRedisClient();
+    if (!client) {
+      throw new Error(`Redis client unavailable for key ${storeKey}`);
+    }
+    await client.set(fullKey, serialized);
+    await client.persist(fullKey).catch(() => {});
+  } else if (getUpstashRestCredentials()) {
+    await upstashRestCommand(["SET", fullKey, serialized]);
+    await upstashRestCommand(["PERSIST", fullKey]).catch(() => {});
+  }
+
+  writeLocalFileAtomic(relativeFilePath, value);
+}
+
+/**
+ * Permanently deletes a key from all configured stores (used on explicit user deletion).
+ */
+export async function deleteUniversalStoreKey(
+  storeKey: string,
+  relativeFilePath: string
+): Promise<void> {
+  const fullKey = `${KEY_PREFIX}${storeKey}`;
+
+  if (getPostgresUrl()) {
+    const pool = await getPostgresPool();
+    if (pool) {
+      await ensurePostgresSchema(pool);
+      await pool.query("DELETE FROM rotorcraft_kv WHERE store_key = $1", [storeKey]);
+    }
+  }
+
   if (getTcpRedisUrl()) {
     try {
       const client = await getConnectedRedisClient();
       if (client) {
-        await client.set(fullKey, serialized);
+        await client.del(fullKey);
       }
     } catch (err) {
-      console.error(`universalStore REDIS_URL SET error (${storeKey}):`, err);
+      console.error(`universalStore REDIS_URL DEL error (${storeKey}):`, err);
     }
-  } else {
-    const creds = getUpstashRestCredentials();
-    if (creds) {
-      try {
-        await upstashRestCommand(["SET", fullKey, serialized]);
-      } catch (err) {
-        console.error(`universalStore Upstash REST SET error (${storeKey}):`, err);
-      }
+  } else if (getUpstashRestCredentials()) {
+    try {
+      await upstashRestCommand(["DEL", fullKey]);
+    } catch (err) {
+      console.error(`universalStore Upstash REST DEL error (${storeKey}):`, err);
     }
   }
 
-  writeLocalFile(relativeFilePath, value);
+  deleteLocalFile(relativeFilePath);
 }

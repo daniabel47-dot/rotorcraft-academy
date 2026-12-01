@@ -153,6 +153,8 @@ export class TelemetryManager {
       fetch("/api/telemetry", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        keepalive: true,
         body: JSON.stringify({
           userId: uid,
           subTopicPerformance: history,
@@ -315,10 +317,15 @@ export class TelemetryManager {
       fetch("/api/telemetry", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        keepalive: true,
         body: JSON.stringify({
           userId: uid,
           session,
           subjectScores: this.getSubjectScores(uid),
+          subTopicPerformance: this.getSubTopicPerformance(uid),
+          questionHistory: this.getQuestionHistory(uid),
+          botInteractionCount: this.getBotInteractionCount(uid),
         }),
       }).catch(() => {});
     } catch (err) {
@@ -331,75 +338,127 @@ export class TelemetryManager {
     const uid = userId || this.getActiveUserId();
     if (!uid) return;
     try {
-      const res = await fetch(`/api/telemetry?userId=${encodeURIComponent(uid)}`);
+      const res = await fetch(`/api/telemetry?userId=${encodeURIComponent(uid)}`, {
+        cache: "no-store",
+      });
       if (res.ok) {
         const data = await res.json();
-        if (data && Array.isArray(data.sessions) && data.sessions.length > 0) {
-          const localSessions = this.getTestSessions(uid);
+        if (!data || typeof data !== "object") return;
+
+        let localHadExtra = false;
+        const localSessions = this.getTestSessions(uid);
+        const serverSessions: TestSession[] = Array.isArray(data.sessions) ? data.sessions : [];
+
+        if (serverSessions.length > 0 || localSessions.length > 0) {
           const sessionMap = new Map<string, TestSession>();
-          data.sessions.forEach((s: TestSession) => sessionMap.set(s.session_id, s));
-          localSessions.forEach((s: TestSession) => sessionMap.set(s.session_id, s));
+          serverSessions.forEach((s: TestSession) => {
+            if (s?.session_id) sessionMap.set(s.session_id, s);
+          });
+          localSessions.forEach((s: TestSession) => {
+            if (s?.session_id) {
+              if (!sessionMap.has(s.session_id)) localHadExtra = true;
+              sessionMap.set(s.session_id, s);
+            }
+          });
           const merged = Array.from(sessionMap.values()).sort(
             (a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime()
           );
           localStorage.setItem(this.getUserKey(STORAGE_KEYS.TEST_SESSIONS, uid), JSON.stringify(merged));
-
-          if (data.subjectScores) {
-            const key = this.getUserKey(STORAGE_KEYS.SUBJECT_SCORES, uid);
-            const raw = localStorage.getItem(key);
-            if (!raw) {
-              localStorage.setItem(key, JSON.stringify(data.subjectScores));
-            } else {
-              try {
-                const localParsed = JSON.parse(raw);
-                const mergedScores = { ...localParsed };
-                for (const [subj, serverScore] of Object.entries(data.subjectScores as Record<SubjectCode, SubjectScoreTelemetry>)) {
-                  const localSubj = mergedScores[subj as SubjectCode];
-                  if (!localSubj || (serverScore.totalAnswered || 0) >= (localSubj.totalAnswered || 0)) {
-                    mergedScores[subj as SubjectCode] = serverScore;
-                  }
-                }
-                localStorage.setItem(key, JSON.stringify(mergedScores));
-              } catch {
-                localStorage.setItem(key, JSON.stringify(data.subjectScores));
-              }
-            }
-          }
-
-          if (data.subTopicPerformance && typeof data.subTopicPerformance === "object") {
-            const existingSub = this.getSubTopicPerformance(uid);
-            const mergedSub = { ...data.subTopicPerformance, ...existingSub };
-            for (const [subId, serverItem] of Object.entries(data.subTopicPerformance as Record<string, SubTopicPerformance>)) {
-              const localItem = existingSub[subId];
-              if (!localItem || (serverItem.total_attempted || 0) >= (localItem.total_attempted || 0)) {
-                mergedSub[subId] = serverItem;
-              }
-            }
-            localStorage.setItem(this.getUserKey(STORAGE_KEYS.SUBTOPIC_PERF, uid), JSON.stringify(mergedSub));
-          }
-
-          if (data.questionHistory && typeof data.questionHistory === "object") {
-            const existingHist = this.getQuestionHistory(uid);
-            const mergedHist = { ...data.questionHistory, ...existingHist };
-            for (const [qId, serverRec] of Object.entries(data.questionHistory as Record<string, QuestionAttemptRecord>)) {
-              const localRec = existingHist[qId];
-              if (!localRec || (serverRec.attempts || 0) >= (localRec.attempts || 0)) {
-                mergedHist[qId] = serverRec;
-              }
-            }
-            localStorage.setItem(this.getUserKey(STORAGE_KEYS.QUESTION_HISTORY, uid), JSON.stringify(mergedHist));
-          }
-
-          if (typeof data.botInteractionCount === "number") {
-            const localBot = this.getBotInteractionCount(uid);
-            localStorage.setItem(
-              `rotorcraft_bot_queries_${uid}`,
-              String(Math.max(localBot, data.botInteractionCount))
-            );
-          }
-
-          window.dispatchEvent(new Event("rotorcraft_telemetry_updated"));
         }
+
+        if (data.subjectScores && typeof data.subjectScores === "object") {
+          const key = this.getUserKey(STORAGE_KEYS.SUBJECT_SCORES, uid);
+          const raw = localStorage.getItem(key);
+          if (!raw) {
+            localStorage.setItem(key, JSON.stringify(data.subjectScores));
+          } else {
+            try {
+              const localParsed = JSON.parse(raw);
+              const mergedScores = { ...localParsed };
+              for (const [subj, serverScore] of Object.entries(data.subjectScores as Record<SubjectCode, SubjectScoreTelemetry>)) {
+                const localSubj = mergedScores[subj as SubjectCode];
+                if (!localSubj || (serverScore.totalAnswered || 0) >= (localSubj.totalAnswered || 0)) {
+                  mergedScores[subj as SubjectCode] = serverScore;
+                } else if ((localSubj.totalAnswered || 0) > (serverScore.totalAnswered || 0)) {
+                  localHadExtra = true;
+                }
+              }
+              localStorage.setItem(key, JSON.stringify(mergedScores));
+            } catch {
+              localStorage.setItem(key, JSON.stringify(data.subjectScores));
+            }
+          }
+        }
+
+        if (data.subTopicPerformance && typeof data.subTopicPerformance === "object") {
+          const existingSub = this.getSubTopicPerformance(uid);
+          const mergedSub = { ...data.subTopicPerformance, ...existingSub };
+          for (const [subId, serverItem] of Object.entries(data.subTopicPerformance as Record<string, SubTopicPerformance>)) {
+            const localItem = existingSub[subId];
+            if (!localItem || (serverItem.total_attempted || 0) >= (localItem.total_attempted || 0)) {
+              mergedSub[subId] = serverItem;
+            } else if ((localItem.total_attempted || 0) > (serverItem.total_attempted || 0)) {
+              localHadExtra = true;
+            }
+          }
+          if (Object.keys(mergedSub).length > Object.keys(data.subTopicPerformance).length) {
+            localHadExtra = true;
+          }
+          localStorage.setItem(this.getUserKey(STORAGE_KEYS.SUBTOPIC_PERF, uid), JSON.stringify(mergedSub));
+        }
+
+        if (data.questionHistory && typeof data.questionHistory === "object") {
+          const existingHist = this.getQuestionHistory(uid);
+          const mergedHist = { ...data.questionHistory, ...existingHist };
+          for (const [qId, serverRec] of Object.entries(data.questionHistory as Record<string, QuestionAttemptRecord>)) {
+            const localRec = existingHist[qId];
+            if (!localRec || (serverRec.attempts || 0) >= (localRec.attempts || 0)) {
+              mergedHist[qId] = serverRec;
+            } else if ((localRec.attempts || 0) > (serverRec.attempts || 0)) {
+              localHadExtra = true;
+            }
+          }
+          if (Object.keys(mergedHist).length > Object.keys(data.questionHistory).length) {
+            localHadExtra = true;
+          }
+          localStorage.setItem(this.getUserKey(STORAGE_KEYS.QUESTION_HISTORY, uid), JSON.stringify(mergedHist));
+        }
+
+        const localBot = this.getBotInteractionCount(uid);
+        if (typeof data.botInteractionCount === "number") {
+          if (localBot > data.botInteractionCount) localHadExtra = true;
+          localStorage.setItem(
+            `rotorcraft_bot_queries_${uid}`,
+            String(Math.max(localBot, data.botInteractionCount))
+          );
+        }
+
+        const hoursKey = this.getUserKey(STORAGE_KEYS.STUDY_HOURS, uid);
+        const localHours = parseFloat(localStorage.getItem(hoursKey) || "0") || 0;
+        if (typeof data.totalStudyHours === "number" && !Number.isNaN(data.totalStudyHours)) {
+          if (localHours > data.totalStudyHours) localHadExtra = true;
+          localStorage.setItem(hoursKey, Math.max(localHours, data.totalStudyHours).toFixed(2));
+        }
+
+        if (localHadExtra) {
+          fetch("/api/telemetry", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            cache: "no-store",
+            keepalive: true,
+            body: JSON.stringify({
+              userId: uid,
+              sessions: this.getTestSessions(uid),
+              subjectScores: this.getSubjectScores(uid),
+              subTopicPerformance: this.getSubTopicPerformance(uid),
+              questionHistory: this.getQuestionHistory(uid),
+              botInteractionCount: this.getBotInteractionCount(uid),
+              totalStudyHours: parseFloat(localStorage.getItem(hoursKey) || "0") || 0,
+            }),
+          }).catch(() => {});
+        }
+
+        window.dispatchEvent(new Event("rotorcraft_telemetry_updated"));
       }
     } catch {}
   }
@@ -490,14 +549,18 @@ export class TelemetryManager {
       const hoursKey = this.getUserKey(STORAGE_KEYS.STUDY_HOURS, uid);
       const rawHours = localStorage.getItem(hoursKey);
       const prevHours = rawHours ? parseFloat(rawHours) || 0 : 0;
-      localStorage.setItem(hoursKey, (prevHours + secondsSpent / 3600).toFixed(2));
+      const nextHours = parseFloat((prevHours + secondsSpent / 3600).toFixed(2));
+      localStorage.setItem(hoursKey, nextHours.toFixed(2));
 
       fetch("/api/telemetry", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        keepalive: true,
         body: JSON.stringify({
           userId: uid,
           botInteractionCount: nextCount,
+          totalStudyHours: nextHours,
         }),
       }).catch(() => {});
 

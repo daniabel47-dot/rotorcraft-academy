@@ -16,9 +16,14 @@ import { LiveSupportChatWidget } from "@/components/support/LiveSupportChatWidge
 import { Menu, AlertTriangle, Database } from "lucide-react";
 
 interface StorageHealthStatus {
-  mode: "REDIS_CLOUD" | "UPSTASH_REDIS" | "LOCAL_DISK" | "EPHEMERAL_TMP";
+  mode: "POSTGRES" | "REDIS_CLOUD" | "UPSTASH_REDIS" | "LOCAL_DISK" | "EPHEMERAL_TMP";
+  durabilityLevel?: "ACID_DATABASE" | "PERSISTENT_KEY_VALUE" | "LOCAL_DISK" | "EPHEMERAL";
   persistentAcrossDevices: boolean;
   providerLabel: string;
+  connected?: boolean;
+  redisEvictionPolicy?: string | null;
+  storedUsersCount?: number;
+  recommendation?: string;
   warning?: string;
 }
 
@@ -120,15 +125,17 @@ export default function AdminLayout({
           </div>
           <div className="flex items-center gap-3">
             <span
-              title={storageHealth?.providerLabel || "Universal Server Persistence"}
+              title={storageHealth?.recommendation || storageHealth?.providerLabel || "Universal Server Persistence"}
               className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold font-mono ${
-                storageHealth?.mode === "EPHEMERAL_TMP"
+                storageHealth?.mode === "EPHEMERAL_TMP" || storageHealth?.warning
                   ? "bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700"
                   : "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-700"
               }`}
             >
               <Database className="w-3 h-3" />
-              {storageHealth?.mode === "REDIS_CLOUD" || storageHealth?.mode === "UPSTASH_REDIS"
+              {storageHealth?.mode === "POSTGRES"
+                ? "PostgreSQL: Permanent"
+                : storageHealth?.mode === "REDIS_CLOUD" || storageHealth?.mode === "UPSTASH_REDIS"
                 ? "Cloud Sync: Active"
                 : storageHealth?.mode === "EPHEMERAL_TMP"
                 ? "Cloud DB Not Connected"
@@ -138,11 +145,16 @@ export default function AdminLayout({
           </div>
         </header>
 
-        {storageHealth?.mode === "EPHEMERAL_TMP" && storageHealth.warning && (
+        {storageHealth?.warning && (
           <div className="flex-shrink-0 bg-amber-500/15 dark:bg-amber-950/60 border-b border-amber-400/50 px-6 py-2.5 flex items-center gap-2.5 text-xs text-amber-950 dark:text-amber-200">
             <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
             <span>
-              <strong>Cross-Device Cloud Storage Setup Needed:</strong> {storageHealth.warning}
+              <strong>
+                {storageHealth.mode === "EPHEMERAL_TMP"
+                  ? "Permanent Cloud Database Setup Needed:"
+                  : "Storage Durability Advisory:"}
+              </strong>{" "}
+              {storageHealth.warning}
             </span>
           </div>
         )}

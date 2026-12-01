@@ -1,11 +1,16 @@
 import { NextResponse } from "next/server";
-import { readUniversalStore, writeUniversalStore } from "@/lib/universalStore";
-import { DEMO_USER_IDS, INITIAL_USERS } from "@/lib/userManager";
+import { readUniversalStore } from "@/lib/universalStore";
+import { DEMO_USER_IDS } from "@/lib/userManager";
+import {
+  isUserDeletedOnServer,
+  readPermanentUserDirectory,
+  safeStorageId,
+  upsertPermanentUsers,
+} from "@/lib/userStoreServer";
 import { UserProfile } from "@/types";
 
 export const dynamic = "force-dynamic";
 
-const PERMANENT_EXPIRY_ISO = "2099-12-31T23:59:59Z";
 const NO_STORE_HEADERS = {
   "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
   Pragma: "no-cache",
@@ -17,7 +22,7 @@ function jsonResponse(payload: unknown, status = 200) {
 }
 
 function profileStoreInfo(userId: string) {
-  const safeId = userId.replace(/[^a-zA-Z0-9_-]/g, "_");
+  const safeId = safeStorageId(userId);
   return {
     key: `profile:${safeId}`,
     file: `profiles/${safeId}.json`,
@@ -33,82 +38,68 @@ export async function GET(request: Request) {
       return jsonResponse({ error: "User profile not found" }, 404);
     }
 
-    const { key, file } = profileStoreInfo(userId);
-    const profile = await readUniversalStore<UserProfile | null>(key, file, null);
-    if (profile && profile.id) {
-      return jsonResponse(profile);
+    const dir = await readPermanentUserDirectory({ throwOnCloudError: true });
+    if (dir.deletedMap[userId]) {
+      return jsonResponse({ error: "User account has been deleted", deleted: true }, 410);
     }
 
-    const users = await readUniversalStore<UserProfile[]>("users", "users.json", INITIAL_USERS);
-    const matched = Array.isArray(users) ? users.find((u) => u.id === userId && !u.isDemo) : undefined;
+    const matched = dir.users.find((u) => u.id === userId && !u.isDemo);
     if (matched) {
       return jsonResponse(matched);
+    }
+
+    const { key, file } = profileStoreInfo(userId);
+    const profile = await readUniversalStore<UserProfile | null>(key, file, null, {
+      skipSeedWrite: true,
+    });
+    if (profile && profile.id && !profile.isDemo) {
+      return jsonResponse(profile);
     }
 
     return jsonResponse({ error: `User profile not found for userId: ${userId}` }, 404);
   } catch (err) {
     console.error("GET /api/profile error:", err);
-    return jsonResponse({ error: "Failed to load profile" }, 500);
+    return jsonResponse({ error: "Failed to load profile" }, 503);
   }
 }
 
 export async function POST(request: Request) {
+  let body: UserProfile;
   try {
-    const body: UserProfile = await request.json();
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: "Invalid JSON payload" }, 400);
+  }
 
+  try {
     if (!body || !body.id || DEMO_USER_IDS.has(body.id) || body.isDemo) {
       return jsonResponse({ error: "Invalid profile payload" }, 400);
     }
 
-    const { key, file } = profileStoreInfo(body.id);
-    const existingProfile = await readUniversalStore<UserProfile | null>(key, file, null);
-
-    const accessUntilRevoked = body.access_until_revoked !== false;
-    let mergedBody: UserProfile = {
-      ...existingProfile,
-      ...body,
-      access_until_revoked: accessUntilRevoked,
-      access_expires_at: accessUntilRevoked
-        ? PERMANENT_EXPIRY_ISO
-        : body.access_expires_at || PERMANENT_EXPIRY_ISO,
-    };
-    if (existingProfile && (existingProfile.hasCompletedTour || existingProfile.tourCompletedAt)) {
-      mergedBody = {
-        ...mergedBody,
-        hasCompletedTour: true,
-        tourCompletedAt: existingProfile.tourCompletedAt || mergedBody.tourCompletedAt,
-      };
+    if (await isUserDeletedOnServer(body.id)) {
+      return jsonResponse(
+        { error: "This user account was permanently deleted.", deleted: true },
+        410
+      );
     }
 
-    await writeUniversalStore(key, file, mergedBody);
+    // Atomically persist profile & synchronize authoritative user directory via shared lock
+    const result = await upsertPermanentUsers([body], {
+      respectTimestamp: false,
+      syncProfiles: true,
+    });
 
-    // Keep users directory synchronized universally (upsert even if not yet present)
-    try {
-      const users = await readUniversalStore<UserProfile[]>("users", "users.json", INITIAL_USERS, {
-        throwOnRedisError: true,
-      });
-      if (Array.isArray(users)) {
-        const idx = users.findIndex((u) => u.id === mergedBody.id);
-        if (idx !== -1) {
-          const prev = users[idx];
-          users[idx] = {
-            ...prev,
-            ...mergedBody,
-            hasCompletedTour: Boolean(prev.hasCompletedTour || mergedBody.hasCompletedTour) || undefined,
-            tourCompletedAt: prev.tourCompletedAt || mergedBody.tourCompletedAt,
-          };
-        } else if (mergedBody.email) {
-          users.unshift(mergedBody);
-        }
-        await writeUniversalStore("users", "users.json", users);
-      }
-    } catch (e) {
-      console.error("Failed to sync profile update into universal users store:", e);
+    if (result.rejectedDeletedIds.includes(body.id)) {
+      return jsonResponse(
+        { error: "This user account was permanently deleted.", deleted: true },
+        410
+      );
     }
 
-    return jsonResponse({ success: true, profile: mergedBody });
+    const savedProfile = result.upserted[0] || result.users.find((u) => u.id === body.id) || body;
+    return jsonResponse({ success: true, profile: savedProfile });
   } catch (err) {
     console.error("POST /api/profile error:", err);
-    return jsonResponse({ error: "Failed to persist profile" }, 500);
+    return jsonResponse({ error: "Failed to persist profile permanently" }, 503);
   }
 }
