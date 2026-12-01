@@ -6,12 +6,17 @@ import { UserProfile, UserRole } from "@/types";
 import { NewUserTourManager, TourStep } from "@/lib/newUserTour";
 import { ProfileManager } from "@/lib/profileManager";
 import { UserManager } from "@/lib/userManager";
+import { ModalPortal } from "@/components/ui/ModalPortal";
 import {
   ArrowLeft,
   ArrowRight,
+  Building2,
   CheckCircle2,
   Compass,
+  Info,
   MapPin,
+  MessageSquare,
+  ShieldCheck,
   Sparkles,
   X,
 } from "lucide-react";
@@ -42,7 +47,8 @@ export function NewUserTour({ portalRole, user: propUser }: NewUserTourProps) {
 
   const [mounted, setMounted] = useState(false);
   const [activeUser, setActiveUser] = useState<UserProfile | null>(null);
-  const [isVisible, setIsVisible] = useState(false);
+  const [isTourVisible, setIsTourVisible] = useState(false);
+  const [showBetaNotice, setShowBetaNotice] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
   const [dockTop, setDockTop] = useState(false);
   const highlightedElRef = useRef<HTMLElement | null>(null);
@@ -70,21 +76,23 @@ export function NewUserTour({ portalRole, user: propUser }: NewUserTourProps) {
     setActiveUser(resolved);
 
     if (!resolved || resolved.status === "REVOKED" || resolved.status === "SUSPENDED") {
-      setIsVisible(false);
+      setIsTourVisible(false);
+      setShowBetaNotice(false);
       return;
     }
 
-    // Strictly show ONLY when this first-login session was explicitly authorized for this user & role.
-    // Never auto-trigger on direct URL visits or stale reloads before server data hydrates.
-    if (NewUserTourManager.isTourActiveForUser(resolved, portalRole)) {
+    // Tour strictly shows ONLY on first-login sessions; Beta Notification shows on every login.
+    const tourActive = NewUserTourManager.isTourActiveForUser(resolved, portalRole);
+    const betaPending = NewUserTourManager.isBetaNotificationPending(resolved, portalRole);
+
+    if (tourActive) {
       const savedIdx = NewUserTourManager.getSavedStepIndex(resolved.id);
       const boundedIdx = Math.min(Math.max(0, savedIdx), steps.length - 1);
       setStepIndex(boundedIdx);
-      setIsVisible(true);
-      return;
     }
 
-    setIsVisible(false);
+    setIsTourVisible(tourActive);
+    setShowBetaNotice(betaPending);
   }, [resolvePortalUser, steps.length]);
 
   useEffect(() => {
@@ -101,9 +109,9 @@ export function NewUserTour({ portalRole, user: propUser }: NewUserTourProps) {
     };
   }, [syncTourState]);
 
-  // Keep user on the exact page corresponding to the active tour step
+  // Keep user on the exact page corresponding to the active tour step (after Beta Notification is closed)
   useEffect(() => {
-    if (!mounted || !isVisible || !currentStep) return;
+    if (!mounted || !isTourVisible || showBetaNotice || !currentStep) return;
 
     const currentPath =
       typeof window !== "undefined" ? window.location.pathname : pathname;
@@ -118,7 +126,7 @@ export function NewUserTour({ portalRole, user: propUser }: NewUserTourProps) {
     }
     // Intentionally keyed on step transitions so we don't double-push mid-navigation
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mounted, isVisible, stepIndex, currentStep?.route, router]);
+  }, [mounted, isTourVisible, showBetaNotice, stepIndex, currentStep?.route, router]);
 
   // Subtle pulsing highlight on the matching sidebar navigation item
   useEffect(() => {
@@ -137,7 +145,7 @@ export function NewUserTour({ portalRole, user: propUser }: NewUserTourProps) {
 
     clearHighlight();
 
-    if (!mounted || !isVisible || !currentStep?.sidebarHref) {
+    if (!mounted || !isTourVisible || showBetaNotice || !currentStep?.sidebarHref) {
       return clearHighlight;
     }
 
@@ -157,11 +165,18 @@ export function NewUserTour({ portalRole, user: propUser }: NewUserTourProps) {
     }
 
     return clearHighlight;
-  }, [mounted, isVisible, currentStep, pathname]);
+  }, [mounted, isTourVisible, showBetaNotice, currentStep, pathname]);
 
   const handleSkipOrFinish = useCallback(() => {
     NewUserTourManager.dismissTour(activeUser);
-    setIsVisible(false);
+    setShowBetaNotice(false);
+    setIsTourVisible(false);
+  }, [activeUser]);
+
+  const handleCloseBetaNotice = useCallback(() => {
+    if (!activeUser) return;
+    NewUserTourManager.acknowledgeBetaNotification(activeUser.id);
+    setShowBetaNotice(false);
   }, [activeUser]);
 
   const goToStep = useCallback(
@@ -183,9 +198,9 @@ export function NewUserTour({ portalRole, user: propUser }: NewUserTourProps) {
     [activeUser, steps, handleSkipOrFinish, pathname, router]
   );
 
-  // Keyboard navigation: Escape skips, ArrowRight advances, ArrowLeft goes back
+  // Keyboard navigation for the guided tour (ModalPortal handles Escape for Beta Notification)
   useEffect(() => {
-    if (!mounted || !isVisible) return;
+    if (!mounted || !isTourVisible || showBetaNotice) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -210,16 +225,179 @@ export function NewUserTour({ portalRole, user: propUser }: NewUserTourProps) {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [mounted, isVisible, stepIndex, goToStep, handleSkipOrFinish]);
+  }, [mounted, isTourVisible, showBetaNotice, stepIndex, goToStep, handleSkipOrFinish]);
 
-  if (!mounted || !isVisible || !currentStep || !activeUser) {
+  if (!mounted || !activeUser || (!showBetaNotice && !isTourVisible)) {
+    return null;
+  }
+
+  const roleMeta = ROLE_META[portalRole];
+
+  if (showBetaNotice) {
+    return (
+      <ModalPortal
+        isOpen={true}
+        onClose={handleCloseBetaNotice}
+        maxWidth="max-w-lg"
+        overlayClassName="cursor-pointer !bg-slate-950/75"
+        className="cursor-default !bg-indigo-950 !border-amber-400/45 !shadow-[0_20px_60px_-15px_rgba(245,158,11,0.35)] text-white"
+      >
+        <div aria-label="Beta Notification">
+          {/* Top Accent Bar */}
+          <div className="h-1.5 w-full rounded-t-2xl bg-gradient-to-r from-amber-400 via-cyan-400 to-emerald-400" />
+
+          {/* Header Bar */}
+          <div className="px-5 pt-4 pb-3 border-b border-indigo-800/70 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider border text-amber-300 bg-amber-500/15 border-amber-400/40">
+                <Info className="w-3 h-3 flex-shrink-0" />
+                Beta Phase
+              </span>
+              <span className="text-[11px] font-mono text-slate-300 font-semibold whitespace-nowrap">
+                {isTourVisible ? "Before Your Tour" : "Platform Notice"}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleCloseBetaNotice}
+              title="Close Beta Notification (Esc)"
+              aria-label="Close Beta Notification"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-900/90 hover:bg-indigo-800 border border-indigo-700/80 text-slate-200 hover:text-white text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Close</span>
+            </button>
+          </div>
+
+          {/* Greeting / Context Pill */}
+          <div className="px-5 pt-3 flex items-center justify-between gap-2">
+            {isTourVisible ? (
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider border ${roleMeta.accent}`}
+              >
+                <Sparkles className="w-3 h-3 flex-shrink-0" />
+                {roleMeta.badge}
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider border text-cyan-300 bg-cyan-500/15 border-cyan-400/30">
+                <Sparkles className="w-3 h-3 flex-shrink-0" />
+                Rotorcraft Academy
+              </span>
+            )}
+            {activeUser.name && (
+              <span className="text-[11px] text-slate-300 truncate">
+                {isTourVisible ? "Welcome," : "Welcome back,"}{" "}
+                <span className="font-bold text-white">{activeUser.name.split(" ")[0]}</span>
+              </span>
+            )}
+          </div>
+
+          {/* Beta Notification Content */}
+          <div className="px-5 py-4 space-y-3.5">
+            <div>
+              <h3 className="text-base sm:text-lg font-black text-white tracking-tight leading-snug flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-amber-400 flex-shrink-0" />
+                <span>Beta Notification</span>
+              </h3>
+              <p className="text-[11px] font-semibold text-amber-300/95 mt-0.5">
+                Rotorcraft Academy is currently in its Beta Phase
+              </p>
+            </div>
+
+            <div className="space-y-2.5 text-xs text-slate-200 leading-relaxed">
+              <p>
+                Please note that this platform is currently in its{" "}
+                <strong className="text-white font-bold">beta phase</strong> as we continue
+                refining features and elevating every part of the ground school experience.
+              </p>
+              <p>
+                Thank you for your assistance in ensuring that every student who uses the
+                platform has a{" "}
+                <strong className="text-white font-bold">seamless experience</strong> and is{" "}
+                <strong className="text-white font-bold">
+                  trained to the high standards of Aviation
+                </strong>
+                .
+              </p>
+            </div>
+
+            {/* Reporting Channels */}
+            <div className="rounded-xl bg-indigo-900/60 border border-indigo-800/80 p-3.5 space-y-2">
+              <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-300">
+                How to Report Issues or Suggestions
+              </div>
+              <ul className="space-y-2">
+                <li className="flex items-start gap-2.5 text-[11px] text-slate-200 leading-relaxed">
+                  <MessageSquare className="w-3.5 h-3.5 text-cyan-400 flex-shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-white">Customer Support Chat:</strong> Report any
+                    issues or suggestions directly to our customer support team using the
+                    in-platform chat feature.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5 text-[11px] text-slate-200 leading-relaxed">
+                  <Building2 className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-white">Dedicated School Point of Contact:</strong>{" "}
+                    You can also share any issues or suggestions with your dedicated point of
+                    contact at your school.
+                  </span>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          {/* Footer Controls */}
+          <div className="px-5 py-3.5 bg-indigo-900/50 border-t border-indigo-800/70 rounded-b-2xl flex items-center justify-between gap-3">
+            {isTourVisible ? (
+              <>
+                <button
+                  type="button"
+                  onClick={handleSkipOrFinish}
+                  className="text-xs font-semibold text-slate-300 hover:text-white underline underline-offset-2 transition-colors cursor-pointer"
+                >
+                  Skip Tour
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleCloseBetaNotice}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-black text-xs shadow-sm transition-all cursor-pointer"
+                >
+                  <span>Continue to Tour</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="text-[11px] text-slate-400 hidden sm:inline">
+                  Click outside or press Esc to close
+                </span>
+
+                <button
+                  type="button"
+                  onClick={handleCloseBetaNotice}
+                  className="ml-auto inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-black text-xs shadow-sm transition-all cursor-pointer"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Got It, Close</span>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </ModalPortal>
+    );
+  }
+
+  if (!isTourVisible || !currentStep) {
     return null;
   }
 
   const isFirstStep = stepIndex === 0;
   const isLastStep = stepIndex === steps.length - 1;
   const progressPercent = Math.round(((stepIndex + 1) / steps.length) * 100);
-  const roleMeta = ROLE_META[portalRole];
 
   return (
     <>

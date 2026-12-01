@@ -7,6 +7,15 @@ const COMPLETED_TOUR_EMAILS_KEY = "rotorcraft_completed_tour_emails";
 const ACTIVE_TOUR_USER_KEY = "rotorcraft_active_tour_user_id";
 const ACTIVE_TOUR_ROLE_KEY = "rotorcraft_active_tour_role";
 const ACTIVE_TOUR_STEP_KEY = "rotorcraft_active_tour_step";
+const ACTIVE_BETA_NOTICE_USER_KEY = "rotorcraft_active_beta_notice_user_id";
+const ACTIVE_BETA_NOTICE_ROLE_KEY = "rotorcraft_active_beta_notice_role";
+
+/**
+ * Beta-phase toggle: when true, every active user sees a "Beta Notification"
+ * popup each time they log in (and before the interactive New-User Tour for first-time users).
+ */
+export const SHOW_PRE_TOUR_BETA_NOTIFICATION = true;
+export const SHOW_BETA_NOTIFICATION_ON_LOGIN = SHOW_PRE_TOUR_BETA_NOTIFICATION;
 
 export interface TourStep {
   id: string;
@@ -534,11 +543,34 @@ export class NewUserTourManager {
     }
   }
 
+  private static clearTourOnlySession(): void {
+    if (!this.isBrowser()) return;
+    try {
+      sessionStorage.removeItem(ACTIVE_TOUR_USER_KEY);
+      sessionStorage.removeItem(ACTIVE_TOUR_ROLE_KEY);
+      sessionStorage.removeItem(ACTIVE_TOUR_STEP_KEY);
+    } catch {
+      // Ignore
+    }
+  }
+
+  private static clearBetaNotificationSession(): void {
+    if (!this.isBrowser()) return;
+    try {
+      sessionStorage.removeItem(ACTIVE_BETA_NOTICE_USER_KEY);
+      sessionStorage.removeItem(ACTIVE_BETA_NOTICE_ROLE_KEY);
+    } catch {
+      // Ignore
+    }
+  }
+
   /**
    * Called on login / signup.
+   * - Queues the per-login Beta Notification for every active user when SHOW_BETA_NOTIFICATION_ON_LOGIN is enabled.
    * - If this is the user's very first access ever: activates the tour for THIS session and immediately persists
    *   permanent completion so any subsequent login or return visit will NEVER show the tour again.
-   * - If the user has accessed the system before: clears any active tour session so the tour does not appear.
+   * - If the user has accessed the system before: clears any active tour session so the tour does not appear,
+   *   while keeping the per-login Beta Notification queued.
    */
   public static prepareLoginSession(user: UserProfile | null | undefined): boolean {
     if (!this.isBrowser()) return false;
@@ -548,10 +580,22 @@ export class NewUserTourManager {
       return false;
     }
 
+    if (SHOW_BETA_NOTIFICATION_ON_LOGIN) {
+      try {
+        sessionStorage.setItem(ACTIVE_BETA_NOTICE_USER_KEY, user.id);
+        sessionStorage.setItem(ACTIVE_BETA_NOTICE_ROLE_KEY, user.role);
+      } catch {
+        // Ignore sessionStorage errors
+      }
+    } else {
+      this.clearBetaNotificationSession();
+    }
+
     if (this.hasUserSeenTour(user)) {
       // Ensure permanent markers are also written locally so future checks short-circuit immediately
       this.markTourSeenPermanently(user);
-      this.clearSessionTour();
+      this.clearTourOnlySession();
+      window.dispatchEvent(new Event("rotorcraft_tour_state_changed"));
       return false;
     }
 
@@ -571,17 +615,12 @@ export class NewUserTourManager {
   }
 
   /**
-   * Clears any in-flight first-login session state (e.g. when signing out, leaving portal, or finishing/skipping).
+   * Clears any in-flight login session state (both tour and beta notification, e.g. when signing out or dismissing).
    */
   public static clearSessionTour(): void {
     if (!this.isBrowser()) return;
-    try {
-      sessionStorage.removeItem(ACTIVE_TOUR_USER_KEY);
-      sessionStorage.removeItem(ACTIVE_TOUR_ROLE_KEY);
-      sessionStorage.removeItem(ACTIVE_TOUR_STEP_KEY);
-    } catch {
-      // Ignore
-    }
+    this.clearTourOnlySession();
+    this.clearBetaNotificationSession();
     window.dispatchEvent(new Event("rotorcraft_tour_state_changed"));
   }
 
@@ -605,6 +644,47 @@ export class NewUserTourManager {
     } catch {
       return false;
     }
+  }
+
+  /**
+   * Returns true when the per-login Beta Notification should be displayed for this
+   * user's active login session (both first-time users before the tour and returning users).
+   */
+  public static isBetaNotificationPending(
+    user: UserProfile | null | undefined,
+    portalRole?: UserRole
+  ): boolean {
+    if (!SHOW_BETA_NOTIFICATION_ON_LOGIN) return false;
+    if (!this.isBrowser() || !user || !user.id) return false;
+    if (user.status === "REVOKED" || user.status === "SUSPENDED") return false;
+    try {
+      const activeUserId = sessionStorage.getItem(ACTIVE_BETA_NOTICE_USER_KEY);
+      if (activeUserId !== user.id) return false;
+      if (portalRole) {
+        const activeRole = sessionStorage.getItem(ACTIVE_BETA_NOTICE_ROLE_KEY);
+        if (activeRole && activeRole !== portalRole) return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Dismisses the per-login Beta Notification for the remainder of this login session.
+   * For first-time users, the guided tour remains active and starts immediately afterward.
+   */
+  public static acknowledgeBetaNotification(userId: string): void {
+    if (!this.isBrowser()) return;
+    try {
+      if (sessionStorage.getItem(ACTIVE_BETA_NOTICE_USER_KEY) === userId) {
+        sessionStorage.removeItem(ACTIVE_BETA_NOTICE_USER_KEY);
+        sessionStorage.removeItem(ACTIVE_BETA_NOTICE_ROLE_KEY);
+      }
+    } catch {
+      // Ignore
+    }
+    window.dispatchEvent(new Event("rotorcraft_tour_state_changed"));
   }
 
   public static getSavedStepIndex(userId: string): number {
