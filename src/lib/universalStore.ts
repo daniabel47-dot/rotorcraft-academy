@@ -131,6 +131,29 @@ export function getUpstashRestCredentials(): { url: string; token: string } | nu
   return null;
 }
 
+function normalizePostgresConnectionString(rawUrl: string): {
+  connectionString: string;
+  isLocal: boolean;
+  isNeon: boolean;
+} {
+  const isLocal =
+    rawUrl.includes("localhost") ||
+    rawUrl.includes("127.0.0.1") ||
+    rawUrl.includes("sslmode=disable");
+  const isNeon = rawUrl.includes(".neon.tech");
+
+  try {
+    const parsed = new URL(rawUrl);
+    if (isNeon && parsed.searchParams.get("sslmode") === "require") {
+      // Avoid pg-connection-string v2 deprecation warning while keeping full TLS + channel_binding
+      parsed.searchParams.set("sslmode", "verify-full");
+    }
+    return { connectionString: parsed.toString(), isLocal, isNeon };
+  } catch {
+    return { connectionString: rawUrl, isLocal, isNeon };
+  }
+}
+
 export async function getPostgresPool(): Promise<Pool | null> {
   const url = getPostgresUrl();
   if (!url) return null;
@@ -147,15 +170,17 @@ export async function getPostgresPool(): Promise<Pool | null> {
     globalForStore.__rotorcraftPgSchemaReady = null;
   }
 
-  const isLocal =
-    url.includes("localhost") || url.includes("127.0.0.1") || url.includes("sslmode=disable");
+  const { connectionString, isLocal, isNeon } = normalizePostgresConnectionString(url);
 
   const pool = new Pool({
-    connectionString: url,
+    connectionString,
     max: 5,
     idleTimeoutMillis: 15000,
-    connectionTimeoutMillis: 6000,
-    ssl: isLocal ? undefined : { rejectUnauthorized: false },
+    // 15s allows Neon Serverless auto-suspended compute to wake cleanly from cold start
+    connectionTimeoutMillis: 15000,
+    allowExitOnIdle: true,
+    // Let Neon use verified TLS from sslmode=verify-full; keep compatible fallback for self-signed DBs
+    ...(isLocal || isNeon ? {} : { ssl: { rejectUnauthorized: false } }),
   });
 
   pool.on("error", (err) => {
@@ -168,21 +193,38 @@ export async function getPostgresPool(): Promise<Pool | null> {
   return pool;
 }
 
+async function runIdempotentDdl(pool: Pool, sql: string): Promise<void> {
+  try {
+    await pool.query(sql);
+  } catch (err: any) {
+    // Ignore benign concurrent CREATE TABLE / CREATE INDEX races across cold serverless containers
+    if (err?.code === "23505" || err?.code === "42P07") {
+      return;
+    }
+    throw err;
+  }
+}
+
 export async function ensurePostgresSchema(pool: Pool): Promise<void> {
   if (globalForStore.__rotorcraftPgSchemaReady) {
     return globalForStore.__rotorcraftPgSchemaReady;
   }
 
   const schemaPromise = (async () => {
-    await pool.query(`
+    await runIdempotentDdl(
+      pool,
+      `
       CREATE TABLE IF NOT EXISTS rotorcraft_kv (
         store_key TEXT PRIMARY KEY,
         value JSONB NOT NULL,
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
-    `);
+      `
+    );
 
-    await pool.query(`
+    await runIdempotentDdl(
+      pool,
+      `
       CREATE TABLE IF NOT EXISTS rotorcraft_users (
         id TEXT PRIMARY KEY,
         email TEXT NOT NULL,
@@ -191,21 +233,28 @@ export async function ensurePostgresSchema(pool: Pool): Promise<void> {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
-    `);
+      `
+    );
 
-    await pool.query(`
+    await runIdempotentDdl(
+      pool,
+      `
       CREATE UNIQUE INDEX IF NOT EXISTS idx_rotorcraft_users_email_lower
       ON rotorcraft_users (LOWER(email));
-    `);
+      `
+    );
 
-    await pool.query(`
+    await runIdempotentDdl(
+      pool,
+      `
       CREATE TABLE IF NOT EXISTS rotorcraft_deleted_users (
         id TEXT PRIMARY KEY,
         email TEXT,
         deleted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         deleted_by TEXT
       );
-    `);
+      `
+    );
   })().catch((err) => {
     globalForStore.__rotorcraftPgSchemaReady = null;
     throw err;
