@@ -67,7 +67,8 @@ export function AdminNotificationBell() {
       setPendingFlags(FlaggedQuestionManager.getPendingFlags());
       setResolvedFlags(FlaggedQuestionManager.getResolvedFlags());
       setAdminNotifs(AdminNotificationManager.getAll());
-      const actor = UserManager.getCurrentUser() || UserManager.getActiveAdminUser();
+      const rawActor = UserManager.getCurrentUser() || UserManager.getActiveAdminUser();
+      const actor = rawActor?.id ? UserManager.getUserById(rawActor.id) || rawActor : rawActor;
       setCurrentActorId(actor?.id || "");
       const sState = SupportChatManager.getCachedState();
       setSupportNotifs(SupportChatManager.getNotificationsForActor(sState, actor));
@@ -93,6 +94,7 @@ export function AdminNotificationBell() {
     window.addEventListener("rotorcraft_admin_notifications_updated", sync);
     window.addEventListener("rotorcraft_support_chat_updated", sync);
     window.addEventListener("rotorcraft_users_updated", sync);
+    window.addEventListener("rotorcraft_profile_updated", sync);
     window.addEventListener("storage", onStorage);
     return () => {
       clearInterval(poll);
@@ -100,6 +102,7 @@ export function AdminNotificationBell() {
       window.removeEventListener("rotorcraft_admin_notifications_updated", sync);
       window.removeEventListener("rotorcraft_support_chat_updated", sync);
       window.removeEventListener("rotorcraft_users_updated", sync);
+      window.removeEventListener("rotorcraft_profile_updated", sync);
       window.removeEventListener("storage", onStorage);
     };
   }, []);

@@ -116,8 +116,9 @@ function SupportChatConsoleContent() {
 
   useEffect(() => {
     const syncUsers = () => {
-      const admin = UserManager.getCurrentUser() || UserManager.getActiveAdminUser();
-      setActiveAdmin(admin);
+      const current = UserManager.getCurrentUser() || UserManager.getActiveAdminUser();
+      const freshAdmin = current?.id ? UserManager.getUserById(current.id) || current : current;
+      setActiveAdmin(freshAdmin);
       setAllUsers(UserManager.getAllStoredUsers());
       setChatEnabledAdmins(UserManager.getChatEnabledAdmins());
     };
@@ -368,7 +369,7 @@ function SupportChatConsoleContent() {
   const handleToggleChatStatus = async (thread: SupportChatThread) => {
     const nextStatus = thread.status === "OPEN" ? "RESOLVED" : "OPEN";
     try {
-      const next = await SupportChatManager.setChatStatus(thread.id, nextStatus);
+      const next = await SupportChatManager.setChatStatus(thread.id, nextStatus, activeAdmin);
       setChatState(next);
       showToast(`Support chat with ${thread.userName} marked ${nextStatus}.`);
     } catch (err: any) {
@@ -512,14 +513,14 @@ function SupportChatConsoleContent() {
         <div>
           <div className="inline-flex items-center gap-2 text-xs font-mono font-bold text-cyan-600 dark:text-cyan-400 uppercase tracking-wider mb-1">
             <Headphones className="w-4 h-4" />
-            <span>Shared Live Support Team Console</span>
+            <span>Customer Support Team Console</span>
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
           </div>
           <h1 className="text-2xl sm:text-3xl font-black text-indigo-950 dark:text-white tracking-tight">
-            Live Support Chat &amp; System Issues
+            Live Support Chat &amp; Issue Tickets
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            All approved Support Admins ({chatEnabledAdmins.length} active) can view &amp; reply to any user chat, ping teammates, and escalate system bugs as Issue Cards exclusively to Dani Abel.
+            Super Admins with Live Chat turned ON ({chatEnabledAdmins.length} active on Customer Support Team) can chat live with users regarding issues, ping teammates, and create Issue Tickets for Dani Abel.
           </p>
         </div>
 
@@ -595,7 +596,7 @@ function SupportChatConsoleContent() {
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm cursor-pointer transition-colors"
           >
             <ShieldAlert className="w-4 h-4" />
-            <span>Create Issue (for Dani Abel)</span>
+            <span>Create Issue Ticket (for Dani Abel)</span>
           </button>
         </div>
       </div>

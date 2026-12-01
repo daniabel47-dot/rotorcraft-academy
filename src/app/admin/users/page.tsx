@@ -118,24 +118,18 @@ export default function AdminUsersPage() {
 
   const handleToggleLiveChatAccess = (user: UserProfile) => {
     if (!UserManager.canManageLiveChatPermissions(activeAdmin)) {
-      alert("Access Denied: Only Super Admin users can grant or remove live chat support permissions.");
+      alert("Access Denied: Only Super Admin users can manage Customer Support Team Live Chat permissions.");
       return;
     }
-    if (user.role === "ADMIN") {
-      const currentlyEnabled = UserManager.canAccessLiveChat(user);
-      const nextValue = !currentlyEnabled;
-      UserManager.updateUser(user.id, { canAccessLiveChat: nextValue }, activeAdmin);
-      showToast(
-        `Support Chat Console access ${nextValue ? "ENABLED" : "DISABLED"} for ${user.name}.`
-      );
-    } else {
-      const currentlyEnabled = UserManager.canUseLiveSupportChat(user);
-      const nextValue = !currentlyEnabled;
-      UserManager.updateUser(user.id, { canUseLiveSupportChat: nextValue }, activeAdmin);
-      showToast(
-        `Live Chat Support access ${nextValue ? "GRANTED" : "REMOVED"} for ${user.name}.`
-      );
-    }
+    if (user.role !== "ADMIN") return;
+    const currentlyEnabled = UserManager.canAccessLiveChat(user);
+    const nextValue = !currentlyEnabled;
+    UserManager.updateUser(user.id, { canAccessLiveChat: nextValue }, activeAdmin);
+    showToast(
+      nextValue
+        ? `Live Chat turned ON for ${user.name} — added to the Customer Support Team (can chat with users & create issue tickets for Dani).`
+        : `Live Chat turned OFF for ${user.name} — removed from the Customer Support Team.`
+    );
     loadUsers();
   };
 
@@ -423,12 +417,7 @@ export default function AdminUsersPage() {
           role: editingUser.role || "STUDENT",
           canAddUsers: editingUser.role === "STUDENT" ? false : (editingUser.canAddUsers !== undefined ? editingUser.canAddUsers : true),
           canAccessLiveChat: editingUser.role === "ADMIN" ? Boolean(editingUser.canAccessLiveChat) : false,
-          canUseLiveSupportChat:
-            editingUser.role === "ADMIN"
-              ? false
-              : editingUser.canUseLiveSupportChat !== undefined
-              ? Boolean(editingUser.canUseLiveSupportChat)
-              : true,
+          canUseLiveSupportChat: editingUser.role === "ADMIN" ? false : true,
           isSuperAto: editingUser.role === "ADMIN" ? true : editingUser.isSuperAto,
           status: editingUser.status || "ACTIVE",
           phone: cleanPhone,
@@ -459,19 +448,20 @@ export default function AdminUsersPage() {
         return;
       }
       try {
+        const resolvedAdminLiveChat =
+          editingUser.role === "ADMIN"
+            ? editingUser.canAccessLiveChat !== undefined
+              ? Boolean(editingUser.canAccessLiveChat)
+              : UserManager.canAccessLiveChat(editingUser as UserProfile)
+            : false;
         UserManager.updateUser(editingUser.id, {
           ...editingUser,
           name: cleanName,
           email: cleanEmail,
           ...(updatedPassword ? { password: updatedPassword, initialPassword: updatedPassword } : {}),
           canAddUsers: editingUser.role === "STUDENT" ? false : editingUser.canAddUsers,
-          canAccessLiveChat: editingUser.role === "ADMIN" ? Boolean(editingUser.canAccessLiveChat) : false,
-          canUseLiveSupportChat:
-            editingUser.role === "ADMIN"
-              ? false
-              : editingUser.canUseLiveSupportChat !== undefined
-              ? Boolean(editingUser.canUseLiveSupportChat)
-              : UserManager.canUseLiveSupportChat(editingUser as UserProfile),
+          canAccessLiveChat: resolvedAdminLiveChat,
+          canUseLiveSupportChat: editingUser.role === "ADMIN" ? false : true,
           phone: cleanPhone,
           splNumber: finalSpl,
           primaryHelicopter: editingUser.role === "ADMIN" ? undefined : editingUser.primaryHelicopter,
@@ -1221,11 +1211,11 @@ export default function AdminUsersPage() {
                                   {user.canAddUsers !== false ? "Can add users" : "Cant add users"}
                                 </span>
                               )}
-                              {user.role === "ADMIN" ? (
+                              {user.role === "ADMIN" && (
                                 <button
                                   type="button"
                                   onClick={() => handleToggleLiveChatAccess(user)}
-                                  title="Super Admin only: toggle Support Chat Console access for this admin"
+                                  title="Super Admin only: when ON, this Super Admin is part of the Customer Support Team who can chat with users regarding issues and create issue tickets for Dani"
                                   className={`inline-flex items-center gap-1 font-mono text-[9px] font-bold px-1.5 py-0.2 rounded border transition-colors cursor-pointer ${
                                     UserManager.canAccessLiveChat(user)
                                       ? "bg-cyan-100 dark:bg-cyan-950/70 text-cyan-800 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700 hover:bg-cyan-200"
@@ -1233,21 +1223,7 @@ export default function AdminUsersPage() {
                                   }`}
                                 >
                                   <MessageSquare className="w-2.5 h-2.5" />
-                                  <span>{UserManager.canAccessLiveChat(user) ? "Chat Console: ON" : "Chat Console: OFF"}</span>
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleLiveChatAccess(user)}
-                                  title="Super Admin only: grant or remove Live Chat Support access (ATOs cannot modify this permission)"
-                                  className={`inline-flex items-center gap-1 font-mono text-[9px] font-bold px-1.5 py-0.2 rounded border transition-colors cursor-pointer ${
-                                    UserManager.canUseLiveSupportChat(user)
-                                      ? "bg-cyan-100 dark:bg-cyan-950/70 text-cyan-800 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700 hover:bg-cyan-200"
-                                      : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700 hover:bg-slate-200"
-                                  }`}
-                                >
-                                  <MessageSquare className="w-2.5 h-2.5" />
-                                  <span>{UserManager.canUseLiveSupportChat(user) ? "Live Chat: ON" : "Live Chat: OFF"}</span>
+                                  <span>{UserManager.canAccessLiveChat(user) ? "Live Chat: ON" : "Live Chat: OFF"}</span>
                                 </button>
                               )}
                             </div>
@@ -1937,18 +1913,21 @@ export default function AdminUsersPage() {
                 </div>
               </div>
 
-              {/* Live Support Chat Access Permission (Super Admin Only — ATOs cannot grant or remove) */}
-              {editingUser.role === "ADMIN" ? (
+              {/* Live Chat — Customer Support Team Permission (Super Admin Only) */}
+              {editingUser.role === "ADMIN" && (
                 <div className="p-3.5 rounded-xl bg-cyan-50/60 dark:bg-cyan-950/30 border border-cyan-200 dark:border-cyan-800 space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
                       <MessageSquare className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-                      <span>Support Chat Console Access</span>
+                      <span>Live Chat (Customer Support Team)</span>
                     </label>
                     <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300">
                       SUPER ADMIN ONLY
                     </span>
                   </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    When turned ON, this Super Admin is part of the Customer Support Team who can chat live with users regarding issues and create issue tickets for Dani Abel.
+                  </p>
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
@@ -1960,9 +1939,9 @@ export default function AdminUsersPage() {
                           : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400"
                       }`}
                     >
-                      <div className="font-bold text-xs">Enabled (Support Agent)</div>
+                      <div className="font-bold text-xs">Live Chat: ON (Support Team)</div>
                       <div className="text-[10px] opacity-80 mt-0.5">
-                        Can view &amp; reply to live user chats, ping admins, and create issue cards for Dani Abel.
+                        Part of Customer Support Team: can chat with users regarding issues, ping teammates, and create issue tickets for Dani.
                       </div>
                     </button>
                     <button
@@ -1975,67 +1954,12 @@ export default function AdminUsersPage() {
                           : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400"
                       }`}
                     >
-                      <div className="font-bold text-xs">Disabled (No Console Access)</div>
+                      <div className="font-bold text-xs">Live Chat: OFF</div>
                       <div className="text-[10px] opacity-80 mt-0.5">
-                        Cannot access the Live Support Chat inbox or create system issue cards.
+                        Not on the Customer Support Team. Cannot reply in the Live Support inbox or create issue tickets for Dani.
                       </div>
                     </button>
                   </div>
-                </div>
-              ) : (
-                <div className="p-3.5 rounded-xl bg-cyan-50/60 dark:bg-cyan-950/30 border border-cyan-200 dark:border-cyan-800 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
-                      <MessageSquare className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-                      <span>Live Chat Support Access</span>
-                    </label>
-                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300">
-                      SUPER ADMIN ONLY
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                    Users added by ATOs automatically have Live Chat Support disabled. ATOs cannot grant or remove this permission.
-                  </p>
-                  {(() => {
-                    const effectiveLiveChat =
-                      editingUser.canUseLiveSupportChat !== undefined
-                        ? editingUser.canUseLiveSupportChat
-                        : editingUser.id
-                        ? UserManager.canUseLiveSupportChat(editingUser as UserProfile)
-                        : true;
-                    return (
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setEditingUser({ ...editingUser, canUseLiveSupportChat: true })}
-                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                            effectiveLiveChat === true
-                              ? "bg-cyan-100/80 dark:bg-cyan-950/70 border-cyan-500 text-cyan-950 dark:text-cyan-200 ring-1 ring-cyan-500/40"
-                              : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400"
-                          }`}
-                        >
-                          <div className="font-bold text-xs">Enabled (Can Message Support)</div>
-                          <div className="text-[10px] opacity-80 mt-0.5">
-                            Can open the Live Support Chat widget and message Rotorcraft Academy support.
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingUser({ ...editingUser, canUseLiveSupportChat: false })}
-                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                            effectiveLiveChat === false
-                              ? "bg-rose-50 dark:bg-rose-950/50 border-rose-400 text-rose-900 dark:text-rose-200 ring-1 ring-rose-400/40"
-                              : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400"
-                          }`}
-                        >
-                          <div className="font-bold text-xs">Disabled (No Live Chat)</div>
-                          <div className="text-[10px] opacity-80 mt-0.5">
-                            Live Support Chat widget and messaging are hidden and blocked for this user.
-                          </div>
-                        </button>
-                      </div>
-                    );
-                  })()}
                 </div>
               )}
 

@@ -1,7 +1,11 @@
 // End-to-end verification of:
 // 1) Super Admin visibility of ALL users added by ATOs & other users with permission (even under concurrent CSV bursts)
-// 2) ATO-added users automatically do NOT have Live Chat Support access (UI + API 403)
-// 3) ATOs CANNOT grant or remove Live Chat Support permissions; only Super Admins can
+// 2) ALL Students & ATOs (including ATO-added students like Danielle & Henro, and legacy records with stale canUseLiveSupportChat: false)
+//    ALWAYS have Customer Support Chat enabled and can message support (HTTP 200)
+// 3) ATOs CANNOT grant or remove Customer Support Team (`canAccessLiveChat`) permissions
+// 4) Super Admins with Live Chat turned OFF cannot reply as Support Team or create Issue Tickets for Dani (HTTP 403)
+// 5) Super Admins with Live Chat turned ON are part of the Customer Support Team: they CAN chat with users regarding issues,
+//    ping teammates, and create Issue Tickets assigned to Dani Abel (HTTP 200), while only Dani can mark tickets resolved.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -82,18 +86,20 @@ try {
     actorRole: "ADMIN",
   });
   assert.equal(createAtoRes.status, 200);
+  assert.equal(createAtoRes.data.user.canUseLiveSupportChat, true, "ATO must always have Customer Support Chat enabled");
+  assert.equal(createAtoRes.data.user.canAccessLiveChat, false, "ATO must never have Customer Support Team admin access");
   console.log("[PASS] Step 1: Super Admin created ATO Manager");
 
-  // 2. ATO adds a student AND attempts to sneak canUseLiveSupportChat: true & canAccessLiveChat: true
+  // 2. ATO adds students (including legacy stale canUseLiveSupportChat: false and malicious canAccessLiveChat: true)
   const atoStudent = {
     id: "usr_student_ato_01",
-    name: "ATO Cadet One",
-    email: "cadet.one@flightacademy.co.za",
+    name: "Danielle Student Test",
+    email: "danielle.test@flightacademy.co.za",
     role: "STUDENT",
     status: "ACTIVE",
     canAddUsers: false,
-    canAccessLiveChat: true, // malicious/accidental attempt
-    canUseLiveSupportChat: true, // malicious/accidental attempt
+    canAccessLiveChat: true, // malicious/accidental attempt to become support agent
+    canUseLiveSupportChat: false, // stale legacy flag from older build
     flightSchool: "Pretoria Helicopter Training Academy [ATO 0184]",
     access_expires_at: "2099-12-31T23:59:59Z",
     access_until_revoked: true,
@@ -108,14 +114,14 @@ try {
     actorRole: "ATO_MANAGER",
   });
   assert.equal(createStudentRes.status, 200);
-  assert.equal(createStudentRes.data.user.canAccessLiveChat, false, "ATO-added user must NOT have admin chat console access");
-  assert.equal(createStudentRes.data.user.canUseLiveSupportChat, false, "ATO-added user must automatically NOT have live chat support access");
-  console.log("[PASS] Step 2: ATO-added student automatically has live chat support DISABLED");
+  assert.equal(createStudentRes.data.user.canAccessLiveChat, false, "ATO-added user must NOT have Support Team admin access");
+  assert.equal(createStudentRes.data.user.canUseLiveSupportChat, true, "ATO-added student MUST ALWAYS keep Customer Support Chat enabled");
+  console.log("[PASS] Step 2: ATO-added student keeps Customer Support Chat enabled and has no admin console access");
 
   // 3. Concurrent CSV burst: ATO adds 4 more students + 1 ATO staff in parallel
   const burstUsers = [1, 2, 3, 4].map((n) => ({
     id: `usr_student_csv_${n}`,
-    name: `CSV Student ${n}`,
+    name: n === 1 ? "Henro Student Test" : `CSV Student ${n}`,
     email: `csv.student.${n}@flightacademy.co.za`,
     role: "STUDENT",
     status: "ACTIVE",
@@ -149,7 +155,7 @@ try {
     )
   );
 
-  // Super Admin fetches universal directory -> MUST see ALL users (Super Admin + ATO + ATO student + 4 CSV students + ATO staff = 8)
+  // Super Admin fetches universal directory -> MUST see ALL users
   const dirRes = await getJson("/api/users");
   assert.equal(dirRes.status, 200);
   const emails = new Set(dirRes.data.map((u) => u.email.toLowerCase()));
@@ -159,85 +165,147 @@ try {
   for (const bu of burstUsers) {
     assert.ok(emails.has(bu.email), `Super Admin must see ATO-added user ${bu.email}`);
     const saved = dirRes.data.find((u) => u.id === bu.id);
-    assert.equal(saved.canUseLiveSupportChat, false, `ATO-added user ${bu.email} must have live chat disabled`);
-    assert.equal(saved.canAccessLiveChat, false, `ATO-added user ${bu.email} must not have admin chat console`);
+    assert.equal(saved.canUseLiveSupportChat, true, `ATO-added user ${bu.email} must always have customer Support Chat enabled`);
+    assert.equal(saved.canAccessLiveChat, false, `ATO-added user ${bu.email} must not have Support Team admin access`);
   }
-  console.log("[PASS] Step 3: Super Admin sees ALL users added by ATOs and authorized staff (zero race drops)");
+  console.log("[PASS] Step 3: Super Admin sees ALL ATO-added users and all keep Customer Support Chat enabled");
 
-  // 4. ATO-added student tries to send a Live Chat Support message -> MUST be rejected (403)
-  const blockedChatRes = await postJson("/api/support-chat", {
+  // 4. ATO-added student sends a Customer Support Chat message -> MUST succeed (HTTP 200)
+  const studentChatRes = await postJson("/api/support-chat", {
     action: "SEND_USER_MESSAGE",
     userId: atoStudent.id,
     userName: atoStudent.name,
     userEmail: atoStudent.email,
     userRole: "STUDENT",
-    body: "Hello support, can I chat?",
+    body: "Hi Support, I have an issue with my practice test!",
   });
-  assert.equal(blockedChatRes.status, 403, "ATO-added user without live chat permission must be rejected with 403");
-  console.log("[PASS] Step 4: Live Support Chat API strictly rejects ATO-added user (HTTP 403)");
+  assert.equal(studentChatRes.status, 200, "ATO-added student must ALWAYS be able to message Customer Support");
+  const chatId = studentChatRes.data.thread.id;
+  console.log("[PASS] Step 4: ATO-added student successfully sent Customer Support Chat message");
 
-  // 5. ATO tries to GRANT live chat support permission to their student -> MUST be ignored/blocked
-  const atoGrantAttempt = await postJson("/api/users", {
-    user: { ...atoStudent, canUseLiveSupportChat: true, canAccessLiveChat: true },
-    actorId: atoUser.id,
-    actorRole: "ATO_MANAGER",
-  });
-  assert.equal(atoGrantAttempt.status, 200);
-  assert.equal(atoGrantAttempt.data.user.canUseLiveSupportChat, false, "ATO MUST NOT be able to grant live chat support");
-  assert.equal(atoGrantAttempt.data.user.canAccessLiveChat, false, "ATO MUST NOT be able to grant admin chat console");
-  console.log("[PASS] Step 5: ATO cannot grant live chat support permissions");
-
-  // 6. Super Admin GRANTS live chat support permission to that student -> MUST succeed
-  const adminGrantRes = await postJson("/api/users", {
-    user: { ...atoStudent, canUseLiveSupportChat: true },
+  // 5. Super Admin creates a second Super Admin with Live Chat turned OFF initially
+  const secondAdmin = {
+    id: "usr_admin_support_02",
+    name: "Sarah Support Admin",
+    email: "sarah.admin@rotorcraft.test",
+    role: "ADMIN",
+    status: "ACTIVE",
+    canAddUsers: true,
+    canAccessLiveChat: false,
+    flightSchool: "Rotorcraft Academy Operations HQ",
+    access_expires_at: "2099-12-31T23:59:59Z",
+    access_until_revoked: true,
+    active_pass_type: "ADMIN",
+  };
+  const createAdminRes = await postJson("/api/users", {
+    user: secondAdmin,
     actorId: "usr_super_admin_dani",
     actorRole: "ADMIN",
   });
-  assert.equal(adminGrantRes.status, 200);
-  assert.equal(adminGrantRes.data.user.canUseLiveSupportChat, true, "Super Admin must be able to grant live chat support");
+  assert.equal(createAdminRes.status, 200);
+  assert.equal(createAdminRes.data.user.canAccessLiveChat, false);
 
-  // 7. ATO tries to REMOVE the Super Admin-granted live chat permission -> MUST be blocked/preserved
-  const atoRemoveAttempt = await postJson("/api/users", {
-    user: { ...atoStudent, canUseLiveSupportChat: false },
+  // ATO tries to turn ON Live Chat for the second Super Admin -> MUST be ignored/blocked
+  const atoToggleAttempt = await postJson("/api/users", {
+    user: { ...secondAdmin, canAccessLiveChat: true },
     actorId: atoUser.id,
     actorRole: "ATO_MANAGER",
   });
-  assert.equal(atoRemoveAttempt.status, 200);
-  assert.equal(atoRemoveAttempt.data.user.canUseLiveSupportChat, true, "ATO MUST NOT be able to remove live chat support permission");
-  console.log("[PASS] Step 6 & 7: Super Admin granted live chat; ATO cannot remove it");
+  assert.equal(atoToggleAttempt.status, 200);
+  assert.equal(atoToggleAttempt.data.user.canAccessLiveChat, false, "ATO MUST NOT be able to turn on Super Admin Live Chat");
 
-  // 8. Now that Super Admin granted live chat, student CAN message support (HTTP 200)
-  const allowedChatRes = await postJson("/api/support-chat", {
-    action: "SEND_USER_MESSAGE",
-    userId: atoStudent.id,
-    userName: atoStudent.name,
-    userEmail: atoStudent.email,
-    userRole: "STUDENT",
-    body: "Thanks Super Admin for enabling live chat!",
+  // 6. Super Admin with Live Chat OFF tries to reply & create issue ticket -> MUST be rejected (HTTP 403)
+  const blockedReply = await postJson("/api/support-chat", {
+    action: "SEND_ADMIN_REPLY",
+    chatId,
+    adminId: secondAdmin.id,
+    adminName: secondAdmin.name,
+    adminEmail: secondAdmin.email,
+    body: "Trying to reply while Live Chat is OFF",
   });
-  assert.equal(allowedChatRes.status, 200, "Student with Super Admin-granted live chat must be able to message support");
+  assert.equal(blockedReply.status, 403, "Super Admin with Live Chat OFF must be blocked from replying as Support Team");
 
-  // 9. Super Admin revokes live chat -> student is blocked again (HTTP 403)
-  const adminRevokeRes = await postJson("/api/users", {
-    user: { ...atoStudent, canUseLiveSupportChat: false },
+  const blockedIssue = await postJson("/api/support-chat", {
+    action: "CREATE_ISSUE",
+    title: "Blocked issue test",
+    description: "Should not succeed while Live Chat is OFF",
+    priority: "HIGH",
+    submittedByUserId: atoStudent.id,
+    submittedByUserName: atoStudent.name,
+    submittedByUserEmail: atoStudent.email,
+    createdByAdminId: secondAdmin.id,
+    createdByAdminName: secondAdmin.name,
+    createdByAdminEmail: secondAdmin.email,
+    chatId,
+  });
+  assert.equal(blockedIssue.status, 403, "Super Admin with Live Chat OFF must be blocked from creating issue tickets for Dani");
+  console.log("[PASS] Step 5 & 6: Super Admin with Live Chat OFF is blocked from Support Team actions (403)");
+
+  // 7. Super Admin Dani turns Live Chat ON for Sarah -> Sarah joins Customer Support Team
+  const enableSupportRes = await postJson("/api/users", {
+    user: { ...secondAdmin, canAccessLiveChat: true },
     actorId: "usr_super_admin_dani",
     actorRole: "ADMIN",
   });
-  assert.equal(adminRevokeRes.status, 200);
-  assert.equal(adminRevokeRes.data.user.canUseLiveSupportChat, false);
+  assert.equal(enableSupportRes.status, 200);
+  assert.equal(enableSupportRes.data.user.canAccessLiveChat, true);
 
-  const reblockedChatRes = await postJson("/api/support-chat", {
-    action: "SEND_USER_MESSAGE",
-    userId: atoStudent.id,
-    userName: atoStudent.name,
-    userEmail: atoStudent.email,
-    userRole: "STUDENT",
-    body: "Trying again after revoke",
+  // 8. Sarah (Super Admin with Live Chat ON) chats with the student & creates an Issue Ticket for Dani!
+  const allowedReply = await postJson("/api/support-chat", {
+    action: "SEND_ADMIN_REPLY",
+    chatId,
+    adminId: secondAdmin.id,
+    adminName: secondAdmin.name,
+    adminEmail: secondAdmin.email,
+    body: "Hi Danielle! I am on the Customer Support Team and looking into your issue now.",
   });
-  assert.equal(reblockedChatRes.status, 403, "Student must be blocked again after Super Admin removes permission");
-  console.log("[PASS] Step 8 & 9: Super Admin grant/revoke live chat end-to-end verified!");
+  assert.equal(allowedReply.status, 200, "Super Admin with Live Chat ON must be able to chat with users");
 
-  console.log("=== ALL ATO LIVE CHAT & SUPER ADMIN VISIBILITY TESTS PASSED! ===");
+  const createIssueRes = await postJson("/api/support-chat", {
+    action: "CREATE_ISSUE",
+    title: "Practice test timer issue",
+    description: "Student Danielle reported practice test progress did not save.",
+    priority: "HIGH",
+    submittedByUserId: atoStudent.id,
+    submittedByUserName: atoStudent.name,
+    submittedByUserEmail: atoStudent.email,
+    createdByAdminId: secondAdmin.id,
+    createdByAdminName: secondAdmin.name,
+    createdByAdminEmail: secondAdmin.email,
+    chatId,
+  });
+  assert.equal(createIssueRes.status, 200, "Super Admin with Live Chat ON must be able to create issue tickets for Dani");
+  assert.equal(createIssueRes.data.issue.assignedToUserEmail, "daniabel47@gmail.com", "Issue ticket must be assigned to Dani Abel");
+  assert.equal(createIssueRes.data.issue.createdByAdminId, secondAdmin.id);
+  const daniNotif = createIssueRes.data.notifications.find(
+    (n) => n.type === "SYSTEM_ISSUE_CREATED" && n.issueId === createIssueRes.data.issue.id
+  );
+  assert.ok(daniNotif, "Dani Abel must receive an immediate notification for the new issue ticket");
+  assert.equal(daniNotif.targetRole, "DANI_ONLY");
+  console.log("[PASS] Step 7 & 8: Super Admin with Live Chat ON chatted with student and created Issue Ticket for Dani");
+
+  // 9. Only Dani Abel can resolve issue tickets (Sarah gets 403, Dani gets 200)
+  const sarahResolveAttempt = await postJson("/api/support-chat", {
+    action: "RESOLVE_ISSUE",
+    issueId: createIssueRes.data.issue.id,
+    resolvedByName: secondAdmin.name,
+    resolvedByEmail: secondAdmin.email,
+    resolutionNote: "Trying to resolve",
+  });
+  assert.equal(sarahResolveAttempt.status, 403, "Only Dani Abel can resolve assigned issue tickets");
+
+  const daniResolveRes = await postJson("/api/support-chat", {
+    action: "RESOLVE_ISSUE",
+    issueId: createIssueRes.data.issue.id,
+    resolvedByName: "Dani Abel",
+    resolvedByEmail: "daniabel47@gmail.com",
+    resolutionNote: "Fixed in production.",
+  });
+  assert.equal(daniResolveRes.status, 200, "Dani Abel must be able to resolve assigned issue tickets");
+  assert.equal(daniResolveRes.data.issue.status, "RESOLVED");
+  console.log("[PASS] Step 9: Issue ticket resolution verified (Dani Abel only)");
+
+  console.log("=== ALL CUSTOMER SUPPORT CHAT & SUPER ADMIN SUPPORT TEAM TESTS PASSED! ===");
 } finally {
   if (server.pid) {
     try {
@@ -262,6 +330,7 @@ try {
     "usr_student_csv_2",
     "usr_student_csv_3",
     "usr_student_csv_4",
+    "usr_admin_support_02",
   ];
   for (const tid of testProfileIds) {
     const pf = path.join(DATA_DIR, "profiles", `${tid}.json`);

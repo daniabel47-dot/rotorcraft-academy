@@ -716,17 +716,11 @@ export class UserManager {
     const nowIso = new Date().toISOString();
     const isAtoCreator = actorUser?.role === "ATO_MANAGER";
 
-    // Users added by an ATO automatically do NOT have access to Live Chat Support,
-    // and ATOs cannot grant live chat support permissions at creation time.
+    // Only Super Admins can grant Customer Support Team (`canAccessLiveChat`) access to ADMIN users.
+    // All Students & ATOs (including ATO-added users) always have access to the customer Support Chat widget.
     const resolvedCanAccessLiveChat =
       !isAtoCreator && userData.role === "ADMIN" ? Boolean(userData.canAccessLiveChat) : false;
-    const resolvedCanUseLiveSupportChat = isAtoCreator
-      ? false
-      : userData.role === "ADMIN"
-      ? false
-      : userData.canUseLiveSupportChat !== undefined
-      ? Boolean(userData.canUseLiveSupportChat)
-      : true;
+    const resolvedCanUseLiveSupportChat = userData.role === "ADMIN" ? false : true;
 
     const newUser: UserProfile = {
       ...userData,
@@ -827,6 +821,7 @@ export class UserManager {
 
     if (updatedUser.role !== "ADMIN") {
       updatedUser.canAccessLiveChat = false;
+      updatedUser.canUseLiveSupportChat = true;
     }
 
     if (updatedUser.role === "ADMIN") {
@@ -1409,24 +1404,22 @@ export class UserManager {
   }
 
   /**
-   * Determines whether a Student or ATO user has permission to use the
-   * customer-facing Live Support Chat widget.
-   * - Users added by an ATO automatically do NOT have access (unless later enabled by a Super Admin).
-   * - Independent / Super Admin-added users default to enabled unless disabled by a Super Admin.
+   * Determines whether a user should see the customer-facing Live Support Chat widget.
+   * - ALL Students and ATO Managers (including ATO-added & seat-approved students)
+   *   ALWAYS have access to the Customer Support Chat button.
+   * - Super Admins with Live Chat turned ON (`canAccessLiveChat`) are part of the
+   *   Customer Support Team and use `/admin/support-chat` instead of the customer widget.
    */
   public static canUseLiveSupportChat(userOrId?: UserProfile | string | null): boolean {
     if (!userOrId) return false;
     const raw = typeof userOrId === "string" ? this.getUserById(userOrId) : userOrId;
     if (!raw) return false;
     const latest = raw.id ? this.getUserById(raw.id) || raw : raw;
-    if (latest.status === "REVOKED" || latest.status === "SUSPENDED") return false;
     if (latest.role === "ADMIN") {
-      // Chat-enabled Admins use the Support Chat Console (/admin/support-chat), not the customer widget.
-      return !this.canAccessLiveChat(latest) && latest.canUseLiveSupportChat === true;
+      // Chat-enabled Super Admins are part of the Customer Support Team (/admin/support-chat), not customers.
+      return !this.canAccessLiveChat(latest);
     }
-    if (latest.canUseLiveSupportChat === true) return true;
-    if (latest.canUseLiveSupportChat === false) return false;
-    return !this.isCreatedByAto(latest);
+    return true;
   }
 
   /**

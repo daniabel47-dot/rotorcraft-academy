@@ -289,12 +289,14 @@ export class SupportChatManager {
 
   public static async setChatStatus(
     chatId: string,
-    status: "OPEN" | "RESOLVED"
+    status: "OPEN" | "RESOLVED",
+    admin?: Pick<UserProfile, "id" | "email">
   ): Promise<SupportChatState> {
     return this.postAction({
       action: "SET_CHAT_STATUS",
       chatId,
       status,
+      ...(admin ? { adminId: admin.id, adminEmail: admin.email } : {}),
     });
   }
 

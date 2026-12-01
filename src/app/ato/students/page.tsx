@@ -371,7 +371,7 @@ export default function AtoStudentsPage() {
         active_pass_type: "ATO_BUNDLE",
         canAddUsers: inviteAtoCanAddUsers,
         canAccessLiveChat: false,
-        canUseLiveSupportChat: false,
+        canUseLiveSupportChat: true,
       }, activeAto);
       setInviteAtoCanAddUsers(false);
 
@@ -407,7 +407,7 @@ export default function AtoStudentsPage() {
         readiness_status: "NOT_STARTED",
         assignedSubjects: inviteSubjects,
         canAccessLiveChat: false,
-        canUseLiveSupportChat: false,
+        canUseLiveSupportChat: true,
       }, activeAto);
 
       loadStudents();
@@ -550,7 +550,7 @@ export default function AtoStudentsPage() {
             readiness_status: "NOT_STARTED",
             assignedSubjects: cadetSubjects,
             canAccessLiveChat: false,
-            canUseLiveSupportChat: false,
+            canUseLiveSupportChat: true,
           }, activeAto);
 
           createdCount++;

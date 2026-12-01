@@ -51,14 +51,18 @@ export function AdminSidebar() {
       setQuestionsCount(QuestionBankManager.getAllQuestions({ includeDeactivated: true }).length);
     };
     const syncUsers = () => {
-      setActiveAdmin(UserManager.getActiveAdminUser());
+      const current = UserManager.getCurrentUser() || UserManager.getActiveAdminUser();
+      const freshAdmin = current?.id ? UserManager.getUserById(current.id) || current : current;
+      setActiveAdmin(freshAdmin);
       setUsersCount(UserManager.getAllUsers().length);
+      syncSupport();
     };
     const syncFlags = () => {
       setPendingFlagsCount(FlaggedQuestionManager.getPendingFlags().length);
     };
     const syncSupport = () => {
-      const admin = UserManager.getCurrentUser() || UserManager.getActiveAdminUser();
+      const current = UserManager.getCurrentUser() || UserManager.getActiveAdminUser();
+      const admin = current?.id ? UserManager.getUserById(current.id) || current : current;
       const st = SupportChatManager.getCachedState();
       const unreadChats = UserManager.canAccessLiveChat(admin)
         ? st.threads.filter((t) => t.unreadForAdmin).length

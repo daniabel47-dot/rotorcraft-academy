@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { readUniversalStore, writeUniversalStore } from "@/lib/universalStore";
 import { mergeSupportChatStates, serverNeedsHeal } from "@/lib/supportChatMerge";
-import { canUserUseLiveSupportChat } from "@/lib/serverUserStore";
+import {
+  canAdminAccessLiveSupportTeam,
+  canUserUseLiveSupportChat,
+} from "@/lib/serverUserStore";
 import { readPermanentUserDirectory } from "@/lib/userStoreServer";
 import {
   SupportChatState,
@@ -48,6 +51,61 @@ function withMutationLock<T>(fn: () => Promise<T>): Promise<T> {
 
 function jsonResponse(payload: unknown, status = 200) {
   return NextResponse.json(payload, { status, headers: NO_STORE_HEADERS });
+}
+
+/**
+ * Verifies against the authoritative permanent user directory that the acting user is a
+ * Super Admin with Live Chat turned ON (part of the Customer Support Team).
+ */
+async function verifySupportTeamAdmin(
+  adminId?: string,
+  adminEmail?: string
+): Promise<{ allowed: boolean; admin?: UserProfile; error?: string }> {
+  const cleanId = (adminId || "").trim();
+  const cleanEmail = (adminEmail || "").trim().toLowerCase();
+  if (!cleanId && !cleanEmail) {
+    return {
+      allowed: false,
+      error: "Only Super Admins with Live Chat turned ON can perform Customer Support Team actions.",
+    };
+  }
+  try {
+    const dir = await readPermanentUserDirectory();
+    const allUsers = Array.isArray(dir?.users) ? dir.users : [];
+    const matched = allUsers.find(
+      (u) =>
+        u &&
+        ((cleanId && u.id === cleanId) ||
+          (cleanEmail && u.email && u.email.trim().toLowerCase() === cleanEmail))
+    );
+    if (matched) {
+      if (canAdminAccessLiveSupportTeam(matched)) {
+        return { allowed: true, admin: matched };
+      }
+      return {
+        allowed: false,
+        error:
+          "Access Denied: Your Super Admin account must have Live Chat turned ON in User Management to join the Customer Support Team, chat with users, or create issue tickets for Dani.",
+      };
+    }
+    // Primary Super Admin fallback if directory hasn't seeded yet
+    if (cleanId === DANI_USER_ID || cleanEmail === DANI_EMAIL) {
+      return { allowed: true };
+    }
+    if (allUsers.length > 0) {
+      return {
+        allowed: false,
+        error:
+          "Access Denied: Only registered Super Admins with Live Chat turned ON are part of the Customer Support Team.",
+      };
+    }
+  } catch {
+    // Allow primary Super Admin on transient directory read error
+    if (cleanId === DANI_USER_ID || cleanEmail === DANI_EMAIL) {
+      return { allowed: true };
+    }
+  }
+  return { allowed: true };
 }
 
 function nextMonotonicIso(refs: Array<string | undefined>): string {
@@ -418,6 +476,11 @@ export async function POST(request: Request) {
           return jsonResponse({ error: "Missing chat ID, admin details, or reply text." }, 400);
         }
 
+        const adminCheck = await verifySupportTeamAdmin(adminId, adminEmail);
+        if (!adminCheck.allowed) {
+          return jsonResponse({ error: adminCheck.error }, 403);
+        }
+
         const thread = state.threads.find((t) => t.id === chatId || t.userId === chatId);
         if (!thread) {
           return jsonResponse({ error: "Support chat thread not found." }, 404);
@@ -505,6 +568,12 @@ export async function POST(request: Request) {
         const chatId = String(body.chatId || "").trim();
         const adminId = String(body.adminId || "").trim();
         const adminEmail = String(body.adminEmail || "").trim().toLowerCase();
+        if (adminId || adminEmail) {
+          const adminCheck = await verifySupportTeamAdmin(adminId, adminEmail);
+          if (!adminCheck.allowed) {
+            return jsonResponse({ error: adminCheck.error }, 403);
+          }
+        }
         const thread = state.threads.find((t) => t.id === chatId || t.userId === chatId);
         let mutated = mergedFromClient;
         if (thread) {
@@ -543,6 +612,11 @@ export async function POST(request: Request) {
 
         if (!chatId || !fromAdminId || !targetAdminId) {
           return jsonResponse({ error: "Missing chat or target Support Admin." }, 400);
+        }
+
+        const fromCheck = await verifySupportTeamAdmin(fromAdminId, fromAdminEmail);
+        if (!fromCheck.allowed) {
+          return jsonResponse({ error: fromCheck.error }, 403);
         }
 
         const thread = state.threads.find((t) => t.id === chatId || t.userId === chatId);
@@ -596,6 +670,14 @@ export async function POST(request: Request) {
       if (action === "SET_CHAT_STATUS") {
         const chatId = String(body.chatId || "").trim();
         const status = body.status === "RESOLVED" ? "RESOLVED" : "OPEN";
+        const adminId = String(body.adminId || "").trim();
+        const adminEmail = String(body.adminEmail || "").trim().toLowerCase();
+        if (adminId || adminEmail) {
+          const adminCheck = await verifySupportTeamAdmin(adminId, adminEmail);
+          if (!adminCheck.allowed) {
+            return jsonResponse({ error: adminCheck.error }, 403);
+          }
+        }
         const thread = state.threads.find((t) => t.id === chatId || t.userId === chatId);
         if (!thread) {
           return jsonResponse({ error: "Chat thread not found." }, 404);
@@ -640,9 +722,14 @@ export async function POST(request: Request) {
         }
         if (!createdByAdminId || !createdByAdminEmail) {
           return jsonResponse(
-            { error: "Only approved Support Chat Admins can create system issue cards." },
+            { error: "Only Super Admins with Live Chat turned ON can create issue tickets for Dani Abel." },
             403
           );
+        }
+
+        const adminCheck = await verifySupportTeamAdmin(createdByAdminId, createdByAdminEmail);
+        if (!adminCheck.allowed) {
+          return jsonResponse({ error: adminCheck.error }, 403);
         }
 
         const issueId = nextIssueId(state.issues);
@@ -679,7 +766,7 @@ export async function POST(request: Request) {
               senderName: createdByAdminName || "Support Admin",
               senderEmail: createdByAdminEmail,
               senderRole: "INTERNAL_PING",
-              body: `Created System Issue Card ${issueId} for Dani Abel (${priority}): "${title}" — Reported by ${submittedByUserName} (${submittedByUserEmail}).`,
+              body: `Created System Issue Ticket ${issueId} for Dani Abel (${priority}): "${title}" — Reported by ${submittedByUserName} (${submittedByUserEmail}).`,
               createdAt: nowIso,
               internalOnly: true,
               linkedIssueId: issueId,
@@ -713,9 +800,9 @@ export async function POST(request: Request) {
         const resolvedByEmail = String(body.resolvedByEmail || "").trim().toLowerCase();
         const resolutionNote = String(body.resolutionNote || "").trim();
 
-        if (resolvedByEmail && resolvedByEmail !== DANI_EMAIL) {
+        if (!resolvedByEmail || resolvedByEmail !== DANI_EMAIL) {
           return jsonResponse(
-            { error: "Only Dani Abel can mark assigned System Issue Cards as resolved." },
+            { error: "Only Dani Abel can mark assigned System Issue Tickets as resolved." },
             403
           );
         }

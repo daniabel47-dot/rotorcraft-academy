@@ -190,8 +190,8 @@ export interface UserProfile {
   access_until_revoked?: boolean;
   active_pass_type: '6_MONTH' | '12_MONTH' | 'ATO_BUNDLE' | 'ADMIN' | 'FULL_ACCESS' | 'PERPETUAL' | string;
   canAddUsers?: boolean; // Controls whether ATO or Admin can add/provision users
-  canAccessLiveChat?: boolean; // Controls whether an Admin / Super Admin can view & respond in Live Support Chat and create system issues
-  canUseLiveSupportChat?: boolean; // Controls whether a Student or ATO user can access the customer-facing Live Support Chat widget (Super Admin only; defaults to false for ATO-created users)
+  canAccessLiveChat?: boolean; // Controls whether a Super Admin is part of the Customer Support Team (can chat with users regarding issues and create issue tickets for Dani)
+  canUseLiveSupportChat?: boolean; // Always true for Students & ATOs so the Customer Support Chat button never disappears
   isSuperAto?: boolean; // Super ATO Privilege - Can only be granted / turned on by Super Admin
   operatingAirfield?: string;
   cfiLicenseNumber?: string;

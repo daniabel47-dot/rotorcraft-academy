@@ -28,9 +28,17 @@ interface LiveSupportChatWidgetProps {
   user?: UserProfile | null;
 }
 
+function resolveFreshUser(propUser?: UserProfile | null): UserProfile | null {
+  const fromDirectory = propUser?.id
+    ? UserManager.getUserById(propUser.id)
+    : UserManager.getCurrentUser();
+  const resolved = fromDirectory || UserManager.getCurrentUser() || propUser || ProfileManager.getProfile();
+  return resolved && resolved.id && resolved.email ? { ...resolved } : null;
+}
+
 export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetProps) {
-  const [currentUser, setCurrentUser] = useState<UserProfile | null>(
-    () => propUser || UserManager.getCurrentUser() || ProfileManager.getProfile()
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(() =>
+    resolveFreshUser(propUser)
   );
   const [isOpen, setIsOpen] = useState(false);
   const [chatState, setChatState] = useState<SupportChatState>(() =>
@@ -59,31 +67,32 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
 
   useEffect(() => {
     const syncUser = () => {
-      const resolved = propUser || UserManager.getCurrentUser() || ProfileManager.getProfile();
-      setCurrentUser(resolved && resolved.id && resolved.email ? resolved : null);
+      setCurrentUser(resolveFreshUser(propUser));
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === "rotorcraft_user_profile" || e.key === "rotorcraft_all_users") {
+        syncUser();
+      }
     };
     syncUser();
     window.addEventListener("rotorcraft_profile_updated", syncUser);
     window.addEventListener("rotorcraft_users_updated", syncUser);
+    window.addEventListener("storage", onStorage);
     return () => {
       window.removeEventListener("rotorcraft_profile_updated", syncUser);
       window.removeEventListener("rotorcraft_users_updated", syncUser);
+      window.removeEventListener("storage", onStorage);
     };
   }, [propUser]);
 
-  // Do NOT show the customer-facing widget to admins who have live chat agent access
-  // (they use the Support Chat Console in /admin/support-chat), or to users without
-  // live chat support permission (including all users added by an ATO).
-  const isChatAgent = currentUser ? SupportChatManager.canAccessLiveChat(currentUser) : false;
-  const hasLiveSupportPermission = currentUser
-    ? UserManager.canUseLiveSupportChat(currentUser)
-    : false;
+  // ALL Students and ATO Managers ALWAYS see the Customer Support Chat button so it can never disappear.
+  // Super Admins who have Live Chat turned ON are part of the Customer Support Team and use /admin/support-chat instead.
+  const isSupportTeamAgent = currentUser ? UserManager.canAccessLiveChat(currentUser) : false;
   const shouldRender = Boolean(
     currentUser &&
       currentUser.id &&
       currentUser.email &&
-      !isChatAgent &&
-      hasLiveSupportPermission
+      !isSupportTeamAgent
   );
 
   // Sync open state with global notification center & allow opening from pop-ups / OS notifications
@@ -228,7 +237,7 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
   if (!shouldRender) return null;
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-2.5">
+    <div className="fixed bottom-5 right-5 z-[60] flex flex-col items-end gap-2.5">
       {/* Open Live Chat Window */}
       {isOpen && (
         <div className="w-[360px] sm:w-[390px] max-w-[calc(100vw-2rem)] h-[520px] max-h-[calc(100vh-6rem)] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl flex flex-col overflow-hidden animate-fadeIn">

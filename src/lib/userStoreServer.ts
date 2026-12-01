@@ -85,6 +85,13 @@ export function normalizePermanentUser(u: UserProfile): UserProfile {
   } else if (normalized.role === "ATO_MANAGER") {
     normalized.student_seat_limit = normalized.student_seat_limit || 10;
     normalized.ato_seat_limit = normalized.ato_seat_limit || 20;
+    normalized.canAccessLiveChat = false;
+    normalized.canUseLiveSupportChat = true;
+  } else {
+    // All Students (including ATO-added & seat-approved students) always have Customer Support Chat access
+    // and never have Support Team Console (admin) access.
+    normalized.canAccessLiveChat = false;
+    normalized.canUseLiveSupportChat = true;
   }
 
   return normalized;
@@ -572,19 +579,18 @@ export async function upsertPermanentUsers(
       const createdByAto = isAtoActor || isUserCreatedByAto(canonicalIncoming, allCurrentUsers);
 
       if (existing) {
-        // STRICT GOVERNANCE: ATOs / non-Admins can NEVER grant or remove live chat support permissions
+        // STRICT GOVERNANCE:
+        // - `canAccessLiveChat` (Customer Support Team access for Super Admins) can ONLY be toggled by a Super Admin.
+        //   ATOs / non-Admins can NEVER grant or remove it, and non-ADMIN users always have it false.
+        // - `canUseLiveSupportChat` (customer-facing Support Chat button) is ALWAYS true for Students & ATOs.
         const nextCanAccessLiveChat = isNonAdminActor
           ? existing.canAccessLiveChat
           : canonicalIncoming.role === "ADMIN"
-          ? canonicalIncoming.canAccessLiveChat
+          ? canonicalIncoming.canAccessLiveChat !== undefined
+            ? Boolean(canonicalIncoming.canAccessLiveChat)
+            : existing.canAccessLiveChat
           : false;
-        const nextCanUseLiveSupportChat = isNonAdminActor
-          ? existing.canUseLiveSupportChat
-          : canonicalIncoming.role === "ADMIN"
-          ? canonicalIncoming.canUseLiveSupportChat
-          : canonicalIncoming.canUseLiveSupportChat !== undefined
-          ? Boolean(canonicalIncoming.canUseLiveSupportChat)
-          : existing.canUseLiveSupportChat;
+        const nextCanUseLiveSupportChat = canonicalIncoming.role === "ADMIN" ? false : true;
 
         canonicalIncoming = {
           ...canonicalIncoming,
@@ -592,20 +598,16 @@ export async function upsertPermanentUsers(
           canUseLiveSupportChat: nextCanUseLiveSupportChat,
         };
       } else {
-        // New user creation: users added by ATOs automatically have NO live chat support access
+        // New user creation:
+        // - Only a Super Admin creating an ADMIN can enable `canAccessLiveChat` (Customer Support Team).
+        // - All Students & ATOs (including ATO-added users) always have Customer Support Chat enabled (`canUseLiveSupportChat: true`).
         canonicalIncoming = {
           ...canonicalIncoming,
           canAccessLiveChat:
-            !createdByAto && canonicalIncoming.role === "ADMIN"
+            !createdByAto && !isNonAdminActor && canonicalIncoming.role === "ADMIN"
               ? Boolean(canonicalIncoming.canAccessLiveChat)
               : false,
-          canUseLiveSupportChat: createdByAto
-            ? false
-            : canonicalIncoming.role === "ADMIN"
-            ? false
-            : canonicalIncoming.canUseLiveSupportChat !== undefined
-            ? Boolean(canonicalIncoming.canUseLiveSupportChat)
-            : true,
+          canUseLiveSupportChat: canonicalIncoming.role === "ADMIN" ? false : true,
           createdByRole: canonicalIncoming.createdByRole || resolvedActorRole,
         };
       }
