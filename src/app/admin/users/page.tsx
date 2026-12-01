@@ -117,13 +117,25 @@ export default function AdminUsersPage() {
   };
 
   const handleToggleLiveChatAccess = (user: UserProfile) => {
-    if (user.role !== "ADMIN") return;
-    const currentlyEnabled = UserManager.canAccessLiveChat(user);
-    const nextValue = !currentlyEnabled;
-    UserManager.updateUser(user.id, { canAccessLiveChat: nextValue });
-    showToast(
-      `Live Support Chat access ${nextValue ? "ENABLED" : "DISABLED"} for ${user.name}.`
-    );
+    if (!UserManager.canManageLiveChatPermissions(activeAdmin)) {
+      alert("Access Denied: Only Super Admin users can grant or remove live chat support permissions.");
+      return;
+    }
+    if (user.role === "ADMIN") {
+      const currentlyEnabled = UserManager.canAccessLiveChat(user);
+      const nextValue = !currentlyEnabled;
+      UserManager.updateUser(user.id, { canAccessLiveChat: nextValue }, activeAdmin);
+      showToast(
+        `Support Chat Console access ${nextValue ? "ENABLED" : "DISABLED"} for ${user.name}.`
+      );
+    } else {
+      const currentlyEnabled = UserManager.canUseLiveSupportChat(user);
+      const nextValue = !currentlyEnabled;
+      UserManager.updateUser(user.id, { canUseLiveSupportChat: nextValue }, activeAdmin);
+      showToast(
+        `Live Chat Support access ${nextValue ? "GRANTED" : "REMOVED"} for ${user.name}.`
+      );
+    }
     loadUsers();
   };
 
@@ -135,6 +147,7 @@ export default function AdminUsersPage() {
 
   // Notification Toast State
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [isRefreshingDirectory, setIsRefreshingDirectory] = useState(false);
 
   // Active Admin Persona & Permission Tracking (STRICT: must be explicitly true)
   const [activeAdmin, setActiveAdmin] = useState<UserProfile>(() => UserManager.getActiveAdminUser());
@@ -151,9 +164,22 @@ export default function AdminUsersPage() {
   };
 
   const loadUsers = () => {
-    setUsers(UserManager.getAllUsers());
+    // Super Admins always see EVERY user in the universal directory,
+    // including all users added by ATOs and other users with provisioning permission.
+    setUsers(UserManager.getAllStoredUsers());
     setExtensionRequests(UserManager.getPendingAccountExtensionRequests(activeAdmin));
     setSeatIncreaseRequests(UserManager.getPendingSeatIncreaseRequests());
+  };
+
+  const handleRefreshDirectory = async () => {
+    setIsRefreshingDirectory(true);
+    try {
+      await UserManager.fetchUsersFromServer();
+      loadUsers();
+      showToast("User directory synced — showing all users added by Super Admins, ATOs, and authorized staff.");
+    } finally {
+      setIsRefreshingDirectory(false);
+    }
   };
 
   const handleApproveExtension = (targetUser: UserProfile, days?: number) => {
@@ -232,15 +258,42 @@ export default function AdminUsersPage() {
     return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
   }, [users]);
 
+  const userByIdMap = React.useMemo(() => {
+    const map = new Map<string, UserProfile>();
+    users.forEach((u) => {
+      if (u?.id) map.set(u.id, u);
+    });
+    return map;
+  }, [users]);
+
+  const getCreatorLabel = (u: UserProfile): { name: string; roleLabel: string } | null => {
+    const creator = u.createdBy ? userByIdMap.get(u.createdBy) : undefined;
+    const creatorName = u.createdByName || creator?.name;
+    const creatorRole = u.createdByRole || creator?.role;
+    if (!creatorName && !u.createdBy) return null;
+    const roleLabel =
+      creatorRole === "ATO_MANAGER"
+        ? "ATO"
+        : creatorRole === "ADMIN"
+        ? "Admin"
+        : creatorRole || "Authorized User";
+    return {
+      name: creatorName || u.createdBy || "Authorized User",
+      roleLabel,
+    };
+  };
+
   // Filtered Users
   const filteredUsers = users.filter((u) => {
     const query = searchQuery.toLowerCase();
+    const creatorInfo = getCreatorLabel(u);
     const matchesSearch = 
       u.name.toLowerCase().includes(query) ||
       u.email.toLowerCase().includes(query) ||
       (u.splNumber && u.splNumber.toLowerCase().includes(query)) ||
       (u.flightSchool && u.flightSchool.toLowerCase().includes(query)) ||
-      (u.ato_name && u.ato_name.toLowerCase().includes(query));
+      (u.ato_name && u.ato_name.toLowerCase().includes(query)) ||
+      (creatorInfo && creatorInfo.name.toLowerCase().includes(query));
 
     const matchesRole = roleFilter === "ALL" || u.role === roleFilter;
     const matchesStatus = statusFilter === "ALL" || (u.status || "ACTIVE") === statusFilter;
@@ -370,6 +423,12 @@ export default function AdminUsersPage() {
           role: editingUser.role || "STUDENT",
           canAddUsers: editingUser.role === "STUDENT" ? false : (editingUser.canAddUsers !== undefined ? editingUser.canAddUsers : true),
           canAccessLiveChat: editingUser.role === "ADMIN" ? Boolean(editingUser.canAccessLiveChat) : false,
+          canUseLiveSupportChat:
+            editingUser.role === "ADMIN"
+              ? false
+              : editingUser.canUseLiveSupportChat !== undefined
+              ? Boolean(editingUser.canUseLiveSupportChat)
+              : true,
           isSuperAto: editingUser.role === "ADMIN" ? true : editingUser.isSuperAto,
           status: editingUser.status || "ACTIVE",
           phone: cleanPhone,
@@ -407,13 +466,19 @@ export default function AdminUsersPage() {
           ...(updatedPassword ? { password: updatedPassword, initialPassword: updatedPassword } : {}),
           canAddUsers: editingUser.role === "STUDENT" ? false : editingUser.canAddUsers,
           canAccessLiveChat: editingUser.role === "ADMIN" ? Boolean(editingUser.canAccessLiveChat) : false,
+          canUseLiveSupportChat:
+            editingUser.role === "ADMIN"
+              ? false
+              : editingUser.canUseLiveSupportChat !== undefined
+              ? Boolean(editingUser.canUseLiveSupportChat)
+              : UserManager.canUseLiveSupportChat(editingUser as UserProfile),
           phone: cleanPhone,
           splNumber: finalSpl,
           primaryHelicopter: editingUser.role === "ADMIN" ? undefined : editingUser.primaryHelicopter,
           student_seat_limit: editingUser.role === "ATO_MANAGER" ? (editingUser.student_seat_limit || 10) : undefined,
           ato_seat_limit: editingUser.role === "ATO_MANAGER" ? (editingUser.ato_seat_limit || 20) : undefined,
           assignedSubjects: editingUser.role === "ADMIN" ? undefined : (assigned.length > 0 ? assigned : ALL_PPLH_SUBJECTS.map((s) => s.code)),
-        });
+        }, activeAdmin);
         showToast(`User ${cleanName} profile updated`);
       } catch (err: any) {
         setFormEmailError(err.message || "Failed to update user.");
@@ -562,6 +627,17 @@ export default function AdminUsersPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={handleRefreshDirectory}
+            disabled={isRefreshingDirectory}
+            title="Sync universal directory to pull all users added by ATOs and authorized staff"
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-cyan-400 text-slate-700 dark:text-slate-200 font-bold text-xs transition-all cursor-pointer disabled:opacity-60"
+          >
+            <RotateCcw className={`w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 ${isRefreshingDirectory ? "animate-spin" : ""}`} />
+            <span>{isRefreshingDirectory ? "Syncing..." : "Sync Directory"}</span>
+          </button>
+
           {canAdminAdd && (
             <>
               <button
@@ -1145,11 +1221,11 @@ export default function AdminUsersPage() {
                                   {user.canAddUsers !== false ? "Can add users" : "Cant add users"}
                                 </span>
                               )}
-                              {user.role === "ADMIN" && (
+                              {user.role === "ADMIN" ? (
                                 <button
                                   type="button"
                                   onClick={() => handleToggleLiveChatAccess(user)}
-                                  title="Click to toggle Live Support Chat access for this admin"
+                                  title="Super Admin only: toggle Support Chat Console access for this admin"
                                   className={`inline-flex items-center gap-1 font-mono text-[9px] font-bold px-1.5 py-0.2 rounded border transition-colors cursor-pointer ${
                                     UserManager.canAccessLiveChat(user)
                                       ? "bg-cyan-100 dark:bg-cyan-950/70 text-cyan-800 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700 hover:bg-cyan-200"
@@ -1157,11 +1233,25 @@ export default function AdminUsersPage() {
                                   }`}
                                 >
                                   <MessageSquare className="w-2.5 h-2.5" />
-                                  <span>{UserManager.canAccessLiveChat(user) ? "Live Chat: ON" : "Live Chat: OFF"}</span>
+                                  <span>{UserManager.canAccessLiveChat(user) ? "Chat Console: ON" : "Chat Console: OFF"}</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleLiveChatAccess(user)}
+                                  title="Super Admin only: grant or remove Live Chat Support access (ATOs cannot modify this permission)"
+                                  className={`inline-flex items-center gap-1 font-mono text-[9px] font-bold px-1.5 py-0.2 rounded border transition-colors cursor-pointer ${
+                                    UserManager.canUseLiveSupportChat(user)
+                                      ? "bg-cyan-100 dark:bg-cyan-950/70 text-cyan-800 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700 hover:bg-cyan-200"
+                                      : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700 hover:bg-slate-200"
+                                  }`}
+                                >
+                                  <MessageSquare className="w-2.5 h-2.5" />
+                                  <span>{UserManager.canUseLiveSupportChat(user) ? "Live Chat: ON" : "Live Chat: OFF"}</span>
                                 </button>
                               )}
                             </div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-0.5 flex items-center gap-2">
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-0.5 flex flex-wrap items-center gap-2">
                               <span>{user.email}</span>
                               {user.splNumber && (
                                 <>
@@ -1169,6 +1259,21 @@ export default function AdminUsersPage() {
                                   <span className="text-cyan-700 dark:text-cyan-400 font-semibold">{user.splNumber}</span>
                                 </>
                               )}
+                              {(() => {
+                                const creatorInfo = getCreatorLabel(user);
+                                if (!creatorInfo) return null;
+                                return (
+                                  <>
+                                    <span>•</span>
+                                    <span
+                                      className="font-sans text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
+                                      title={`Provisioned by ${creatorInfo.name} (${creatorInfo.roleLabel})`}
+                                    >
+                                      Added by {creatorInfo.name} ({creatorInfo.roleLabel})
+                                    </span>
+                                  </>
+                                );
+                              })()}
                             </div>
                             {activeAdmin?.role === "ADMIN" && (
                               <div className="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-[11px] font-mono text-slate-700 dark:text-slate-300">
@@ -1832,16 +1937,16 @@ export default function AdminUsersPage() {
                 </div>
               </div>
 
-              {/* Live Support Chat Access Permission (Admins / Super Admins) */}
-              {editingUser.role === "ADMIN" && (
+              {/* Live Support Chat Access Permission (Super Admin Only — ATOs cannot grant or remove) */}
+              {editingUser.role === "ADMIN" ? (
                 <div className="p-3.5 rounded-xl bg-cyan-50/60 dark:bg-cyan-950/30 border border-cyan-200 dark:border-cyan-800 space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
                       <MessageSquare className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-                      <span>Live Support Chat Access</span>
+                      <span>Support Chat Console Access</span>
                     </label>
                     <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300">
-                      SUPER ADMIN CONTROL
+                      SUPER ADMIN ONLY
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
@@ -1870,12 +1975,67 @@ export default function AdminUsersPage() {
                           : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400"
                       }`}
                     >
-                      <div className="font-bold text-xs">Disabled (No Chat Access)</div>
+                      <div className="font-bold text-xs">Disabled (No Console Access)</div>
                       <div className="text-[10px] opacity-80 mt-0.5">
                         Cannot access the Live Support Chat inbox or create system issue cards.
                       </div>
                     </button>
                   </div>
+                </div>
+              ) : (
+                <div className="p-3.5 rounded-xl bg-cyan-50/60 dark:bg-cyan-950/30 border border-cyan-200 dark:border-cyan-800 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
+                      <MessageSquare className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                      <span>Live Chat Support Access</span>
+                    </label>
+                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300">
+                      SUPER ADMIN ONLY
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    Users added by ATOs automatically have Live Chat Support disabled. ATOs cannot grant or remove this permission.
+                  </p>
+                  {(() => {
+                    const effectiveLiveChat =
+                      editingUser.canUseLiveSupportChat !== undefined
+                        ? editingUser.canUseLiveSupportChat
+                        : editingUser.id
+                        ? UserManager.canUseLiveSupportChat(editingUser as UserProfile)
+                        : true;
+                    return (
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingUser({ ...editingUser, canUseLiveSupportChat: true })}
+                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                            effectiveLiveChat === true
+                              ? "bg-cyan-100/80 dark:bg-cyan-950/70 border-cyan-500 text-cyan-950 dark:text-cyan-200 ring-1 ring-cyan-500/40"
+                              : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400"
+                          }`}
+                        >
+                          <div className="font-bold text-xs">Enabled (Can Message Support)</div>
+                          <div className="text-[10px] opacity-80 mt-0.5">
+                            Can open the Live Support Chat widget and message Rotorcraft Academy support.
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingUser({ ...editingUser, canUseLiveSupportChat: false })}
+                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                            effectiveLiveChat === false
+                              ? "bg-rose-50 dark:bg-rose-950/50 border-rose-400 text-rose-900 dark:text-rose-200 ring-1 ring-rose-400/40"
+                              : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400"
+                          }`}
+                        >
+                          <div className="font-bold text-xs">Disabled (No Live Chat)</div>
+                          <div className="text-[10px] opacity-80 mt-0.5">
+                            Live Support Chat widget and messaging are hidden and blocked for this user.
+                          </div>
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 

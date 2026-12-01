@@ -83,10 +83,13 @@ export async function POST(request: Request) {
       );
     }
 
-    // Atomically persist profile & synchronize authoritative user directory via shared lock
+    // Atomically persist profile & synchronize authoritative user directory via shared lock.
+    // Pass actorId/actorRole so non-ADMIN self-saves cannot alter live chat support permissions.
     const result = await upsertPermanentUsers([body], {
       respectTimestamp: false,
       syncProfiles: true,
+      actorId: body.id,
+      actorRole: body.role,
     });
 
     if (result.rejectedDeletedIds.includes(body.id)) {

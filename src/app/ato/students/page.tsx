@@ -38,22 +38,25 @@ import {
   Lock,
   RotateCcw,
   Building2,
-  GraduationCap
+  GraduationCap,
+  Calendar,
+  Bell
 } from "lucide-react";
 import { formatScoreBg } from "@/lib/utils";
 import { UserTemplateGuideModal } from "@/components/admin/UserTemplateGuideModal";
 import { AddUsersPermissionRequestsBanner } from "@/components/ato/AddUsersPermissionRequestsBanner";
 import { downloadUserImportTemplate, parseCSVToRows } from "@/lib/userTemplate";
+import { formatExamDate, getSubjectScheduleInfo } from "@/lib/studyReminders";
 
 const ALL_PPLH_SUBJECTS: { code: SubjectCode; name: string; shortName: string }[] = [
-  { code: "POF_H", name: "Principles of Flight — Helicopter", shortName: "Principles of Flight" },
-  { code: "ATG_H", name: "Aircraft Technical & General — Helicopter", shortName: "Aircraft Technical" },
-  { code: "FPP_H", name: "Flight Planning & Performance — Helicopter", shortName: "Flight Planning" },
-  { code: "ALW_H", name: "Air Law & Operational Procedures", shortName: "Air Law" },
+  { code: "POF_H", name: "Helicopter Principles of Flight", shortName: "Principles of Flight" },
+  { code: "ALW_H", name: "Air Law", shortName: "Air Law" },
+  { code: "COM_H", name: "Radio & Communication", shortName: "Radio & Comms" },
+  { code: "ATG_H", name: "Helicopter Technical & General", shortName: "Technical & General" },
+  { code: "HP_H", name: "Human Performance", shortName: "Human Performance" },
   { code: "MET_H", name: "Meteorology", shortName: "Meteorology" },
-  { code: "HP_H", name: "Human Performance & Limitations", shortName: "Human Performance" },
-  { code: "NAV_H", name: "Navigation & Flight Planning", shortName: "Navigation" },
-  { code: "COM_H", name: "Radiotelephony & Communications", shortName: "Radio Comms" },
+  { code: "FPP_H", name: "Flight Planning & Performance", shortName: "Flight Planning" },
+  { code: "NAV_H", name: "Navigation", shortName: "Navigation" },
 ];
 
 export default function AtoStudentsPage() {
@@ -83,6 +86,11 @@ export default function AtoStudentsPage() {
   const [subjectModalStudent, setSubjectModalStudent] = useState<AtoStudentSummary | null>(null);
   const [editingStudentSubjects, setEditingStudentSubjects] = useState<SubjectCode[]>([]);
   const [subjectSuccessMsg, setSubjectSuccessMsg] = useState<string | null>(null);
+
+  // Target SACAA Exam Dates Modal State (ATO editable for non-independent students)
+  const [examDatesModalStudent, setExamDatesModalStudent] = useState<AtoStudentSummary | null>(null);
+  const [editingStudentExamDates, setEditingStudentExamDates] = useState<Partial<Record<SubjectCode, string>>>({});
+  const [examDatesSuccessMsg, setExamDatesSuccessMsg] = useState<string | null>(null);
 
   // User Import Template & Role Keys Guide Modal State
   const [isGuideModalOpen, setIsGuideModalOpen] = useState(false);
@@ -193,6 +201,7 @@ export default function AtoStudentsPage() {
         readiness_status: !hasStarted ? "NOT_STARTED" : (u.readiness_status || computedReadiness),
         subject_scores: subjectScoresMap,
         assignedSubjects: u.assignedSubjects && u.assignedSubjects.length > 0 ? u.assignedSubjects : ALL_PPLH_SUBJECTS.map((s) => s.code),
+        subjectExamDates: u.subjectExamDates || {},
         status: u.status || "ACTIVE",
         statusReason: u.statusReason,
         flightSchool: u.flightSchool || u.ato_name,
@@ -361,6 +370,8 @@ export default function AtoStudentsPage() {
         access_until_revoked: true,
         active_pass_type: "ATO_BUNDLE",
         canAddUsers: inviteAtoCanAddUsers,
+        canAccessLiveChat: false,
+        canUseLiveSupportChat: false,
       }, activeAto);
       setInviteAtoCanAddUsers(false);
 
@@ -395,6 +406,8 @@ export default function AtoStudentsPage() {
         student_flight_hours: 0,
         readiness_status: "NOT_STARTED",
         assignedSubjects: inviteSubjects,
+        canAccessLiveChat: false,
+        canUseLiveSupportChat: false,
       }, activeAto);
 
       loadStudents();
@@ -536,6 +549,8 @@ export default function AtoStudentsPage() {
             student_flight_hours: 0,
             readiness_status: "NOT_STARTED",
             assignedSubjects: cadetSubjects,
+            canAccessLiveChat: false,
+            canUseLiveSupportChat: false,
           }, activeAto);
 
           createdCount++;
@@ -586,6 +601,46 @@ export default function AtoStudentsPage() {
       setSubjectModalStudent(null);
       setSubjectSuccessMsg(null);
     }, 1200);
+  };
+
+  const handleOpenExamDatesModal = (student: AtoStudentSummary) => {
+    setExamDatesModalStudent(student);
+    const existingUser = UserManager.getUserById(student.id);
+    setEditingStudentExamDates({ ...(existingUser?.subjectExamDates || student.subjectExamDates || {}) });
+    setExamDatesSuccessMsg(null);
+  };
+
+  const handleSaveStudentExamDates = () => {
+    if (!examDatesModalStudent) return;
+    // Independent students manage their own target SACAA exam dates
+    if (examDatesModalStudent.isIndependentStudent) {
+      return;
+    }
+
+    const cleanedDates: Partial<Record<SubjectCode, string>> = {};
+    Object.entries(editingStudentExamDates).forEach(([code, dateVal]) => {
+      if (dateVal && dateVal.trim()) {
+        cleanedDates[code as SubjectCode] = dateVal.trim();
+      }
+    });
+
+    UserManager.updateUser(examDatesModalStudent.id, {
+      subjectExamDates: cleanedDates,
+    });
+
+    setStudents((prev) =>
+      prev.map((s) =>
+        s.id === examDatesModalStudent.id
+          ? { ...s, subjectExamDates: cleanedDates }
+          : s
+      )
+    );
+
+    setExamDatesSuccessMsg(`Target SACAA exam dates saved for ${examDatesModalStudent.name}. Daily 14-day study reminders are now active.`);
+    setTimeout(() => {
+      setExamDatesModalStudent(null);
+      setExamDatesSuccessMsg(null);
+    }, 1400);
   };
 
   const handleCopyCredentials = () => {
@@ -1527,8 +1582,8 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                     </div>
                   )}
 
-                  {/* Assigned Subjects Count & Quick Edit for ATO */}
-                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  {/* Assigned Subjects Count, Quick Edit & Target SACAA Exam Dates for ATO */}
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
                     <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950/80 text-cyan-800 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-800">
                       {(st.assignedSubjects || ALL_PPLH_SUBJECTS.map((s) => s.code)).length} of 8 Subjects Active
                     </span>
@@ -1539,6 +1594,24 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                     >
                       <Edit3 className="w-3 h-3" />
                       <span>Edit Subjects</span>
+                    </button>
+                    <span className="text-slate-300 dark:text-slate-700">•</span>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenExamDatesModal(st)}
+                      className="text-[11px] font-bold text-indigo-800 dark:text-cyan-300 hover:text-cyan-600 hover:underline flex items-center gap-1 cursor-pointer"
+                      title={
+                        st.isIndependentStudent
+                          ? "Independent student — view scheduled SACAA exam dates (student self-managed)"
+                          : "Set or update target SACAA exam dates for this student's study reminders"
+                      }
+                    >
+                      <Calendar className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
+                      <span>
+                        {st.isIndependentStudent
+                          ? `Exam Dates (${Object.values(st.subjectExamDates || {}).filter(Boolean).length}/8 · Self-Managed)`
+                          : `Set Exam Dates (${Object.values(st.subjectExamDates || {}).filter(Boolean).length}/8)`}
+                      </span>
                     </button>
                   </div>
 
@@ -1823,6 +1896,168 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
               >
                 Save Subject Assignments
               </button>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
+
+      {/* Target SACAA Exam Dates Scheduling Modal (ATO editable for non-independent students) */}
+      {examDatesModalStudent && (
+        <ModalPortal
+          isOpen={!!examDatesModalStudent}
+          onClose={() => setExamDatesModalStudent(null)}
+          maxWidth="max-w-2xl"
+        >
+          <div className="p-6 sm:p-7 max-h-[86vh] overflow-y-auto">
+            <div className="flex items-start justify-between pb-4 mb-4 border-b border-canvas-border dark:border-slate-800">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-900 text-cyan-400 uppercase">
+                    SACAA Exam Schedule &amp; Study Reminders
+                  </span>
+                  {examDatesModalStudent.isIndependentStudent && (
+                    <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-purple-100 dark:bg-purple-950/80 text-purple-800 dark:text-purple-300 border border-purple-300 dark:border-purple-700">
+                      INDEPENDENT STUDENT · READ-ONLY
+                    </span>
+                  )}
+                </div>
+                <h3 className="text-lg font-black text-indigo-950 dark:text-white tracking-tight">
+                  Target SACAA Exam Dates — {examDatesModalStudent.name}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Listed in the recommended 1 → 8 SACAA syllabus sequence. Daily study reminders activate automatically 14 days before each scheduled sitting.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setExamDatesModalStudent(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {examDatesModalStudent.isIndependentStudent && (
+              <div className="mb-4 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2.5">
+                <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
+                <div>
+                  <strong>Independent Student Schedule:</strong> {examDatesModalStudent.name} holds an independent pass and manages their own target SACAA exam dates from their Study Overview page. ATOs can view their schedule here, while ATO-enrolled students can be scheduled directly by instructors.
+                </div>
+              </div>
+            )}
+
+            {examDatesSuccessMsg && (
+              <div className="mb-4 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-semibold flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+                <span>{examDatesSuccessMsg}</span>
+              </div>
+            )}
+
+            <div className="space-y-2.5 mb-6">
+              {ALL_PPLH_SUBJECTS.map((sub, idx) => {
+                const isAssigned = (
+                  examDatesModalStudent.assignedSubjects || ALL_PPLH_SUBJECTS.map((s) => s.code)
+                ).includes(sub.code);
+                const dateValue = editingStudentExamDates[sub.code] || "";
+                const scheduleInfo = getSubjectScheduleInfo(sub.code, dateValue || undefined);
+
+                return (
+                  <div
+                    key={sub.code}
+                    className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      isAssigned
+                        ? "border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40"
+                        : "border-slate-200/60 dark:border-slate-800/60 bg-slate-50/30 dark:bg-slate-900/40 opacity-60"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-7 h-7 rounded-lg bg-indigo-900 text-cyan-400 font-mono text-[11px] font-black flex items-center justify-center flex-shrink-0">
+                        {String(idx + 1).padStart(2, "0")}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                            {sub.code}
+                          </span>
+                          {!isAssigned && (
+                            <span className="font-mono text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                              UNASSIGNED
+                            </span>
+                          )}
+                          {scheduleInfo.isReminderActive && (
+                            <span className="font-mono text-[9px] font-bold px-1.5 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300 inline-flex items-center gap-0.5">
+                              <Bell className="w-2.5 h-2.5" />
+                              14d Reminder
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                          {sub.name}
+                        </div>
+                        {scheduleInfo.isScheduled && (
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
+                            {formatExamDate(dateValue)} • {scheduleInfo.statusLabel}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                      <input
+                        type="date"
+                        disabled={Boolean(examDatesModalStudent.isIndependentStudent)}
+                        value={dateValue}
+                        aria-label={`Target SACAA exam date for ${sub.name}`}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setEditingStudentExamDates((prev) => {
+                            const next = { ...prev };
+                            if (val.trim()) next[sub.code] = val.trim();
+                            else delete next[sub.code];
+                            return next;
+                          });
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-slate-800 dark:text-slate-100 focus:outline-none focus:border-cyan-500 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                      />
+                      {dateValue && !examDatesModalStudent.isIndependentStudent && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingStudentExamDates((prev) => {
+                              const next = { ...prev };
+                              delete next[sub.code];
+                              return next;
+                            })
+                          }
+                          title={`Clear ${sub.name} exam date`}
+                          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-600 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="pt-4 border-t border-canvas-border dark:border-slate-800 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setExamDatesModalStudent(null)}
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                {examDatesModalStudent.isIndependentStudent ? "Close" : "Cancel"}
+              </button>
+              {!examDatesModalStudent.isIndependentStudent && (
+                <button
+                  type="button"
+                  onClick={handleSaveStudentExamDates}
+                  className="px-5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-black text-xs shadow-glow transition-all cursor-pointer"
+                >
+                  Save Target Exam Dates
+                </button>
+              )}
             </div>
           </div>
         </ModalPortal>

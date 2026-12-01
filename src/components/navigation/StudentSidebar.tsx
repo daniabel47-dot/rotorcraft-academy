@@ -8,7 +8,7 @@ import { SidebarManager } from "@/lib/sidebarManager";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { 
   RotateCw, 
-  LayoutDashboard, 
+  Compass,
   BookOpenCheck, 
   Clock, 
   Target, 
@@ -65,7 +65,7 @@ export function StudentSidebar() {
   };
 
   const navItems = [
-    { name: "Master Dashboard", href: "/student/dashboard", icon: LayoutDashboard },
+    { name: "Study Overview", href: "/student/dashboard", icon: Compass },
     { name: "Practice Mode", href: "/student/practice", icon: BookOpenCheck, badge: "Instant" },
     { name: "SACAA Timed Mock", href: "/student/mock-exam", icon: Clock, badge: "75% Pass" },
     { name: "Weak Area Drill", href: "/student/weak-area-drill", icon: Target, badge: "Auto" },
@@ -231,7 +231,10 @@ export function StudentSidebar() {
           </div>
         )}
         {navItems.map((item) => {
-          const isActive = pathname === item.href;
+          const isActive =
+            pathname === item.href ||
+            (item.href === "/student/dashboard" && pathname.startsWith("/student/subject")) ||
+            (item.href === "/student/analytics" && pathname.startsWith("/student/history"));
           const Icon = item.icon;
           
           if (isCollapsed) {

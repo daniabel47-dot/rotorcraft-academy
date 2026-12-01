@@ -14,7 +14,8 @@ import {
   writeLocalFileAtomic,
   writeUniversalStore,
 } from "@/lib/universalStore";
-import { UserProfile } from "@/types";
+import { UserProfile, UserRole } from "@/types";
+import { isUserCreatedByAto } from "@/lib/serverUserStore";
 
 export const PERMANENT_EXPIRY_ISO = "2099-12-31T23:59:59Z";
 const USERS_LEGACY_KEY = `${KEY_PREFIX}users`;
@@ -515,7 +516,12 @@ export async function readPermanentUserDirectory(options?: {
  */
 export async function upsertPermanentUsers(
   incomingUsers: UserProfile[],
-  options?: { respectTimestamp?: boolean; syncProfiles?: boolean }
+  options?: {
+    respectTimestamp?: boolean;
+    syncProfiles?: boolean;
+    actorId?: string;
+    actorRole?: UserRole;
+  }
 ): Promise<{
   users: UserProfile[];
   deletedIds: string[];
@@ -531,6 +537,12 @@ export async function upsertPermanentUsers(
       byId.set(u.id, u);
       byEmail.set(u.email.trim().toLowerCase(), u);
     }
+
+    // Resolve authoritative actor role from permanent directory when actorId is supplied
+    const resolvedActorRole: UserRole | undefined =
+      (options?.actorId ? byId.get(options.actorId)?.role : undefined) || options?.actorRole;
+    const isAtoActor = resolvedActorRole === "ATO_MANAGER";
+    const isNonAdminActor = Boolean(resolvedActorRole && resolvedActorRole !== "ADMIN");
 
     const upsertedMap = new Map<string, UserProfile>();
     const rejectedDeletedIds: string[] = [];
@@ -552,9 +564,51 @@ export async function upsertPermanentUsers(
       const existing = existingById || existingByEmail;
 
       // Preserve canonical ID if matched by email (prevents duplicate rows for same email)
-      const canonicalIncoming: UserProfile = existing
+      let canonicalIncoming: UserProfile = existing
         ? { ...raw, id: existing.id, email: cleanEmail }
         : { ...raw, email: cleanEmail };
+
+      const allCurrentUsers = Array.from(byId.values());
+      const createdByAto = isAtoActor || isUserCreatedByAto(canonicalIncoming, allCurrentUsers);
+
+      if (existing) {
+        // STRICT GOVERNANCE: ATOs / non-Admins can NEVER grant or remove live chat support permissions
+        const nextCanAccessLiveChat = isNonAdminActor
+          ? existing.canAccessLiveChat
+          : canonicalIncoming.role === "ADMIN"
+          ? canonicalIncoming.canAccessLiveChat
+          : false;
+        const nextCanUseLiveSupportChat = isNonAdminActor
+          ? existing.canUseLiveSupportChat
+          : canonicalIncoming.role === "ADMIN"
+          ? canonicalIncoming.canUseLiveSupportChat
+          : canonicalIncoming.canUseLiveSupportChat !== undefined
+          ? Boolean(canonicalIncoming.canUseLiveSupportChat)
+          : existing.canUseLiveSupportChat;
+
+        canonicalIncoming = {
+          ...canonicalIncoming,
+          canAccessLiveChat: nextCanAccessLiveChat,
+          canUseLiveSupportChat: nextCanUseLiveSupportChat,
+        };
+      } else {
+        // New user creation: users added by ATOs automatically have NO live chat support access
+        canonicalIncoming = {
+          ...canonicalIncoming,
+          canAccessLiveChat:
+            !createdByAto && canonicalIncoming.role === "ADMIN"
+              ? Boolean(canonicalIncoming.canAccessLiveChat)
+              : false,
+          canUseLiveSupportChat: createdByAto
+            ? false
+            : canonicalIncoming.role === "ADMIN"
+            ? false
+            : canonicalIncoming.canUseLiveSupportChat !== undefined
+            ? Boolean(canonicalIncoming.canUseLiveSupportChat)
+            : true,
+          createdByRole: canonicalIncoming.createdByRole || resolvedActorRole,
+        };
+      }
 
       const merged = mergeUserRecord(existing, canonicalIncoming, {
         respectTimestamp: options?.respectTimestamp,

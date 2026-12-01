@@ -1,5 +1,6 @@
 import { Subject, SubjectCode, UserProfile } from "@/types";
 import { SUBJECTS } from "@/lib/data/subjects";
+import { getRecommendedSubjects } from "@/lib/data/subjectOverviews";
 
 export interface SubjectScheduleInfo {
   subject: Subject;
@@ -155,9 +156,10 @@ export function getAllSubjectSchedules(user?: UserProfile | null): SubjectSchedu
       ? new Set(user.assignedSubjects)
       : null;
 
+  const orderedSubjects = getRecommendedSubjects(SUBJECTS);
   const subjectsToCheck = assignedSet
-    ? SUBJECTS.filter((s) => assignedSet.has(s.code))
-    : SUBJECTS;
+    ? orderedSubjects.filter((s) => assignedSet.has(s.code))
+    : orderedSubjects;
 
   return subjectsToCheck.map((subject) => {
     const dateStr = subjectDates[subject.code];

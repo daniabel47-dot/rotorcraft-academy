@@ -189,6 +189,7 @@ export interface UserProfile {
   active_pass_type: '6_MONTH' | '12_MONTH' | 'ATO_BUNDLE' | 'ADMIN' | 'FULL_ACCESS' | 'PERPETUAL' | string;
   canAddUsers?: boolean; // Controls whether ATO or Admin can add/provision users
   canAccessLiveChat?: boolean; // Controls whether an Admin / Super Admin can view & respond in Live Support Chat and create system issues
+  canUseLiveSupportChat?: boolean; // Controls whether a Student or ATO user can access the customer-facing Live Support Chat widget (Super Admin only; defaults to false for ATO-created users)
   isSuperAto?: boolean; // Super ATO Privilege - Can only be granted / turned on by Super Admin
   operatingAirfield?: string;
   cfiLicenseNumber?: string;
@@ -233,6 +234,8 @@ export interface UserProfile {
   add_users_denied_reason?: string;
   isDemo?: boolean;
   createdBy?: string;
+  createdByName?: string;
+  createdByRole?: UserRole;
   hasCompletedTour?: boolean;
   tourCompletedAt?: string;
 }
@@ -250,6 +253,7 @@ export interface AtoStudentSummary {
   readiness_status: 'NOT_STARTED' | 'NOT_READY' | 'APPROACHING' | 'EXAM_READY';
   subject_scores: Record<string, number>;
   assignedSubjects?: SubjectCode[];
+  subjectExamDates?: Partial<Record<SubjectCode, string>>;
   status?: UserAccessStatus;
   statusReason?: string;
   isDemo?: boolean;

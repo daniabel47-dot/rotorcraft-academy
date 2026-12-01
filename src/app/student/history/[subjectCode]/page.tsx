@@ -117,21 +117,32 @@ export default function SubjectHistoryPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
           <Link href="/student/dashboard" className="hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors">
-            Master Dashboard
+            Study Overview
           </Link>
           <span>/</span>
-          <span className="font-semibold text-slate-700 dark:text-slate-300">Subject Test History</span>
+          <Link href="/student/analytics" className="hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors">
+            Readiness Analytics
+          </Link>
           <span>/</span>
-          <span className="font-mono font-bold text-cyan-600 dark:text-cyan-400">{currentSubject.code}</span>
+          <span className="font-mono font-bold text-cyan-600 dark:text-cyan-400">{currentSubject.code} History</span>
         </div>
 
-        <Link
-          href="/student/dashboard"
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-cyan-600 hover:border-cyan-400 transition-all self-start sm:self-auto shadow-2xs"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Return to Master Dashboard</span>
-        </Link>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <Link
+            href={`/student/subject/${currentSubject.code}`}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-cyan-300 dark:border-cyan-800 bg-cyan-50 dark:bg-cyan-950/50 text-xs font-bold text-cyan-800 dark:text-cyan-300 hover:bg-cyan-100 transition-all shadow-2xs"
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>Subject Overview</span>
+          </Link>
+          <Link
+            href="/student/analytics"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-cyan-600 hover:border-cyan-400 transition-all shadow-2xs"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to Analytics</span>
+          </Link>
+        </div>
       </div>
 
       {/* Main Subject Header Banner */}

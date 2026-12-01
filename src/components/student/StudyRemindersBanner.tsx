@@ -78,8 +78,9 @@ export function StudyRemindersBanner({ profile }: StudyRemindersBannerProps) {
               <div className="space-y-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <Link
-                    href={`/student/history/${rem.subjectCode}`}
+                    href={`/student/subject/${rem.subjectCode}`}
                     className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-indigo-900 text-cyan-400 hover:bg-cyan-500 hover:text-indigo-950 transition-colors"
+                    title={`Open ${rem.subjectName} Subject Overview`}
                   >
                     {rem.subjectCode}
                   </Link>

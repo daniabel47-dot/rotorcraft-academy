@@ -52,9 +52,19 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
   }, [propUser]);
 
   // Do NOT show the customer-facing widget to admins who have live chat agent access
-  // (they use the Support Chat Console in /admin/support-chat)
+  // (they use the Support Chat Console in /admin/support-chat), or to users without
+  // live chat support permission (including all users added by an ATO).
   const isChatAgent = currentUser ? SupportChatManager.canAccessLiveChat(currentUser) : false;
-  const shouldRender = Boolean(currentUser && currentUser.id && currentUser.email && !isChatAgent);
+  const hasLiveSupportPermission = currentUser
+    ? UserManager.canUseLiveSupportChat(currentUser)
+    : false;
+  const shouldRender = Boolean(
+    currentUser &&
+      currentUser.id &&
+      currentUser.email &&
+      !isChatAgent &&
+      hasLiveSupportPermission
+  );
 
   // Live polling for messages & 24h reminders
   useEffect(() => {

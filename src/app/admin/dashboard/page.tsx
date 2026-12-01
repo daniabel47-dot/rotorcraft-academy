@@ -67,7 +67,7 @@ export default function AdminDashboardPage() {
       setAllQuestions(QuestionBankManager.getAllQuestions({ includeDeactivated: true }));
     };
     const syncUsers = () => {
-      setAllUsers(UserManager.getAllUsers());
+      setAllUsers(UserManager.getAllStoredUsers());
     };
     const syncFlags = () => {
       setPendingFlags(FlaggedQuestionManager.getPendingFlags());

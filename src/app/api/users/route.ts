@@ -5,7 +5,7 @@ import {
   readPermanentUserDirectory,
   upsertPermanentUsers,
 } from "@/lib/userStoreServer";
-import { UserProfile } from "@/types";
+import { UserProfile, UserRole } from "@/types";
 
 export const dynamic = "force-dynamic";
 
@@ -88,13 +88,13 @@ export async function POST(request: Request) {
       });
     }
 
-    // 2. Explicit single-user create or upsert
+    // 2. Explicit single-user create or upsert envelope (supports `{ action, user, actorId, actorRole }` and `{ user, actorId, actorRole }`)
     if (
       body &&
       typeof body === "object" &&
       !Array.isArray(body) &&
-      (body.action === "create" || body.action === "upsert") &&
       body.user &&
+      typeof body.user === "object" &&
       body.user.id
     ) {
       const targetUser = body.user as UserProfile;
@@ -104,6 +104,8 @@ export async function POST(request: Request) {
       const result = await upsertPermanentUsers([targetUser], {
         respectTimestamp: false,
         syncProfiles: true,
+        actorId: body.actorId ? String(body.actorId) : undefined,
+        actorRole: body.actorRole as UserRole | undefined,
       });
       if (result.rejectedDeletedIds.includes(targetUser.id)) {
         return jsonResponse(

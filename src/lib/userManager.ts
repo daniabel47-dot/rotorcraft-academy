@@ -684,8 +684,9 @@ export class UserManager {
   }
 
   public static createUser(userData: Omit<UserProfile, "id">, actor?: UserProfile | string): UserProfile {
+    let actorUser: UserProfile | undefined;
     if (actor) {
-      const actorUser = typeof actor === "string" ? this.getUserById(actor) : actor;
+      actorUser = typeof actor === "string" ? this.getUserById(actor) : actor;
       if (actorUser && !this.canUserAddUsers(actorUser)) {
         if (actorUser.role === "ATO_MANAGER") {
           throw new Error("Access Denied: Your ATO account does not have 'Can add users' permission and cannot add students or staff.");
@@ -694,6 +695,9 @@ export class UserManager {
           throw new Error("Access Denied: Your administrator account does not have 'Can add users' permission and cannot create users.");
         }
         throw new Error("Access Denied: You do not have permission to add users.");
+      }
+      if (actorUser && actorUser.role === "ATO_MANAGER" && userData.role === "ADMIN") {
+        throw new Error("Access Denied: ATO accounts cannot create Super Admin users.");
       }
     }
     if (this.isEmailTaken(userData.email)) {
@@ -710,6 +714,20 @@ export class UserManager {
       userData.access_until_revoked !== undefined ? userData.access_until_revoked : true;
 
     const nowIso = new Date().toISOString();
+    const isAtoCreator = actorUser?.role === "ATO_MANAGER";
+
+    // Users added by an ATO automatically do NOT have access to Live Chat Support,
+    // and ATOs cannot grant live chat support permissions at creation time.
+    const resolvedCanAccessLiveChat =
+      !isAtoCreator && userData.role === "ADMIN" ? Boolean(userData.canAccessLiveChat) : false;
+    const resolvedCanUseLiveSupportChat = isAtoCreator
+      ? false
+      : userData.role === "ADMIN"
+      ? false
+      : userData.canUseLiveSupportChat !== undefined
+      ? Boolean(userData.canUseLiveSupportChat)
+      : true;
+
     const newUser: UserProfile = {
       ...userData,
       id: (userData as any).id || `usr_${userData.role.toLowerCase()}_${Date.now().toString().slice(-6)}_${Math.random().toString(36).slice(2, 5)}`,
@@ -724,7 +742,8 @@ export class UserManager {
       access_until_revoked: accessUntilRevoked,
       active_pass_type: userData.active_pass_type || (userData.role === "ADMIN" ? "ADMIN" : userData.role === "ATO_MANAGER" ? "ATO_BUNDLE" : "FULL_ACCESS"),
       canAddUsers: userData.role === "STUDENT" ? false : (userData.canAddUsers !== undefined ? userData.canAddUsers : userData.role === "ADMIN"),
-      canAccessLiveChat: userData.role === "ADMIN" ? Boolean(userData.canAccessLiveChat) : false,
+      canAccessLiveChat: resolvedCanAccessLiveChat,
+      canUseLiveSupportChat: resolvedCanUseLiveSupportChat,
       isSuperAto: userData.role === "ADMIN" ? true : userData.isSuperAto,
       student_seat_limit: userData.role === "ATO_MANAGER" ? (userData.student_seat_limit || 10) : undefined,
       ato_seat_limit: userData.role === "ATO_MANAGER" ? (userData.ato_seat_limit || 20) : undefined,
@@ -738,7 +757,9 @@ export class UserManager {
       student_flight_hours: userData.student_flight_hours || 0,
       readiness_status: "NOT_STARTED",
       isDemo: false,
-      createdBy: typeof actor === "string" ? actor : actor?.id,
+      createdBy: typeof actor === "string" ? actor : actorUser?.id,
+      createdByName: actorUser?.name,
+      createdByRole: actorUser?.role,
     };
 
     const updated = [newUser, ...users];
@@ -754,36 +775,59 @@ export class UserManager {
 
     // Atomically persist the new user to permanent server store via durable outbox
     if (this.isBrowser()) {
-      this.persistSingleUserToServer(newUser, "create");
+      this.persistSingleUserToServer(newUser, "create", actorUser);
     }
 
     return newUser;
   }
 
-  public static updateUser(id: string, updates: Partial<UserProfile>): UserProfile | null {
+  public static updateUser(
+    id: string,
+    updates: Partial<UserProfile>,
+    actor?: UserProfile | string
+  ): UserProfile | null {
     const users = this.getAllStoredUsers();
     const idx = users.findIndex((u) => u.id === id);
     if (idx === -1) return null;
+
+    const actorUser = actor
+      ? typeof actor === "string"
+        ? this.getUserById(actor)
+        : actor
+      : this.isBrowser()
+      ? this.getCurrentUser()
+      : null;
 
     const emailChanged = updates.email && updates.email.trim().toLowerCase() !== users[idx].email.trim().toLowerCase();
     if (emailChanged && this.isEmailTaken(updates.email!, id)) {
       throw new Error("A user with this email address already exists. Emails must be strictly unique.");
     }
 
-    let initials = updates.avatarInitials || users[idx].avatarInitials;
-    if (updates.name && !updates.avatarInitials) {
-      const parts = updates.name.trim().split(/\s+/);
+    // STRICT GOVERNANCE: ATOs (and any non-ADMIN users) can NEVER grant or remove live chat support permissions
+    const safeUpdates: Partial<UserProfile> = { ...updates };
+    if (actorUser && actorUser.role !== "ADMIN") {
+      delete safeUpdates.canAccessLiveChat;
+      delete safeUpdates.canUseLiveSupportChat;
+    }
+
+    let initials = safeUpdates.avatarInitials || users[idx].avatarInitials;
+    if (safeUpdates.name && !safeUpdates.avatarInitials) {
+      const parts = safeUpdates.name.trim().split(/\s+/);
       initials = parts.length >= 2
         ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
-        : updates.name.slice(0, 2).toUpperCase();
+        : safeUpdates.name.slice(0, 2).toUpperCase();
     }
 
     const updatedUser: UserProfile = {
       ...users[idx],
-      ...updates,
+      ...safeUpdates,
       updatedAt: new Date().toISOString(),
       avatarInitials: initials,
     };
+
+    if (updatedUser.role !== "ADMIN") {
+      updatedUser.canAccessLiveChat = false;
+    }
 
     if (updatedUser.role === "ADMIN") {
       delete updatedUser.assignedSubjects;
@@ -797,12 +841,22 @@ export class UserManager {
     }
 
     users[idx] = updatedUser;
-    this.saveUsers(users, updatedUser);
+    if (this.isBrowser()) {
+      try {
+        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+        window.dispatchEvent(new Event("rotorcraft_users_updated"));
+      } catch {}
+    }
+
+    // Atomically persist only the updated user record via durable outbox with actor governance
+    if (this.isBrowser() && !updatedUser.isDemo) {
+      this.persistSingleUserToServer(updatedUser, "upsert", actorUser || undefined);
+    }
 
     // Sync active student profile if this exact active profile was updated
     const active = ProfileManager.getProfile();
     if (active?.id === id) {
-      ProfileManager.saveProfile(updates);
+      ProfileManager.saveProfile(safeUpdates);
     }
 
     return updatedUser;
@@ -1339,6 +1393,56 @@ export class UserManager {
   }
 
   /**
+   * Returns true if the target user was created/provisioned by an ATO Manager.
+   */
+  public static isCreatedByAto(userOrId?: UserProfile | string | null): boolean {
+    if (!userOrId) return false;
+    const raw = typeof userOrId === "string" ? this.getUserById(userOrId) : userOrId;
+    if (!raw) return false;
+    const latest = raw.id ? this.getUserById(raw.id) || raw : raw;
+    if (latest.createdByRole === "ATO_MANAGER") return true;
+    if (latest.createdBy) {
+      const creator = this.getUserById(latest.createdBy);
+      if (creator && creator.role === "ATO_MANAGER") return true;
+    }
+    return false;
+  }
+
+  /**
+   * Determines whether a Student or ATO user has permission to use the
+   * customer-facing Live Support Chat widget.
+   * - Users added by an ATO automatically do NOT have access (unless later enabled by a Super Admin).
+   * - Independent / Super Admin-added users default to enabled unless disabled by a Super Admin.
+   */
+  public static canUseLiveSupportChat(userOrId?: UserProfile | string | null): boolean {
+    if (!userOrId) return false;
+    const raw = typeof userOrId === "string" ? this.getUserById(userOrId) : userOrId;
+    if (!raw) return false;
+    const latest = raw.id ? this.getUserById(raw.id) || raw : raw;
+    if (latest.status === "REVOKED" || latest.status === "SUSPENDED") return false;
+    if (latest.role === "ADMIN") {
+      // Chat-enabled Admins use the Support Chat Console (/admin/support-chat), not the customer widget.
+      return !this.canAccessLiveChat(latest) && latest.canUseLiveSupportChat === true;
+    }
+    if (latest.canUseLiveSupportChat === true) return true;
+    if (latest.canUseLiveSupportChat === false) return false;
+    return !this.isCreatedByAto(latest);
+  }
+
+  /**
+   * STRICT GOVERNANCE: Only Super Admin / Admin accounts can grant or remove live chat support permissions.
+   * ATOs (even Super ATOs) can NEVER grant or remove live chat support permissions.
+   */
+  public static canManageLiveChatPermissions(actorOrId?: UserProfile | string | null): boolean {
+    if (!actorOrId) return false;
+    const raw = typeof actorOrId === "string" ? this.getUserById(actorOrId) : actorOrId;
+    if (!raw) return false;
+    const latest = raw.id ? this.getUserById(raw.id) || raw : raw;
+    if (latest.status === "REVOKED" || latest.status === "SUSPENDED") return false;
+    return latest.role === "ADMIN";
+  }
+
+  /**
    * Restricted ATO / Admin requests "Can add users" permission from their school's Super ATO (or Super Admin).
    */
   public static requestAddUsersPermission(userId: string): UserProfile | null {
@@ -1736,9 +1840,12 @@ export class UserManager {
     return merged;
   }
 
+  private static persistQueue: Promise<void> = Promise.resolve();
+
   private static persistSingleUserToServer(
     user: UserProfile,
-    action: "create" | "upsert" = "upsert"
+    action: "create" | "upsert" = "upsert",
+    actor?: UserProfile | null
   ): void {
     if (!this.isBrowser()) return;
     const queued = this.enqueuePendingUserOp({
@@ -1747,8 +1854,18 @@ export class UserManager {
       user,
     });
 
-    this.postUsersWithRetry({ action, user })
-      .then(async (res) => {
+    const resolvedActor = actor || this.getCurrentUser();
+    const payload = {
+      action,
+      user,
+      actorId: resolvedActor?.id,
+      actorRole: resolvedActor?.role,
+    };
+
+    // Serialize server writes so bulk CSV imports or rapid edits by ATOs/Admins never race
+    this.persistQueue = this.persistQueue
+      .then(async () => {
+        const res = await this.postUsersWithRetry(payload);
         if (res.ok) {
           this.removePendingUserOp(queued.opId);
           const data = await res.json().catch(() => null);
@@ -1801,13 +1918,20 @@ export class UserManager {
     const ops = this.getPendingUserOps();
     if (ops.length === 0) return;
 
+    const currentActor = this.getCurrentUser();
+
     const flushTask = (async () => {
       for (const op of ops) {
         try {
           const payload =
             op.type === "delete"
               ? { action: "delete", id: op.userId }
-              : { action: op.type, user: op.user };
+              : {
+                  action: op.type,
+                  user: op.user,
+                  actorId: currentActor?.id,
+                  actorRole: currentActor?.role,
+                };
           const res = await this.postUsersWithRetry(payload);
           if (res.ok || res.status === 410 || res.status === 400) {
             this.removePendingUserOp(op.opId);

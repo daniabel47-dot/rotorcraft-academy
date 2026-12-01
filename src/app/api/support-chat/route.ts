@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { readUniversalStore, writeUniversalStore } from "@/lib/universalStore";
 import { mergeSupportChatStates, serverNeedsHeal } from "@/lib/supportChatMerge";
+import { canUserUseLiveSupportChat } from "@/lib/serverUserStore";
+import { readPermanentUserDirectory } from "@/lib/userStoreServer";
 import {
   SupportChatState,
   SupportChatThread,
@@ -8,6 +10,7 @@ import {
   SupportNotificationItem,
   SystemIssueCard,
   SystemIssuePriority,
+  UserProfile,
   UserRole,
 } from "@/types";
 
@@ -300,6 +303,31 @@ export async function POST(request: Request) {
 
         if (!userId || !userEmail || !text) {
           return jsonResponse({ error: "Missing user details or message body." }, 400);
+        }
+
+        // Enforce live chat support permissions against the authoritative permanent user directory
+        try {
+          const dir = await readPermanentUserDirectory();
+          const allUsers = Array.isArray(dir?.users) ? dir.users : [];
+          if (allUsers.length > 0) {
+            const matchedUser = allUsers.find(
+              (u) =>
+                u &&
+                (u.id === userId ||
+                  (u.email && u.email.trim().toLowerCase() === userEmail))
+            );
+            if (matchedUser && !canUserUseLiveSupportChat(matchedUser, allUsers)) {
+              return jsonResponse(
+                {
+                  error:
+                    "Live chat support is not enabled for your account. Please contact your flight school (ATO) or a Super Admin.",
+                },
+                403
+              );
+            }
+          }
+        } catch {
+          // Do not fail open/closed on transient read error; widget also enforces locally
         }
 
         const chatId = `chat_${userId}`;

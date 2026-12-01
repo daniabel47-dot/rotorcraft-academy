@@ -6,6 +6,7 @@ import { ProfileManager } from "@/lib/profileManager";
 import { UserManager, INITIAL_SYSTEM_USERS } from "@/lib/userManager";
 import { openContactAtoModal } from "@/components/student/ContactAtoModal";
 import { SUBJECTS } from "@/lib/data/subjects";
+import { getRecommendedSubjects, getSubjectOverviewMeta } from "@/lib/data/subjectOverviews";
 import { formatExamDate, getSubjectScheduleInfo } from "@/lib/studyReminders";
 import { SubjectCode, UserProfile } from "@/types";
 import { 
@@ -551,11 +552,12 @@ export default function StudentAccountPage() {
                   </div>
                   <div className="grid sm:grid-cols-2 gap-2.5">
                     {(profile.assignedSubjects && profile.assignedSubjects.length > 0
-                      ? SUBJECTS.filter((s) => profile.assignedSubjects!.includes(s.code))
-                      : SUBJECTS
+                      ? getRecommendedSubjects(SUBJECTS).filter((s) => profile.assignedSubjects!.includes(s.code))
+                      : getRecommendedSubjects(SUBJECTS)
                     ).map((sub) => {
                       const subDate = profile.subjectExamDates?.[sub.code] || "";
                       const sched = getSubjectScheduleInfo(sub.code, subDate || undefined);
+                      const meta = getSubjectOverviewMeta(sub.code);
                       return (
                         <div
                           key={sub.code}
@@ -564,10 +566,10 @@ export default function StudentAccountPage() {
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-1.5 min-w-0">
                               <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-900 text-cyan-400 flex-shrink-0">
-                                {sub.code}
+                                {meta ? String(meta.sequenceNumber).padStart(2, "0") : sub.code}
                               </span>
                               <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
-                                {sub.shortName}
+                                {meta?.displayTitle || sub.shortName}
                               </span>
                             </div>
                             {sched.isScheduled && (
