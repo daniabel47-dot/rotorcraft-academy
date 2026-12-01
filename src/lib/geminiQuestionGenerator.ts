@@ -17,6 +17,7 @@ import {
   NO_SOURCE_SELF_REFERENCE_DIRECTIVE,
   detectQuestionStemMnemonicAssist,
   detectSourceSelfReference,
+  detectStrictMnemonicViolation,
   sanitizeQuestionSourceReferences,
 } from "./sourceReferenceSanitizer";
 import { loadMergedTextbookChapters } from "./textbookChapters";
@@ -213,11 +214,11 @@ export const DIFFICULTY_PROFILES: Record<
       "Prioritize OFFICIAL SACAA PPL(H) EXAMINABLE RULES, exact numerical limits/minima/altitudes/times/distances, standard operational helicopter procedures, and key aerodynamic or regulatory distinctions frequently tested on SACAA exams.",
     authoringRubric: `DIFFICULTY LEVEL: EXAM_STANDARD (Official SACAA PPL(H) 75% Exam Standard — Bloom's Level 3: Application)
 - Cognitive Rigor: Match the exact technical depth, regulatory precision, and rotary-wing specificity of the official SACAA PPL(H) examination. Require applying verified aviation rules, exact figures, or aerodynamic principles to realistic VFR helicopter flight situations.
-- Question Stem Style: Crisp, exam-authentic 1–2 sentence technical or operational stem testing exact syllabus knowledge, numerical thresholds, directional relationships, or regulatory compliance in helicopter operations.
+- Question Stem Style: Crisp, exam-authentic 1–2 sentence technical or operational stem testing exact syllabus knowledge, numerical thresholds, directional relationships, or regulatory compliance in helicopter operations. STRICTLY NO MNEMONICS OR MEMORY AIDS in the question stem or answer options (never ask "What mnemonic is used..." and never put SAND, ANDS, ONUS, UNOS, "Deviation East = Compass Least", etc. in the stem or options — mnemonics are allowed ONLY inside explanations).
 - Option & Distractor Standard: Provide 4 highly plausible, technically tight options of similar length and structure where distractors reflect classic SACAA exam confusions (e.g., adjacent numerical thresholds, opposite aerodynamic direction, wrong airspace class, or misapplied rule).
 - Explanation Style: Thorough, instructor-grade breakdown (3–5 sentences for the correct option, 2–3 sentences for each distractor) explaining the exact SACAA rule, worked math/logic, operational consequence for helicopter flight, why each distractor fails, and any helpful mnemonic for retention (never referring to "the textbook", "the handbook", or "Excerpt [N]").`,
     stage2Reminder:
-      "STRICTLY enforce EXAM_STANDARD (official SACAA PPL(H) 75% exam) difficulty: realistic application stems, exact verified numbers/rules stated directly without source self-references, high-plausibility SACAA exam distractors, and THOROUGH multi-sentence rationales for EVERY option.",
+      "STRICTLY enforce EXAM_STANDARD (official SACAA PPL(H) 75% exam) difficulty: realistic application stems, exact verified numbers/rules stated directly without source self-references, ZERO mnemonics or memory aids anywhere in question_text or options[].text (allowed ONLY in explanations), high-plausibility SACAA exam distractors, and THOROUGH multi-sentence rationales for EVERY option.",
     chunkAngles: [
       "Focus on core SACAA examinable helicopter regulations, operational procedures, and applied principles.",
       "Focus on exact numerical limits, minima, speeds, altitudes, and performance thresholds tested on SACAA exams.",
@@ -231,12 +232,12 @@ export const DIFFICULTY_PROFILES: Record<
       "Prioritize COMPLEX MULTI-VARIABLE INTERACTIONS, regulatory exceptions/provisos/exemptions, compound helicopter performance/aerodynamic trade-offs, boundary/edge conditions, abnormal/emergency failure chains, and subtle technical distinctions.",
     authoringRubric: `DIFFICULTY LEVEL: ADVANCED (High-Rigor Mastery — Bloom's Level 4–5: Analysis & Evaluation)
 - Cognitive Rigor: Test DEEP analytical mastery requiring synthesis of TWO OR MORE interacting variables, a specific regulatory exception/proviso, an edge-case flight envelope boundary, or a second-order aerodynamic/system failure consequence.
-- MANDATORY PROHIBITION: NEVER write simple 1-line "What is the definition of X?" or basic single-fact recall questions at ADVANCED level! Every question MUST demand multi-step technical reasoning or operational judgment grounded strictly in the provided excerpts.
+- MANDATORY PROHIBITION: NEVER write simple 1-line "What is the definition of X?" or basic single-fact recall questions at ADVANCED level! Every question MUST demand multi-step technical reasoning or operational judgment grounded strictly in the provided excerpts. STRICTLY ZERO MNEMONICS OR MEMORY AIDS anywhere in the question stem or answer options (never ask about mnemonics and never mention SAND, ANDS, ONUS, UNOS, "Deviation East = Compass Least", etc. in stems or options — mnemonics belong ONLY in explanations).
 - Question Stem Style: Detailed, realistic 2–3 sentence helicopter operational scenario, compound flight condition (e.g., combining density altitude, weight, wind/airspeed, or system/regulatory conditions), or high-rigor technical analysis problem.
 - Option & Distractor Standard: All 4 options MUST be expert-level, tightly parallel, and highly convincing—differing only by a subtle regulatory proviso/exception, a critical secondary variable, an exact boundary condition, or a nuanced aerodynamic consequence so ONLY a pilot with thorough technical mastery can solve it.
 - Explanation Style: Comprehensive, deep technical analysis (4–5 sentences for the correct option, 2–3 sentences for each distractor) walking step-by-step through the interacting variables, worked calculations, or regulatory provisos, contrasting each near-correct distractor against the exact rule, and including helpful mnemonics where relevant — written directly as authoritative aviation theory with zero references to "the textbook", "the handbook", or "Excerpt [N]".`,
     stage2Reminder:
-      "STRICTLY enforce ADVANCED (high-rigor analytical) difficulty: NO simple definition/recall questions! Every stem MUST present a multi-variable helicopter scenario, edge-case boundary, or regulatory exception with expert-level distractors, zero source self-references, and DEEP multi-sentence rationales for EVERY option.",
+      "STRICTLY enforce ADVANCED (high-rigor analytical) difficulty: NO simple definition/recall questions! Every stem MUST present a multi-variable helicopter scenario, edge-case boundary, or regulatory exception with expert-level distractors, zero source self-references, ZERO mnemonics/memory aids anywhere in question_text or options[].text (allowed ONLY in explanations), and DEEP multi-sentence rationales for EVERY option.",
     chunkAngles: [
       "Focus strictly on multi-variable helicopter aerodynamic, weather, or performance interactions and compound flight conditions.",
       "Focus strictly on regulatory exceptions, provisos, exact boundary conditions, and high-precision numerical/operational edge cases.",
@@ -642,7 +643,24 @@ Include exact regulatory numbers, values, and technical details directly from th
         ...sanitizedQuestion.options.map((o) => `${o.text} ${o.explanation}`),
       ].join(" ");
       const remainingSourceLeaks = detectSourceSelfReference(studentVisibleText);
-      const remainingMnemonicLeaks = detectQuestionStemMnemonicAssist(sanitizedQuestion.question_text);
+
+      // Mnemonic enforcement:
+      // - In EXAM_STANDARD, ADVANCED, and TIMED SACAA MOCK: STRICTLY ZERO mnemonics/memory aids in BOTH question_text AND options[].text (allowed ONLY in options[].explanation).
+      // - In foundational STANDARD Practice: question_text must still NEVER embed a mnemonic assist.
+      const isStrictNoMnemonicTier =
+        effectiveQuestionType === "MOCK" ||
+        resolvedDifficulty === "EXAM_STANDARD" ||
+        resolvedDifficulty === "ADVANCED";
+
+      const remainingMnemonicLeaks = isStrictNoMnemonicTier
+        ? detectStrictMnemonicViolation(
+            [
+              sanitizedQuestion.question_text,
+              ...sanitizedQuestion.options.map((o) => o.text),
+            ].join(" ")
+          )
+        : detectQuestionStemMnemonicAssist(sanitizedQuestion.question_text);
+
       if (remainingSourceLeaks.length > 0 || remainingMnemonicLeaks.length > 0) {
         rejectedTerms.push(...remainingSourceLeaks, ...remainingMnemonicLeaks);
         continue;
@@ -711,11 +729,18 @@ Include exact regulatory numbers, values, and technical details directly from th
         ? `\nSTRICT SACAA MOCK EXAM FORMAT: Every "question_text" MUST be STRICTLY 1 SINGLE SENTENCE MAXIMUM (never 2+ sentences). NEVER use parentheses "(...)" or square brackets "[...]" anywhere in "question_text" or "options[].text" — assume the student knows all aviation terms, references, and abbreviations without bracketed explanations.`
         : "";
 
+    const strictMnemonicDirective =
+      effectiveQuestionType === "MOCK" ||
+      resolvedDifficulty === "EXAM_STANDARD" ||
+      resolvedDifficulty === "ADVANCED"
+        ? `\nSTRICT ZERO-MNEMONIC RULE (${effectiveQuestionType === "MOCK" ? "TIMED SACAA MOCK" : resolvedDifficulty}): DO NOT mention the word "mnemonic", "memory aid", or "rule of thumb", DO NOT ask "What mnemonic is used...", and DO NOT include ANY mnemonic acronym or rhyme (SAND, ANDS, ONUS, UNOS, CDMVT, TVMDC, CADET, IMSAFE, FREDA, HASELL, "Deviation East = Compass Least", "Variation West = Magnetic Best", "High to Low, Look Out Below", etc.) anywhere in "question_text" OR "options[].text". Mnemonics may appear ONLY inside "options[].explanation".`
+        : "";
+
     const stage2Contents = `Using EXCLUSIVELY the helicopter-applicable facts in the verbatim reference excerpts below, author exactly ${neededCount} distinct, non-repetitive ${difficultyProfile.label} ${
       effectiveQuestionType === "MOCK" ? "Timed SACAA Mock Exam" : "Practice Study"
     } HELICOPTER PPL(H) multiple-choice question(s) as a valid JSON array.
 
-${difficultyProfile.stage2Reminder}${mockFormatDirective}
+${difficultyProfile.stage2Reminder}${mockFormatDirective}${strictMnemonicDirective}
 Always refer to helicopters and NEVER reference any fixed-wing/aeroplane-only information.
 CRITICAL WRITING RULE: NEVER mention "the textbook", "the handbook", "the text", "Excerpt [N]", "Chapter N", or page numbers inside question_text, options[].text, or options[].explanation — write standalone, direct SACAA PPL(H) aviation prose (only genuine aircraft documents like "Pilot Operating Handbook" or "Aircraft Flight Manual" may be named when operationally relevant). NEVER include mnemonics or memory aids (such as SAND, ANDS, ONUS, UNOS, "Deviation East = Compass Least", etc.) in question_text — students must recall them; you may include helpful mnemonics ONLY inside options[].explanation to assist learning on review.
 THOROUGH RATIONALE REQUIREMENT: Write comprehensive, ground-instructor-grade explanations for ALL 4 options — 3–5 sentences (at least 60–110 words) for the correct option explaining the underlying principle, worked steps/calculations, practical cockpit relevance, and any helpful mnemonic; and 2–3 substantive sentences (at least 35–70 words) for EACH incorrect option explaining specifically WHY that option itself is wrong (the exact physical, mathematical, operational, or regulatory flaw in that choice — NEVER merely stating that another answer is right).

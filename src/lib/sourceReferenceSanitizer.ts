@@ -17,15 +17,13 @@ export const NO_SOURCE_SELF_REFERENCE_DIRECTIVE = `ZERO SOURCE / TEXTBOOK / HAND
 
 /**
  * Shared prompt directive ensuring mnemonics and memory aids NEVER appear in question
- * stems to assist the student, while encouraging them in post-submission answer explanations.
+ * stems to assist the student, and are strictly banned from EXAM_STANDARD, ADVANCED,
+ * and Timed SACAA Mock questions/options altogether (allowed ONLY in answer explanations).
  */
-export const NO_MNEMONIC_IN_QUESTION_DIRECTIVE = `ZERO MNEMONICS OR MEMORY AIDS IN QUESTION STEMS (ALLOWED ONLY IN ANSWER EXPLANATIONS):
-   - NEVER include mnemonics, memory aids, or memory rhymes in "question_text" to hint at or assist the student with the answer. The student must already know the mnemonic or underlying aviation rule.
-   - STRICTLY FORBIDDEN inside "question_text":
-     * Named compass/navigation/aviation mnemonics or rhymes such as SAND, ANDS, UNOS, ONUS, "DEVIATION EAST = COMPASS LEAST", "DEVIATION WEST = COMPASS BEST", "VARIATION EAST = MAGNETIC LEAST", "VARIATION WEST = MAGNETIC BEST", "East is Least / West is Best", "High to Low, Look Out Below", "Hot to Cold, Don't Be Bold", CDMVT, TVMDC, CADET, IMSAFE, FREDA, HASELL, PAVE, DECIDE.
-     * Any parenthetical or trailing assist such as "(mnemonic ONUS)", "according to the mnemonic SAND", "using the mnemonic '...'", "according to the ONUS procedure", or "using memory aids".
-   - DO NOT give away the rule inside the question stem — test the operational scenario directly (e.g., ask "When converting a Magnetic heading to a Compass heading with Easterly deviation, what mathematical operation must the pilot perform?" instead of "Using 'DEVIATION EAST = COMPASS LEAST', what operation...").
-   - RATIONALE / EXPLANATIONS: You MAY (and are encouraged to) include helpful aviation mnemonics (e.g., SAND, ONUS, "Deviation East = Compass Least") inside "options[].explanation" so students can learn and remember them for their next attempt.`;
+export const NO_MNEMONIC_IN_QUESTION_DIRECTIVE = `ZERO MNEMONICS OR MEMORY AIDS IN QUESTION STEMS (AND STRICTLY BANNED IN EXAM_STANDARD, ADVANCED & MOCK QUESTIONS/OPTIONS):
+   - NEVER include mnemonics, memory aids, rules of thumb, or memory rhymes in "question_text" to hint at or assist the student. The student must know the underlying aviation principle or recall any mnemonic on their own.
+   - In EXAM_STANDARD, ADVANCED, and TIMED SACAA MOCK questions, NEVER mention or test mnemonics ANYWHERE in "question_text" OR "options[].text" — DO NOT ask "What mnemonic is used...", DO NOT ask "Which memory aid...", and DO NOT use mnemonic acronyms (SAND, ANDS, ONUS, UNOS, CDMVT, TVMDC, CADET, IMSAFE, FREDA, HASELL, PAVE, DECIDE, etc.) or rhymes ("Deviation East = Compass Least", "Variation West = Magnetic Best", "East is Least / West is Best", "High to Low, Look Out Below", "Hot to Cold, Don't Be Bold", "True Virgins Make Dull Company", "Can Dead Men Vote Twice", "Suck, Squeeze, Bang, Blow") in the question or answer choices. Test the real operational/technical/regulatory helicopter knowledge directly instead.
+   - RATIONALE / EXPLANATIONS ONLY: You MAY (and are encouraged to) include helpful aviation mnemonics (e.g., SAND, ONUS, "Deviation East = Compass Least", "High to Low, Look Out Below") inside "options[].explanation" so students can learn and remember them for their next attempt.`;
 
 // Legitimate aviation document names that must NEVER be altered or flagged
 const PROTECTED_AVIATION_TERMS: RegExp[] = [
@@ -417,8 +415,9 @@ export function sanitizeSourceReferenceText(raw: string): string {
 
 /**
  * Detects embedded mnemonics or memory-aid assists inside a question stem (`question_text`).
+ * Applied to ALL questions (including Practice) so stems never give away mnemonics as hints.
  * Note: Mnemonics ARE allowed in answer explanations (`options[].explanation`) to help students
- * learn for their next attempt — this check applies strictly to `question_text`.
+ * learn for their next attempt — this check never runs on `options[].explanation`.
  */
 export function detectQuestionStemMnemonicAssist(rawQuestionText: string): string[] {
   if (!rawQuestionText || typeof rawQuestionText !== "string") return [];
@@ -427,30 +426,70 @@ export function detectQuestionStemMnemonicAssist(rawQuestionText: string): strin
     {
       label: "deviation/variation rhyme mnemonic in stem",
       regex:
-        /\b(?:deviation|variation)\s+(?:east|west)\s*=\s*(?:compass|magnetic)\s+(?:least|best)\b|\beast\s+is\s+least\b|\bwest\s+is\s+best\b/i,
+        /\b(?:deviation|variation)\s+(?:east|west)\s*(?:=|,|:|-|is)\s*(?:compass|magnetic)\s+(?:least|best)\b|\b(?:compass|magnetic)\s+(?:least|best)\s*(?:=|,|:|-)\s*(?:deviation|variation)\s+(?:east|west)\b|\beast\s+is\s+least\b|\bwest\s+is\s+best\b/i,
     },
     {
-      label: "altimetry rhyme mnemonic in stem",
-      regex: /\bhigh\s+to\s+low,?\s+look\s+out\s+below\b|\bhot\s+to\s+cold,?\s+don'?t\s+be\s+bold\b/i,
+      label: "altimetry/navigation rhyme mnemonic in stem",
+      regex:
+        /\bhigh\s+to\s+low[,\s]+look\s+out\s+below\b|\blow\s+to\s+high[,\s]+clear\s+the\s+sky\b|\bhot\s+to\s+cold[,\s]+don'?t\s+be\s+bold\b|\btrue\s+virgins\s+make\s+dull\b|\bcan\s+dead\s+men\s+vote\b|\bsuck[,\s]+squeeze[,\s]+bang[,\s]+blow\b/i,
     },
     {
-      label: "named compass/flight mnemonic in stem",
-      regex: /\b(?:SAND|ANDS|UNOS|ONUS|CDMVT|TVMDC|CADET|IMSAFE|I'M\s+SAFE|FREDA|HASELL|PAVE|DECIDE)\b/,
+      // Unambiguous aviation mnemonics (case-insensitive)
+      label: "named aviation mnemonic in stem",
+      regex: /\b(?:ANDS|UNOS|ONUS|CDMVT|TVMDC|IMSAFE|I'M\s+SAFE|FREDA|HASELL|TOMATOFLAMES|DECIDE\s+model)\b/i,
+    },
+    {
+      // Case-sensitive ALL-CAPS mnemonics that collide with ordinary English words in lowercase (sand, pave, cadet, craft, arrow, wasp, gumps)
+      label: "uppercase aviation mnemonic acronym in stem",
+      regex: /\b(?:SAND|CADET|PAVE|GUMPS|ARROW|MARTHA|WASP)\b/,
     },
     {
       label: "parenthetical or cue mnemonic assist in stem",
       regex:
-        /\(\s*(?:mnemonic|memory\s+aid)[^)]*\)|\b(?:according\s+to|using|utilizing|utilising|with|applying)\s+(?:the\s+)?(?:applicable\s+|turning\s+error\s+|deviation\s+|variation\s+|compass\s+)?(?:mnemonics?|memory\s+aids?)\b/i,
+        /\(\s*(?:mnemonic|memory\s+aid)[^)]*\)|\b(?:according\s+to|using|utilizing|utilising|with|applying)\s+(?:the\s+)?(?:applicable\s+|turning\s+error\s+|deviation\s+|variation\s+|compass\s+)?(?:mnemonics?|memory\s+(?:aids?|devices?|tricks?|rhymes?))\b/i,
     },
     {
       label: "memory aid mention in stem",
-      regex: /\band\s+memory\s+aids\b/i,
+      regex: /\band\s+memory\s+aids?\b/i,
     },
   ];
 
   const hits: string[] = [];
   for (const { label, regex } of checks) {
     if (regex.test(rawQuestionText)) {
+      hits.push(label);
+    }
+  }
+  return hits;
+}
+
+/**
+ * Strict mnemonic prohibition detector for EXAM_STANDARD, ADVANCED, and TIMED SACAA MOCK
+ * questions (checked across BOTH `question_text` AND `options[].text`).
+ * In these tiers, mnemonics/memory aids are NEVER allowed in the question stem or options
+ * (not as hints AND not as "What mnemonic is used..." questions) — ONLY inside `options[].explanation`.
+ */
+export function detectStrictMnemonicViolation(rawText: string): string[] {
+  if (!rawText || typeof rawText !== "string") return [];
+
+  const hits = detectQuestionStemMnemonicAssist(rawText);
+
+  const strictChecks: { label: string; regex: RegExp }[] = [
+    { label: "mnemonic word/question", regex: /\bmnemonics?\b/i },
+    { label: "memory aid/device/rhyme reference", regex: /\bmemory\s+(?:aids?|devices?|tricks?|rhymes?|phrases?)\b/i },
+    { label: "rule of thumb wording", regex: /\brule\s+of\s+thumb\b/i },
+    {
+      label: "DECIDE/3P/5P/CRAFT/ANC mnemonic",
+      regex: /\b(?:DECIDE|CRAFT|3P\s+model|5P\s+check|Aviate[,\s]+Navigate[,\s]+Communicate)\b/,
+    },
+    {
+      label: "compass/variation mnemonic phrase",
+      regex: /\b(?:compass\s+(?:least|best)|magnetic\s+(?:least|best)|add\s+whiskey|dead\s+men\s+vote|virgins\s+make\s+dull)\b/i,
+    },
+  ];
+
+  for (const { label, regex } of strictChecks) {
+    if (regex.test(rawText) && !hits.includes(label)) {
       hits.push(label);
     }
   }
