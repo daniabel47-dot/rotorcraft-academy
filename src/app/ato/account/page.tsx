@@ -34,14 +34,14 @@ import {
 } from "lucide-react";
 
 const ALL_PPLH_SUBJECTS: { code: SubjectCode; name: string; shortName: string; desc: string }[] = [
-  { code: "POF_H", name: "Principles of Flight — Helicopter", shortName: "Principles of Flight", desc: "Aerodynamics, lift dissymmetry, autorotation & rotor dynamics" },
+  { code: "POF_H", name: "Principles of Flight — Helicopter (Coming Soon)", shortName: "Principles of Flight (Coming Soon)", desc: "Coming soon — resources in preparation" },
   { code: "ATG_H", name: "Aircraft Technical General (Helicopter)", shortName: "Aircraft Technical", desc: "Turboshaft & piston engines, transmission, flight controls & systems" },
   { code: "FPP_H", name: "Flight Performance & Planning (Helicopter)", shortName: "Flight Planning", desc: "Density altitude, hover in/out of ground effect (HIGE/HOGE), weight & balance" },
   { code: "ALW_H", name: "Air Law & Operational Procedures", shortName: "Air Law", desc: "SACAA CAR/CATS Part 61 & Part 91 regulations, airspace & minimums" },
   { code: "MET_H", name: "Meteorology", shortName: "Meteorology", desc: "Synoptic charts, highveld thunderstorms, coastal fog & wind shear" },
   { code: "HP_H", name: "Human Performance & Limitations", shortName: "Human Performance", desc: "Aviation physiology, hypoxia, spatial disorientation & CRM" },
   { code: "NAV_H", name: "Navigation & Flight Planning", shortName: "Navigation", desc: "Dead reckoning, 1:500k chart plotting, magnetic variation & VOR/GPS" },
-  { code: "COM_H", name: "Radiotelephony & Communications", shortName: "Radio Comms", desc: "SACAA standard phraseology, distress & urgency procedures (Mayday/Pan)" },
+  { code: "COM_H", name: "Radiotelephony & Communications (Coming Soon)", shortName: "Radio Comms (Coming Soon)", desc: "Coming soon — resources in preparation" },
 ];
 
 const EXTENSION_PERIODS = [

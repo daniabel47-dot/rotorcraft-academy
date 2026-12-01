@@ -305,6 +305,20 @@ export function StudentPerformanceDossierModal({
             {/* Quick Horizontal Subject Selector */}
             <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-4 scrollbar-none">
               {SUBJECTS.map((sub) => {
+                if (sub.isComingSoon) {
+                  return (
+                    <span
+                      key={sub.code}
+                      title={`${sub.name} — Coming Soon`}
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/40 text-slate-400 border border-dashed border-slate-200 dark:border-slate-700 cursor-not-allowed"
+                    >
+                      <span>{sub.shortName}</span>
+                      <span className="font-mono text-[9px] uppercase font-bold text-amber-700 dark:text-amber-400">
+                        Coming Soon
+                      </span>
+                    </span>
+                  );
+                }
                 const isSelected = selectedSubjectCode === sub.code;
                 const score = subjectScores[sub.code]?.score || 0;
                 return (
@@ -571,6 +585,33 @@ export function StudentPerformanceDossierModal({
             {/* 8 Subjects Grid */}
             <div className="grid sm:grid-cols-2 gap-3.5">
               {SUBJECTS.map((sub) => {
+                if (sub.isComingSoon) {
+                  return (
+                    <div
+                      key={sub.code}
+                      className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 opacity-75 text-left"
+                    >
+                      <div className="flex items-start justify-between gap-3 mb-2">
+                        <div>
+                          <div className="flex items-center gap-1.5 mb-1">
+                            <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+                              {sub.code}
+                            </span>
+                          </div>
+                          <h4 className="font-bold text-sm text-slate-600 dark:text-slate-400">
+                            {sub.shortName}
+                          </h4>
+                        </div>
+                        <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 uppercase">
+                          Coming Soon
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-400 dark:text-slate-500 mt-2">
+                        Resources coming soon
+                      </div>
+                    </div>
+                  );
+                }
                 const scoreData = subjectScores[sub.code] || { score: 0, hours: 0, totalAnswered: 0 };
                 const attemptsCount = allSessions.filter((s: TestSession) => s.subject_code === sub.code).length;
                 const hasStarted = attemptsCount > 0 || (scoreData.totalAnswered && scoreData.totalAnswered > 0) || scoreData.score > 0;

@@ -262,11 +262,13 @@ export default function StudentStudyOverviewPage() {
           </div>
 
           <Link
-            href={`/student/subject/${orderedSubjects[0]?.code || "POF_H"}`}
+            href={`/student/subject/${
+              orderedSubjects.find((s) => !s.isComingSoon)?.code || "ALW_H"
+            }`}
             className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold text-xs shadow-glow transition-all"
           >
             <BookOpen className="w-4 h-4 text-indigo-950" />
-            <span>Start Step 01 Overview</span>
+            <span>Start First Active Overview</span>
             <ChevronRight className="w-4 h-4" />
           </Link>
         </div>
@@ -510,6 +512,67 @@ export default function StudentStudyOverviewPage() {
             const scheduledDate = profile.subjectExamDates?.[s.code] || "";
             const scheduleInfo = getSubjectScheduleInfo(s.code, scheduledDate || undefined);
             const justSaved = savedDateCode === s.code;
+
+            if (s.isComingSoon) {
+              return (
+                <div
+                  key={s.code}
+                  className="bg-slate-50/90 dark:bg-slate-900/60 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-xs opacity-85 flex flex-col justify-between gap-4"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-11 h-11 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-mono text-base font-black flex items-center justify-center flex-shrink-0">
+                          {String(seqNum).padStart(2, "0")}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
+                            <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+                              {s.code}
+                            </span>
+                            {meta && (
+                              <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                                {meta.phaseLabel}
+                              </span>
+                            )}
+                          </div>
+                          <h3 className="font-black text-base sm:text-lg text-slate-700 dark:text-slate-300 leading-snug">
+                            {displayTitle}
+                          </h3>
+                        </div>
+                      </div>
+
+                      <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold px-2.5 py-1 rounded-lg bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 uppercase flex-shrink-0">
+                        <Clock className="w-3 h-3" />
+                        Coming Soon
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-2">
+                      {meta?.whyThisOrder || s.description}
+                    </p>
+                  </div>
+
+                  <div className="space-y-3 pt-1">
+                    <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 flex items-center gap-2.5">
+                      <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+                      <span className="font-medium leading-snug">
+                        Coming soon — approved textbook materials, overview notes, practice questions, and mock exams are currently in preparation.
+                      </span>
+                    </div>
+
+                    <div className="pt-3 border-t border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium text-slate-400">
+                        {totalUnits} syllabus units planned
+                      </span>
+                      <span className="font-mono text-[11px] font-bold text-amber-700 dark:text-amber-400 uppercase">
+                        Coming Soon
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            }
 
             return (
               <div

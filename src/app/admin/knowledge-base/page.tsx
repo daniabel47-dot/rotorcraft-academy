@@ -388,9 +388,9 @@ export default function AdminKnowledgeBasePage() {
                   {sources.length} {sources.length === 1 ? "PDF" : "PDFs"}
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800">
+                <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800 uppercase">
                   <Clock className="w-3 h-3" />
-                  NO PDF
+                  Coming Soon
                 </span>
               )}
               {isOptionalCard && (

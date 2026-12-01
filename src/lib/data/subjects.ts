@@ -13,12 +13,32 @@ export const MANDATORY_SUBJECT_CODES: MandatorySubjectCode[] = [
 
 const MANDATORY_SET = new Set<string>(MANDATORY_SUBJECT_CODES);
 
+export const COMING_SOON_SUBJECT_CODES: MandatorySubjectCode[] = [
+  "POF_H",
+  "COM_H",
+];
+
+const COMING_SOON_SET = new Set<string>(COMING_SOON_SUBJECT_CODES);
+
+export const AVAILABLE_MANDATORY_SUBJECT_CODES: MandatorySubjectCode[] =
+  MANDATORY_SUBJECT_CODES.filter((code) => !COMING_SOON_SET.has(code));
+
+export const DEFAULT_ACTIVE_SUBJECT_CODE: MandatorySubjectCode = "ALW_H";
+
 /**
  * Returns true ONLY for the 8 official mandatory SACAA PPL(H) subjects
  * that count toward Exam Readiness % and the ATO SACAA Sign-Off Sheet.
  */
 export function isMandatorySubjectCode(code?: SubjectCode | string | null): code is MandatorySubjectCode {
   return Boolean(code && MANDATORY_SET.has(String(code).toUpperCase()));
+}
+
+/**
+ * Returns true for mandatory subjects that do not yet have uploaded textbook
+ * resources and are currently marked as "Coming Soon" across the platform.
+ */
+export function isComingSoonSubjectCode(code?: SubjectCode | string | null): boolean {
+  return Boolean(code && COMING_SOON_SET.has(String(code).toUpperCase()));
 }
 
 export const SUBJECTS: Subject[] = [
@@ -30,6 +50,7 @@ export const SUBJECTS: Subject[] = [
     description: 'Complete helicopter aerodynamics, rotor disc forces, blade motion, stability & control, power curves, autorotation, translational lift, vortex ring state, LTE, and flight limits.',
     sacaaQuestionCount: 35,
     timeLimitMinutes: 50,
+    isComingSoon: true,
     subTopics: [
       { id: 'BASIC_AERO', name: 'Chapter 1: Basic Aerodynamics & Rotor Disc Forces', description: 'Airfoil geometry, chord line, angle of attack, total rotor thrust (TRT), lift/thrust/drag vector resolution on helicopter rotor blades.' },
       { id: 'CONING_CORIOLIS', name: 'Chapter 2: Coning Angle, Centrifugal Force & Coriolis Effect', description: 'Balance of lift and centrifugal force, coning angle limits, conservation of angular momentum, and lead/lag hunting in articulated rotor heads.' },
@@ -184,6 +205,7 @@ export const SUBJECTS: Subject[] = [
     description: 'Complete helicopter radiotelephony: VHF propagation & transponders, standard ICAO phraseology, aerodrome/heliport & uncontrolled calls, controlled airspace & SRA, distress/urgency/radio failure, and weather broadcasts.',
     sacaaQuestionCount: 25,
     timeLimitMinutes: 40,
+    isComingSoon: true,
     subTopics: [
       { id: 'RADIO_PROPAGATION', name: 'Chapter 1: VHF Wave Propagation & Transponders', description: 'VHF line-of-sight limits, terrain masking at low helicopter altitudes, radio checks, and transponder squawk codes (7500, 7600, 7700, 2000).' },
       { id: 'PHRASEOLOGY_ALPHABET', name: 'Chapter 2: Standard Aviation Phraseology & Readbacks', description: 'ICAO phonetic alphabet, number and altitude pronunciation, callsign conventions, and mandatory ATC readback items.' },

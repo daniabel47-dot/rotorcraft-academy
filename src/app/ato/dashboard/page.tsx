@@ -186,11 +186,12 @@ export default function AtoDashboardPage() {
         code: subj.code,
         name: subj.name,
         shortName: subj.shortName,
+        isComingSoon: Boolean(subj.isComingSoon),
         avgScore,
-        failingStudents,
-        failingCount: failingStudents.length,
+        failingStudents: subj.isComingSoon ? [] : failingStudents,
+        failingCount: subj.isComingSoon ? 0 : failingStudents.length,
         totalStudents: students.length,
-        isDeficit: failingStudents.length > 0,
+        isDeficit: !subj.isComingSoon && failingStudents.length > 0,
       };
     });
   }, [students]);
@@ -438,7 +439,39 @@ export default function AtoDashboardPage() {
             </div>
           ) : (
             <div className="p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              {displayedSubjects.map((subj) => (
+              {displayedSubjects.map((subj) => {
+                if (subj.isComingSoon) {
+                  return (
+                    <div
+                      key={subj.code}
+                      className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 flex flex-col justify-between opacity-80"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                          <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-600 border border-slate-300">
+                            {subj.code}
+                          </span>
+                          <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200 uppercase">
+                            Coming Soon
+                          </span>
+                        </div>
+                        <h3 className="font-bold text-slate-600 text-xs leading-snug line-clamp-1 mb-2.5" title={subj.name}>
+                          {subj.shortName || subj.name}
+                        </h3>
+                        <p className="text-[11px] text-slate-400 leading-relaxed mb-3">
+                          Approved study &amp; exam resources coming soon.
+                        </p>
+                      </div>
+                      <div className="pt-2.5 border-t border-slate-200/70 flex items-center justify-between text-[11px]">
+                        <span className="text-slate-400 font-medium">Awaiting resources</span>
+                        <span className="font-mono text-[10px] font-bold text-amber-700 uppercase">
+                          Coming Soon
+                        </span>
+                      </div>
+                    </div>
+                  );
+                }
+                return (
                 <div
                   key={subj.code}
                   role="button"
@@ -520,7 +553,8 @@ export default function AtoDashboardPage() {
                     </span>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

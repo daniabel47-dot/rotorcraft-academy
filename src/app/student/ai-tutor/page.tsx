@@ -351,7 +351,7 @@ export default function AiTutorDedicatedPage() {
                       <div className="text-[10px] text-slate-500 dark:text-slate-400">
                         {isLoaded
                           ? `${pdfCount || 1} ${pdfCount === 1 ? "PDF" : "PDFs"} indexed`
-                          : "Pending upload"}
+                          : "Coming Soon"}
                       </div>
                     </div>
                   </div>
@@ -429,19 +429,22 @@ export default function AiTutorDedicatedPage() {
               <button
                 key={subj.code}
                 type="button"
-                onClick={() => setSelectedSubject(subj.code)}
-                title={isLoaded ? `Focus on ${subj.name} (${pdfCount || 1} PDF)` : `${subj.name} pending upload`}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer flex items-center gap-1 ${
-                  isActive
-                    ? "bg-cyan-600 text-white shadow-xs"
+                disabled={!isLoaded}
+                onClick={() => {
+                  if (isLoaded) setSelectedSubject(subj.code);
+                }}
+                title={isLoaded ? `Focus on ${subj.name} (${pdfCount || 1} PDF)` : `${subj.name} — Coming Soon`}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors flex items-center gap-1 ${
+                  isActive && isLoaded
+                    ? "bg-cyan-600 text-white shadow-xs cursor-pointer"
                     : isLoaded
-                    ? "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-cyan-50 dark:hover:bg-slate-700"
-                    : "bg-slate-50 dark:bg-slate-800/40 text-slate-400 dark:text-slate-500 border border-dashed border-slate-200 dark:border-slate-700"
+                    ? "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-cyan-50 dark:hover:bg-slate-700 cursor-pointer"
+                    : "bg-amber-50/70 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border border-dashed border-amber-300 dark:border-amber-800 cursor-not-allowed opacity-80"
                 }`}
               >
                 <span className="font-mono text-[10px]">{subj.code}</span>
                 {pdfCount > 1 && <span className="text-[9px] opacity-80">({pdfCount})</span>}
-                {!isLoaded && <span className="text-[9px]">(Pending)</span>}
+                {!isLoaded && <span className="text-[9px] font-bold uppercase">Coming Soon</span>}
               </button>
             );
           })}

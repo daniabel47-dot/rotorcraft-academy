@@ -3,13 +3,14 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { Navbar } from "@/components/navigation/Navbar";
-import { SUBJECTS } from "@/lib/data/subjects";
+import { SUBJECTS, DEFAULT_ACTIVE_SUBJECT_CODE, isComingSoonSubjectCode } from "@/lib/data/subjects";
 import { SubjectCode } from "@/types";
 import { BookOpen, Clock, FileCheck, CheckCircle2, ChevronRight, Sparkles } from "lucide-react";
 
 export default function SyllabusPage() {
-  const [selectedSubject, setSelectedSubject] = useState<SubjectCode>("POF_H");
+  const [selectedSubject, setSelectedSubject] = useState<SubjectCode>(DEFAULT_ACTIVE_SUBJECT_CODE);
   const activeSubj = SUBJECTS.find((s) => s.code === selectedSubject) || SUBJECTS[0];
+  const isActiveComingSoon = isComingSoonSubjectCode(activeSubj.code);
 
   return (
     <div className="min-h-screen flex flex-col bg-canvas">
@@ -34,6 +35,7 @@ export default function SyllabusPage() {
           <div className="lg:col-span-4 space-y-2 bg-white p-3 rounded-2xl border border-canvas-border shadow-xs">
             {SUBJECTS.map((s) => {
               const isSelected = s.code === selectedSubject;
+              const comingSoon = isComingSoonSubjectCode(s.code);
               return (
                 <button
                   key={s.code}
@@ -41,6 +43,8 @@ export default function SyllabusPage() {
                   className={`w-full text-left p-3.5 rounded-xl border transition-all flex items-center justify-between ${
                     isSelected
                       ? "bg-indigo-900 text-white border-indigo-950 shadow-sm"
+                      : comingSoon
+                      ? "bg-slate-50/70 text-slate-500 border-slate-200/70 hover:bg-slate-100/70"
                       : "bg-white text-slate-800 border-transparent hover:bg-slate-50"
                   }`}
                 >
@@ -51,6 +55,11 @@ export default function SyllabusPage() {
                       }`}>
                         {s.code}
                       </span>
+                      {comingSoon && (
+                        <span className="font-mono text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 uppercase">
+                          Coming Soon
+                        </span>
+                      )}
                     </div>
                     <div className="text-xs font-bold">{s.name}</div>
                   </div>
@@ -64,9 +73,17 @@ export default function SyllabusPage() {
           <div className="lg:col-span-8 bg-white p-6 sm:p-8 rounded-2xl border border-canvas-border shadow-card">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-6 border-b border-canvas-border">
               <div>
-                <span className="font-mono text-xs font-bold text-cyan-600 uppercase tracking-wider block">
-                  SACAA Exam Specification
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs font-bold text-cyan-600 uppercase tracking-wider">
+                    SACAA Exam Specification
+                  </span>
+                  {isActiveComingSoon && (
+                    <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 uppercase">
+                      <Clock className="w-3 h-3" />
+                      Coming Soon
+                    </span>
+                  )}
+                </div>
                 <h2 className="text-2xl font-black text-indigo-950 tracking-tight mt-0.5">
                   {activeSubj.name}
                 </h2>
@@ -80,6 +97,18 @@ export default function SyllabusPage() {
                 </div>
               </div>
             </div>
+
+            {isActiveComingSoon && (
+              <div className="mt-4 p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start gap-2.5">
+                <Clock className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-bold">Coming Soon — Resources Under Preparation</div>
+                  <p className="mt-0.5 text-amber-900/90 leading-relaxed">
+                    Approved SACAA PPL(H) study materials, practice questions, mock exams, and RAG Ground Tutor resources for {activeSubj.name} are coming soon.
+                  </p>
+                </div>
+              </div>
+            )}
 
             <p className="mt-4 text-xs sm:text-sm text-slate-600 leading-relaxed">
               {activeSubj.description}
@@ -112,19 +141,28 @@ export default function SyllabusPage() {
             </div>
 
             <div className="mt-8 pt-6 border-t border-canvas-border flex flex-wrap gap-3 items-center justify-between">
-              <Link
-                href={`/student/practice?subject=${activeSubj.code}`}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold text-xs shadow-sm transition-all"
-              >
-                <Sparkles className="w-4 h-4 text-indigo-950" />
-                <span>Launch Practice for {activeSubj.shortName}</span>
-              </Link>
-              <Link
-                href={`/student/mock-exam?subject=${activeSubj.code}`}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-semibold text-xs transition-all"
-              >
-                <span>Take {activeSubj.shortName} Timed Mock</span>
-              </Link>
+              {isActiveComingSoon ? (
+                <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-bold text-xs">
+                  <Clock className="w-4 h-4 text-amber-600" />
+                  <span>{activeSubj.shortName} Practice &amp; Timed Mock — Coming Soon</span>
+                </div>
+              ) : (
+                <>
+                  <Link
+                    href={`/student/practice?subject=${activeSubj.code}`}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold text-xs shadow-sm transition-all"
+                  >
+                    <Sparkles className="w-4 h-4 text-indigo-950" />
+                    <span>Launch Practice for {activeSubj.shortName}</span>
+                  </Link>
+                  <Link
+                    href={`/student/mock-exam?subject=${activeSubj.code}`}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-semibold text-xs transition-all"
+                  >
+                    <span>Take {activeSubj.shortName} Timed Mock</span>
+                  </Link>
+                </>
+              )}
             </div>
           </div>
         </div>

@@ -558,6 +558,31 @@ export default function StudentAccountPage() {
                       const subDate = profile.subjectExamDates?.[sub.code] || "";
                       const sched = getSubjectScheduleInfo(sub.code, subDate || undefined);
                       const meta = getSubjectOverviewMeta(sub.code);
+                      if (sub.isComingSoon) {
+                        return (
+                          <div
+                            key={sub.code}
+                            className="p-3 rounded-xl bg-slate-100/80 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 opacity-75 space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 flex-shrink-0">
+                                  {meta ? String(meta.sequenceNumber).padStart(2, "0") : sub.code}
+                                </span>
+                                <span className="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">
+                                  {meta?.displayTitle || sub.shortName}
+                                </span>
+                              </div>
+                              <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 uppercase flex-shrink-0">
+                                Coming Soon
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-400 dark:text-slate-500 py-1">
+                              Resources coming soon
+                            </div>
+                          </div>
+                        );
+                      }
                       return (
                         <div
                           key={sub.code}

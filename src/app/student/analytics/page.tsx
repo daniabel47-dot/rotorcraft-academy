@@ -92,9 +92,29 @@ export default function StudentAnalyticsPage() {
 
         <div className="space-y-4">
           {SUBJECTS.map((s) => {
+            const comingSoon = s.isComingSoon === true;
             const data = subjectScores[s.code] || { score: 0, hours: 0, totalAnswered: 0 };
             const hasStarted = (data.totalAnswered && data.totalAnswered > 0) || data.hours > 0 || data.score > 0;
             const isAbove = data.score >= 75;
+            if (comingSoon) {
+              return (
+                <div key={s.code} className="space-y-1.5 opacity-70">
+                  <div className="flex items-center justify-between text-xs">
+                    <div className="font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                      <span className="font-mono text-slate-500 dark:text-slate-400 font-extrabold">{s.code}</span>
+                      <span className="text-slate-400 dark:text-slate-500">•</span>
+                      <span>{s.name}</span>
+                    </div>
+                    <span className="font-mono font-bold px-2 py-0.5 rounded text-[10px] uppercase bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                      Coming Soon
+                    </span>
+                  </div>
+                  <div className="w-full bg-slate-100 dark:bg-slate-800/70 rounded-full h-3 relative overflow-hidden">
+                    <div className="absolute left-[75%] top-0 bottom-0 w-[2px] bg-slate-300 dark:bg-slate-600 z-10"></div>
+                  </div>
+                </div>
+              );
+            }
             return (
               <div key={s.code} className="space-y-1.5 group">
                 <div className="flex items-center justify-between text-xs">

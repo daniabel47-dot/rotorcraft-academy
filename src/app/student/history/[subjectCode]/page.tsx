@@ -148,16 +148,22 @@ export default function SubjectHistoryPage() {
       {/* Main Subject Header Banner */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 p-6 sm:p-8 shadow-card flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 relative overflow-hidden">
         <div className="space-y-2 max-w-2xl">
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <span className="font-mono text-xs font-bold px-2.5 py-1 rounded bg-indigo-900 text-cyan-400 border border-indigo-950">
               {currentSubject.code}
             </span>
             <span className="text-xs font-mono font-bold text-slate-500 dark:text-slate-400">
               SACAA PPL(H) Ground School
             </span>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 font-bold">
-              Benchmark ≥ 75%
-            </span>
+            {currentSubject.isComingSoon ? (
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 font-bold uppercase">
+                Coming Soon
+              </span>
+            ) : (
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 font-bold">
+                Benchmark ≥ 75%
+              </span>
+            )}
           </div>
 
           <h1 className="text-2xl sm:text-3xl font-black text-indigo-950 dark:text-white tracking-tight">
@@ -165,7 +171,9 @@ export default function SubjectHistoryPage() {
           </h1>
 
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-            {currentSubject.description}
+            {currentSubject.isComingSoon
+              ? "Coming soon — approved SACAA study resources, practice tests, and timed mock exams for this subject are currently in preparation."
+              : currentSubject.description}
           </p>
 
           <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-slate-500 dark:text-slate-400 font-mono">

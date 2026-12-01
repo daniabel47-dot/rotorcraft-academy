@@ -908,7 +908,7 @@ export default function AdminQuestionsPage() {
             <optgroup label="8 Mandatory SACAA PPL(H) Subjects">
               {SUBJECTS.map((s) => (
                 <option key={s.code} value={s.code}>
-                  {s.code} - {s.shortName}
+                  {s.code} - {s.shortName}{s.isComingSoon ? " (Coming Soon)" : ""}
                 </option>
               ))}
             </optgroup>
@@ -1797,7 +1797,7 @@ export default function AdminQuestionsPage() {
                         <optgroup label="8 Mandatory SACAA PPL(H) Subjects">
                           {SUBJECTS.map((s) => (
                             <option key={s.code} value={s.code}>
-                              {s.code} - {s.name}
+                              {s.code} - {s.name}{s.isComingSoon ? " (Coming Soon)" : ""}
                             </option>
                           ))}
                         </optgroup>

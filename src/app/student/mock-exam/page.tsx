@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, Suspense, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
-import { SUBJECTS } from "@/lib/data/subjects";
+import { SUBJECTS, DEFAULT_ACTIVE_SUBJECT_CODE, isComingSoonSubjectCode } from "@/lib/data/subjects";
 import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
 import { QuestionBankManager } from "@/lib/questionBank";
 import { QuestionCard } from "@/components/exam/QuestionCard";
@@ -47,7 +47,11 @@ interface FinalResults {
 
 function MockExamContent() {
   const searchParams = useSearchParams();
-  const initialSubject = (searchParams.get("subject") as SubjectCode) || "POF_H";
+  const paramSubj = searchParams.get("subject") as SubjectCode | null;
+  const initialSubject: SubjectCode =
+    paramSubj && SUBJECTS.some((s) => s.code === paramSubj) && !isComingSoonSubjectCode(paramSubj)
+      ? paramSubj
+      : DEFAULT_ACTIVE_SUBJECT_CODE;
 
   const [selectedSubject, setSelectedSubject] = useState<SubjectCode>(initialSubject);
   const [examStarted, setExamStarted] = useState(false);
@@ -79,7 +83,11 @@ function MockExamContent() {
   const [flaggedIndices, setFlaggedIndices] = useState<Set<number>>(new Set());
   const [finalResults, setFinalResults] = useState<FinalResults | null>(null);
 
-  const activeSubjectObj = visibleSubjects.find((s) => s.code === selectedSubject) || visibleSubjects[0] || SUBJECTS[0];
+  const firstActiveVisibleSubject =
+    visibleSubjects.find((s) => !isComingSoonSubjectCode(s.code)) || visibleSubjects[0] || SUBJECTS[0];
+  const activeSubjectObj =
+    visibleSubjects.find((s) => s.code === selectedSubject && !isComingSoonSubjectCode(s.code)) ||
+    firstActiveVisibleSubject;
 
   // Questions for mock exam (STRICTLY Advanced-level SACAA questions only)
   const [examQuestions, setExamQuestions] = useState<Question[]>([]);
@@ -107,8 +115,12 @@ function MockExamContent() {
   const isSubmittingRef = useRef<boolean>(false);
 
   const handleStartExam = () => {
+    if (isComingSoonSubjectCode(activeSubjectObj.code)) {
+      alert(`${activeSubjectObj.name} is Coming Soon. Please select one of the available SACAA subjects.`);
+      return;
+    }
     const all = getMockExamEligibleQuestions(QuestionBankManager.getAllQuestions());
-    const subjectMatches = all.filter((q) => q.subject_code === selectedSubject);
+    const subjectMatches = all.filter((q) => q.subject_code === activeSubjectObj.code);
     if (subjectMatches.length === 0) {
       alert(
         `No approved Advanced-level (SACAA Level) questions have been published for ${activeSubjectObj.name} yet. Mock Exams exclusively include Advanced-level questions — please check back once your administrator approves and publishes Advanced questions for this subject.`
@@ -372,26 +384,40 @@ function MockExamContent() {
             </label>
             <div className="grid sm:grid-cols-2 gap-3">
               {visibleSubjects.map((s) => {
+                const comingSoon = isComingSoonSubjectCode(s.code);
                 const liveCount = approvedMockQuestions.filter((q) => q.subject_code === s.code).length;
                 return (
                   <button
                     key={s.code}
-                    onClick={() => setSelectedSubject(s.code)}
-                    className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
-                      selectedSubject === s.code
-                        ? "border-cyan-500 bg-cyan-50/50 dark:bg-cyan-950/40 ring-2 ring-cyan-500/30"
-                        : "border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850 hover:bg-slate-100/70 dark:hover:bg-slate-800"
+                    type="button"
+                    disabled={comingSoon}
+                    onClick={() => {
+                      if (!comingSoon) setSelectedSubject(s.code);
+                    }}
+                    className={`p-4 rounded-xl border text-left transition-all ${
+                      comingSoon
+                        ? "border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/50 opacity-75 cursor-not-allowed"
+                        : activeSubjectObj.code === s.code
+                        ? "border-cyan-500 bg-cyan-50/50 dark:bg-cyan-950/40 ring-2 ring-cyan-500/30 cursor-pointer"
+                        : "border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850 hover:bg-slate-100/70 dark:hover:bg-slate-800 cursor-pointer"
                     }`}
                   >
                     <div className="flex items-center justify-between mb-1">
                       <span className="font-mono text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-900 text-cyan-400">
                         {s.code}
                       </span>
-                      <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                        {liveCount} Advanced Qs • {s.timeLimitMinutes} min
-                      </span>
+                      {comingSoon ? (
+                        <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 uppercase">
+                          <Clock className="w-3 h-3" />
+                          Coming Soon
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                          {liveCount} Advanced Qs • {s.timeLimitMinutes} min
+                        </span>
+                      )}
                     </div>
-                    <div className="text-xs font-bold text-indigo-950 dark:text-white">{s.name}</div>
+                    <div className={`text-xs font-bold ${comingSoon ? "text-slate-500 dark:text-slate-400" : "text-indigo-950 dark:text-white"}`}>{s.name}</div>
                   </button>
                 );
               })}

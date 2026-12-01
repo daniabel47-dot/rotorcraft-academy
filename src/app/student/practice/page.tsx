@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { SUBJECTS, isMandatorySubjectCode } from "@/lib/data/subjects";
+import { SUBJECTS, isMandatorySubjectCode, isComingSoonSubjectCode } from "@/lib/data/subjects";
 import { OptionalSubjectManager } from "@/lib/optionalSubjects";
 import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
 import { QuestionBankManager } from "@/lib/questionBank";
@@ -46,15 +46,17 @@ import {
   ShieldCheck,
   Layers,
   Info,
+  Clock,
 } from "lucide-react";
 import Link from "next/link";
 
 function PracticeModeContent() {
   const searchParams = useSearchParams();
   const paramSubject = searchParams.get("subject");
-  const validParamSubject = SUBJECTS.some((s) => s.code === paramSubject)
-    ? (paramSubject as SubjectCode)
-    : null;
+  const validParamSubject =
+    SUBJECTS.some((s) => s.code === paramSubject) && !isComingSoonSubjectCode(paramSubject)
+      ? (paramSubject as SubjectCode)
+      : null;
 
   const [allQuestions, setAllQuestions] = useState<Question[]>(INITIAL_QUESTIONS);
   const [optionalSubjects, setOptionalSubjects] = useState<Subject[]>([]);
@@ -626,6 +628,7 @@ function PracticeModeContent() {
             </div>
             <div className="grid sm:grid-cols-2 gap-3.5">
               {visibleSubjects.map((s) => {
+                const comingSoon = isComingSoonSubjectCode(s.code);
                 const subjectQs = allQuestions.filter((q) => q.subject_code === s.code);
                 const counts = getTierCounts(subjectQs);
                 const liveCount = subjectQs.length;
@@ -633,53 +636,80 @@ function PracticeModeContent() {
                   <button
                     key={s.code}
                     type="button"
-                    onClick={() => handleSelectPracticeSubject(s.code)}
-                    className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-850 hover:border-cyan-500 hover:bg-cyan-50/40 dark:hover:bg-cyan-950/30 text-left transition-all cursor-pointer group flex flex-col justify-between gap-2.5"
+                    disabled={comingSoon}
+                    onClick={() => {
+                      if (!comingSoon) handleSelectPracticeSubject(s.code);
+                    }}
+                    className={`p-4 rounded-xl border text-left transition-all flex flex-col justify-between gap-2.5 ${
+                      comingSoon
+                        ? "border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/50 opacity-75 cursor-not-allowed"
+                        : "border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-850 hover:border-cyan-500 hover:bg-cyan-50/40 dark:hover:bg-cyan-950/30 cursor-pointer group"
+                    }`}
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-1.5">
                         <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-900 text-cyan-400">
                           {s.code}
                         </span>
-                        <span
-                          className={`text-[11px] font-mono font-semibold ${
-                            liveCount > 0
-                              ? "text-emerald-700 dark:text-emerald-400"
-                              : "text-slate-400 dark:text-slate-500"
-                          }`}
-                        >
-                          {liveCount} {liveCount === 1 ? "Question" : "Questions"} Ready
-                        </span>
+                        {comingSoon ? (
+                          <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 uppercase">
+                            <Clock className="w-3 h-3" />
+                            Coming Soon
+                          </span>
+                        ) : (
+                          <span
+                            className={`text-[11px] font-mono font-semibold ${
+                              liveCount > 0
+                                ? "text-emerald-700 dark:text-emerald-400"
+                                : "text-slate-400 dark:text-slate-500"
+                            }`}
+                          >
+                            {liveCount} {liveCount === 1 ? "Question" : "Questions"} Ready
+                          </span>
+                        )}
                       </div>
-                      <h3 className="text-sm font-bold text-indigo-950 dark:text-white group-hover:text-cyan-700 dark:group-hover:text-cyan-300 transition-colors">
+                      <h3 className={`text-sm font-bold transition-colors ${comingSoon ? "text-slate-600 dark:text-slate-400" : "text-indigo-950 dark:text-white group-hover:text-cyan-700 dark:group-hover:text-cyan-300"}`}>
                         {s.name}
                       </h3>
                       <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 mt-1 leading-relaxed">
                         {s.description}
                       </p>
 
-                      {/* Per-Tier Question Availability Breakdown */}
-                      <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
-                        <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-100/80 dark:bg-sky-950/60 text-sky-900 dark:text-sky-300">
-                          Std: {counts.STANDARD}
-                        </span>
-                        <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-100/80 dark:bg-indigo-950/60 text-indigo-900 dark:text-indigo-300">
-                          Exam: {counts.EXAM_STANDARD}
-                        </span>
-                        <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-violet-100/80 dark:bg-violet-950/60 text-violet-900 dark:text-violet-300">
-                          SACAA: {counts.ADVANCED}
-                        </span>
-                      </div>
+                      {!comingSoon && (
+                        /* Per-Tier Question Availability Breakdown */
+                        <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
+                          <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-100/80 dark:bg-sky-950/60 text-sky-900 dark:text-sky-300">
+                            Std: {counts.STANDARD}
+                          </span>
+                          <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-100/80 dark:bg-indigo-950/60 text-indigo-900 dark:text-indigo-300">
+                            Exam: {counts.EXAM_STANDARD}
+                          </span>
+                          <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-violet-100/80 dark:bg-violet-950/60 text-violet-900 dark:text-violet-300">
+                            SACAA: {counts.ADVANCED}
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 flex items-center justify-between text-[11px]">
-                      <span className="text-slate-500 font-medium">
-                        {s.subTopics.length} Chapters / Sub-Topics
-                      </span>
-                      <span className="text-cyan-600 dark:text-cyan-400 font-bold flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-                        <span>Start Practice</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </span>
+                      {comingSoon ? (
+                        <>
+                          <span className="text-slate-400 font-medium">Resources in preparation</span>
+                          <span className="font-mono text-[10px] font-bold text-amber-700 dark:text-amber-400 uppercase">
+                            Coming Soon
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="text-slate-500 font-medium">
+                            {s.subTopics.length} Chapters / Sub-Topics
+                          </span>
+                          <span className="text-cyan-600 dark:text-cyan-400 font-bold flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+                            <span>Start Practice</span>
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          </span>
+                        </>
+                      )}
                     </div>
                   </button>
                 );
@@ -821,11 +851,15 @@ function PracticeModeContent() {
               className="bg-transparent font-medium text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
             >
               <optgroup label="Mandatory SACAA Subjects">
-                {visibleSubjects.map((s) => (
-                  <option key={s.code} value={s.code}>
-                    {s.shortName}
-                  </option>
-                ))}
+                {visibleSubjects.map((s) => {
+                  const comingSoon = isComingSoonSubjectCode(s.code);
+                  return (
+                    <option key={s.code} value={s.code} disabled={comingSoon}>
+                      {s.shortName}
+                      {comingSoon ? " (Coming Soon)" : ""}
+                    </option>
+                  );
+                })}
               </optgroup>
               {optionalSubjects.length > 0 && (
                 <optgroup label="Optional / Additional Knowledge">

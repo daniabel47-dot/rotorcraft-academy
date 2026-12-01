@@ -6,7 +6,7 @@ import { Navbar } from "@/components/navigation/Navbar";
 import { ModalPortal } from "@/components/ui/ModalPortal";
 import { SignUpModal, openSignUpModal } from "@/components/auth/SignUpModal";
 import { UnansweredWarningModal } from "@/components/exam/UnansweredWarningModal";
-import { SUBJECTS } from "@/lib/data/subjects";
+import { SUBJECTS, isComingSoonSubjectCode } from "@/lib/data/subjects";
 import { QuestionBankManager } from "@/lib/questionBank";
 import { shuffleQuestionsWithOptions, selectBalancedMockQuestions, TIMED_MOCK_MAX_QUESTIONS } from "@/lib/utils";
 import {
@@ -346,39 +346,62 @@ export default function HomePage() {
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {SUBJECTS.map((s) => {
+              const comingSoon = isComingSoonSubjectCode(s.code);
               const liveSubjectCount = approvedQuestions.filter(
                 (q) => q.subject_code === s.code
               ).length;
               return (
                 <div
                   key={s.code}
-                  className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs hover:border-cyan-400 transition-all group"
+                  className={`p-5 rounded-xl border transition-all group ${
+                    comingSoon
+                      ? "bg-slate-50/90 border-slate-200/80 opacity-85"
+                      : "bg-white border-slate-200 shadow-xs hover:border-cyan-400"
+                  }`}
                 >
                   <div className="flex items-center justify-between mb-3">
                     <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-indigo-900 text-cyan-400">
                       {s.code}
                     </span>
-                    <span className="text-[11px] font-mono text-slate-400">
-                      {s.sacaaQuestionCount} Qs • {s.timeLimitMinutes}m
-                    </span>
+                    {comingSoon ? (
+                      <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200 uppercase">
+                        <Clock className="w-3 h-3" />
+                        Coming Soon
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-mono text-slate-400">
+                        {s.sacaaQuestionCount} Qs • {s.timeLimitMinutes}m
+                      </span>
+                    )}
                   </div>
-                  <h4 className="font-bold text-indigo-950 text-sm mb-2 group-hover:text-cyan-600 transition-colors">
+                  <h4 className={`font-bold text-sm mb-2 transition-colors ${comingSoon ? "text-slate-700" : "text-indigo-950 group-hover:text-cyan-600"}`}>
                     {s.name}
                   </h4>
                   <p className="text-slate-600 text-xs line-clamp-2 leading-relaxed">
                     {s.description}
                   </p>
                   <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                    <span className="text-slate-500 font-medium">
-                      {s.subTopics.length} Sub-topics{liveSubjectCount > 0 ? ` • ${liveSubjectCount} Live` : ""}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleStartSimulator("PRACTICE", s.code)}
-                      className="text-cyan-600 font-bold hover:underline flex items-center gap-1 cursor-pointer"
-                    >
-                      Practice <ChevronRight className="w-3 h-3" />
-                    </button>
+                    {comingSoon ? (
+                      <>
+                        <span className="text-slate-400 font-medium">Resources in progress</span>
+                        <span className="font-mono text-[10px] font-bold text-amber-700 uppercase">
+                          Coming Soon
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-slate-500 font-medium">
+                          {s.subTopics.length} Sub-topics{liveSubjectCount > 0 ? ` • ${liveSubjectCount} Live` : ""}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleStartSimulator("PRACTICE", s.code)}
+                          className="text-cyan-600 font-bold hover:underline flex items-center gap-1 cursor-pointer"
+                        >
+                          Practice <ChevronRight className="w-3 h-3" />
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               );

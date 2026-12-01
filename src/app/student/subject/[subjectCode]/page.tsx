@@ -193,6 +193,80 @@ export default function SubjectOverviewPage() {
 
   const allExpanded = sections.length > 0 && expandedIds.size >= sections.length;
 
+  if (currentSubject.isComingSoon) {
+    const activeSubjects = orderedSubjects.filter((s) => !s.isComingSoon);
+    return (
+      <div className="max-w-3xl mx-auto py-8 space-y-6 animate-fadeIn pb-12">
+        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <Link href="/student/dashboard" className="hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors">
+            Study Overview
+          </Link>
+          <span>/</span>
+          <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+            {currentSubject.code} • Coming Soon
+          </span>
+        </div>
+
+        <div className="bg-canvas-pure dark:bg-slate-900 rounded-2xl border border-amber-300/80 dark:border-amber-800/70 shadow-card p-6 sm:p-8 space-y-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-xs font-bold px-2.5 py-1 rounded bg-indigo-900 text-cyan-400">
+              {currentSubject.code}
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold px-2.5 py-1 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 uppercase">
+              <Clock className="w-3.5 h-3.5" />
+              Coming Soon
+            </span>
+          </div>
+
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-black text-indigo-950 dark:text-white tracking-tight">
+              {displayTitle}
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-2 leading-relaxed">
+              Approved SACAA PPL(H) study resources, interactive chapter overviews, practice questions, timed mock exams, and RAG Ground Tutor indexing for{" "}
+              <strong>{displayTitle}</strong> are coming soon.
+            </p>
+          </div>
+
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Explore Available SACAA Subjects Now
+            </div>
+            <div className="grid sm:grid-cols-2 gap-2.5">
+              {activeSubjects.map((subj) => (
+                <Link
+                  key={subj.code}
+                  href={`/student/subject/${subj.code}`}
+                  className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 hover:border-cyan-500 transition-all flex items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <span className="font-mono text-[10px] font-bold text-cyan-700 dark:text-cyan-400 block">
+                      {subj.code}
+                    </span>
+                    <span className="font-bold text-slate-900 dark:text-white truncate block">
+                      {subj.shortName}
+                    </span>
+                  </div>
+                  <ArrowRight className="w-4 h-4 text-cyan-600 flex-shrink-0" />
+                </Link>
+              ))}
+            </div>
+          </div>
+
+          <div className="pt-2">
+            <Link
+              href="/student/dashboard"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Back to Study Overview</span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 animate-fadeIn pb-12">
       {/* Top Breadcrumb & Back Navigation */}
@@ -224,7 +298,26 @@ export default function SubjectOverviewPage() {
         <div className="flex items-center gap-1.5 min-w-max">
           {RECOMMENDED_STUDY_SEQUENCE.map((code, idx) => {
             const meta = getSubjectOverviewMeta(code);
+            const subjObj = SUBJECTS.find((s) => s.code === code);
             const isCurrent = code === currentSubject.code;
+            const isComingSoon = Boolean(subjObj?.isComingSoon);
+            if (isComingSoon) {
+              return (
+                <span
+                  key={code}
+                  title={`${meta?.displayTitle || code} — Coming Soon`}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap bg-slate-50 dark:bg-slate-800/40 text-slate-400 dark:text-slate-500 border border-dashed border-slate-200 dark:border-slate-700 cursor-not-allowed"
+                >
+                  <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-500">
+                    {String(idx + 1).padStart(2, "0")}
+                  </span>
+                  <span>{meta?.displayTitle || code}</span>
+                  <span className="font-mono text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
+                    Coming Soon
+                  </span>
+                </span>
+              );
+            }
             return (
               <Link
                 key={code}

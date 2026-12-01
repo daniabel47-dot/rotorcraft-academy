@@ -130,6 +130,20 @@ export function AtoSubjectReportModal({
             Subjects:
           </span>
           {SUBJECTS.map((s) => {
+            if (s.isComingSoon) {
+              return (
+                <span
+                  key={s.code}
+                  title={`${s.name} — Coming Soon`}
+                  className="px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 flex items-center gap-1.5 bg-slate-50 dark:bg-slate-900/50 text-slate-400 border border-dashed border-slate-200 dark:border-slate-700 cursor-not-allowed"
+                >
+                  <span>{s.code}</span>
+                  <span className="text-[9px] font-mono uppercase font-bold text-amber-700 dark:text-amber-400">
+                    Coming Soon
+                  </span>
+                </span>
+              );
+            }
             const isActive = s.code === activeCode;
             const subScore = students.length > 0
               ? parseFloat((students.reduce((acc, st) => acc + (st.subject_scores ? st.subject_scores[s.code] || 0 : 0), 0) / students.length).toFixed(0))

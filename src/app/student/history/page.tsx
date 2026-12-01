@@ -2,7 +2,7 @@
 
 import React, { useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { SUBJECTS } from "@/lib/data/subjects";
+import { SUBJECTS, DEFAULT_ACTIVE_SUBJECT_CODE } from "@/lib/data/subjects";
 
 function HistoryIndexContent() {
   const router = useRouter();
@@ -10,7 +10,9 @@ function HistoryIndexContent() {
 
   useEffect(() => {
     const requestedSubject = searchParams.get("subject")?.toUpperCase();
-    const targetSubject = SUBJECTS.find((s) => s.code === requestedSubject) ? requestedSubject : "POF_H";
+    const targetSubject = SUBJECTS.find((s) => s.code === requestedSubject)
+      ? requestedSubject
+      : DEFAULT_ACTIVE_SUBJECT_CODE;
     router.replace(`/student/history/${targetSubject}`);
   }, [router, searchParams]);
 

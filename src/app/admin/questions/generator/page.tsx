@@ -641,7 +641,7 @@ export default function AdminQuestionGeneratorPage() {
                     const chCount = (chaptersBySubject[s.code] || s.subTopics).length;
                     return (
                       <option key={s.code} value={s.code}>
-                        {s.code} — {s.shortName} ({chCount} Ch. • {pdfCount > 0 ? `${pdfCount} PDF${pdfCount === 1 ? "" : "s"}` : "Pending PDF"})
+                        {s.code} — {s.shortName} ({chCount} Ch. • {pdfCount > 0 ? `${pdfCount} PDF${pdfCount === 1 ? "" : "s"}` : "Coming Soon"})
                       </option>
                     );
                   })}

@@ -31,6 +31,8 @@ export interface Subject {
   timeLimitMinutes: number;
   /** True for additional non-mandatory knowledge subjects (Practice & RAG Tutor only; excluded from Readiness % and SACAA Sign-Off Sheet) */
   isOptional?: boolean;
+  /** True for subjects whose textbook resources are not uploaded yet (displayed as Coming Soon) */
+  isComingSoon?: boolean;
   createdAt?: string;
 }
 

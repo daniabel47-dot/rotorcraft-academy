@@ -94,6 +94,21 @@ export function SacaaClearanceCertificate({ student, onPrint }: CertificateProps
               {SUBJECTS.map((subj) => {
                 const score = student.subject_scores[subj.code] || 0;
                 const passed = score >= 75;
+                if (subj.isComingSoon) {
+                  return (
+                    <tr key={subj.code} className="bg-slate-50/60 text-slate-400">
+                      <td className="py-2 px-3 font-mono font-bold text-slate-500">{subj.code}</td>
+                      <td className="py-2 px-3 font-medium text-slate-500">{subj.name}</td>
+                      <td className="py-2 px-3 text-center font-mono text-slate-400">—</td>
+                      <td className="py-2 px-3 text-center font-mono font-bold text-slate-400">—</td>
+                      <td className="py-2 px-3 text-right">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 uppercase">
+                          Coming Soon
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                }
                 return (
                   <tr key={subj.code} className="hover:bg-slate-50">
                     <td className="py-2 px-3 font-mono font-bold text-indigo-900">{subj.code}</td>
