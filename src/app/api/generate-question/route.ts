@@ -32,9 +32,16 @@ export async function POST(req: NextRequest) {
       ? Math.min(30, Math.max(1, Math.floor(numericCount)))
       : 3;
 
+    const effectiveQuestionType: "PRACTICE" | "MOCK" =
+      questionType === "MOCK" ? "MOCK" : "PRACTICE";
+
     const normalizedDiff = String(difficulty || "EXAM_STANDARD").trim().toUpperCase();
     const validDifficulty: "STANDARD" | "EXAM_STANDARD" | "ADVANCED" =
-      normalizedDiff === "STANDARD" || normalizedDiff === "ADVANCED" || normalizedDiff === "EXAM_STANDARD"
+      effectiveQuestionType === "MOCK"
+        ? "ADVANCED"
+        : normalizedDiff === "STANDARD" ||
+          normalizedDiff === "ADVANCED" ||
+          normalizedDiff === "EXAM_STANDARD"
         ? normalizedDiff
         : "EXAM_STANDARD";
 
@@ -45,7 +52,7 @@ export async function POST(req: NextRequest) {
         ? subTopicIds.map((id: unknown) => String(id)).filter(Boolean)
         : undefined,
       difficulty: validDifficulty,
-      questionType: questionType === "MOCK" ? "MOCK" : "PRACTICE",
+      questionType: effectiveQuestionType,
       count: boundedCount,
       focusTopic: focusTopic || prompt || "",
       existingQuestionIds: Array.isArray(existingQuestionIds)

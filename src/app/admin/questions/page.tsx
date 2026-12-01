@@ -50,6 +50,7 @@ export default function AdminQuestionsPage() {
   });
   const [selectedSubject, setSelectedSubject] = useState<SubjectCode | "ALL">("ALL");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "APPROVED" | "DRAFT" | "DEACTIVATED" | "FLAGGED" | "FLAGGED_RESOLVED" | "FLAGGED_ALL">("ALL");
+  const [difficultyFilter, setDifficultyFilter] = useState<"ALL" | "STANDARD" | "EXAM_STANDARD" | "ADVANCED">("ALL");
   const [pendingFlags, setPendingFlags] = useState<any[]>([]);
   const [resolvedFlags, setResolvedFlags] = useState<any[]>([]);
   const [allFlags, setAllFlags] = useState<any[]>([]);
@@ -184,6 +185,9 @@ export default function AdminQuestionsPage() {
   // Filtered Questions
   const filtered = questions.filter((q) => {
     if (selectedSubject !== "ALL" && q.subject_code !== selectedSubject) return false;
+    if (difficultyFilter !== "ALL" && (q.difficulty_level || "EXAM_STANDARD") !== difficultyFilter) {
+      return false;
+    }
     if (statusFilter === "FLAGGED") {
       if (!FlaggedQuestionManager.isQuestionFlagged(q.question_id)) return false;
     } else if (statusFilter === "FLAGGED_RESOLVED") {
@@ -308,13 +312,23 @@ export default function AdminQuestionsPage() {
 
     const subjectObj = allSubjects.find((s) => s.code === formSubject);
 
+    const existingForEdit =
+      modalMode === "EDIT"
+        ? questions.find((q) => q.question_id === formQuestionId)
+        : undefined;
+
     const questionObj: Question = {
+      ...(existingForEdit || {}),
       question_id: formQuestionId,
       subject_code: formSubject,
       subject_name: subjectObj ? subjectObj.name : "Principles of Flight — Helicopter",
       sub_topic_id: formSubTopicId || "GENERAL_ROTARY",
       sub_topic_name: formSubTopicName || "General Helicopter Dynamics",
       difficulty_level: formDifficulty,
+      question_type:
+        formDifficulty === "ADVANCED"
+          ? existingForEdit?.question_type || "BOTH"
+          : "PRACTICE",
       question_text: formQuestionText,
       options: optionsList,
       syllabus_reference: formSyllabusRef || "SACAA PPL(H) Syllabi / FAA-H-8083-21B",
@@ -923,6 +937,24 @@ export default function AdminQuestionsPage() {
             <option value="DRAFT">Draft ({questions.filter((q) => q.status === "DRAFT").length})</option>
             <option value="DEACTIVATED">Deactivated / Removed ({questions.filter((q) => q.status === "DEACTIVATED").length})</option>
           </select>
+
+          {/* Difficulty Tier Filter */}
+          <select
+            value={difficultyFilter}
+            onChange={(e) => setDifficultyFilter(e.target.value as any)}
+            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-950 focus:outline-none font-semibold cursor-pointer"
+          >
+            <option value="ALL">All Difficulty Levels</option>
+            <option value="STANDARD">
+              Standard ({questions.filter((q) => q.difficulty_level === "STANDARD").length})
+            </option>
+            <option value="EXAM_STANDARD">
+              Exam Standard ({questions.filter((q) => (q.difficulty_level || "EXAM_STANDARD") === "EXAM_STANDARD").length})
+            </option>
+            <option value="ADVANCED">
+              SACAA Level / Advanced — Mock Pool ({questions.filter((q) => q.difficulty_level === "ADVANCED").length})
+            </option>
+          </select>
         </div>
 
         <div className="flex items-center gap-3">
@@ -967,9 +999,24 @@ export default function AdminQuestionsPage() {
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1.5">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-mono text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-900 text-cyan-400">
                         {q.question_id}
+                      </span>
+                      <span
+                        className={`font-mono text-[9px] font-bold px-1.5 py-0.5 rounded uppercase ${
+                          q.difficulty_level === "ADVANCED"
+                            ? "bg-violet-100 dark:bg-violet-950/70 text-violet-800 dark:text-violet-300"
+                            : q.difficulty_level === "STANDARD"
+                            ? "bg-sky-100 dark:bg-sky-950/70 text-sky-800 dark:text-sky-300"
+                            : "bg-indigo-100 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-300"
+                        }`}
+                      >
+                        {q.difficulty_level === "ADVANCED"
+                          ? "ADVANCED • MOCK"
+                          : q.difficulty_level === "STANDARD"
+                          ? "STANDARD"
+                          : "EXAM STANDARD"}
                       </span>
                       {isCustom && (
                         <span className="font-mono text-[9px] font-bold px-1.5 py-0.2 rounded bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300">
@@ -1814,9 +1861,9 @@ export default function AdminQuestionsPage() {
                         onChange={(e) => setFormDifficulty(e.target.value as any)}
                         className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-950 focus:outline-none focus:border-cyan-500"
                       >
-                        <option value="EXAM_STANDARD">Exam Standard</option>
-                        <option value="STANDARD">Standard</option>
-                        <option value="ADVANCED">Advanced</option>
+                        <option value="STANDARD">Standard (Practice Starting Level)</option>
+                        <option value="EXAM_STANDARD">Exam Standard (Progressive Practice)</option>
+                        <option value="ADVANCED">Advanced / SACAA Level (Practice + Mock Exams)</option>
                       </select>
                     </div>
                   </div>

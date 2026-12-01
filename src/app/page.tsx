@@ -9,6 +9,11 @@ import { UnansweredWarningModal } from "@/components/exam/UnansweredWarningModal
 import { SUBJECTS } from "@/lib/data/subjects";
 import { QuestionBankManager } from "@/lib/questionBank";
 import { shuffleQuestionsWithOptions, selectBalancedMockQuestions, TIMED_MOCK_MAX_QUESTIONS } from "@/lib/utils";
+import {
+  getPracticeEligibleQuestions,
+  getMockExamEligibleQuestions,
+  orderQuestionsForProgressivePractice,
+} from "@/lib/practiceProgression";
 import { Question, SubjectCode } from "@/types";
 import { 
   RotateCw, 
@@ -38,12 +43,10 @@ const filterQuestionsForMode = (
   mode: "PRACTICE" | "MOCK",
   subjectCode?: SubjectCode
 ): Question[] => {
-  const modeMatched = approvedQuestions.filter((q) => {
-    if (mode === "PRACTICE") {
-      return !q.question_type || q.question_type === "PRACTICE" || q.question_type === "BOTH";
-    }
-    return !q.question_type || q.question_type === "MOCK" || q.question_type === "BOTH";
-  });
+  const modeMatched =
+    mode === "PRACTICE"
+      ? getPracticeEligibleQuestions(approvedQuestions)
+      : getMockExamEligibleQuestions(approvedQuestions);
 
   const subjectMatched = subjectCode
     ? modeMatched.filter((q) => q.subject_code === subjectCode)
@@ -53,7 +56,7 @@ const filterQuestionsForMode = (
     return selectBalancedMockQuestions(subjectMatched, TIMED_MOCK_MAX_QUESTIONS);
   }
 
-  return shuffleQuestionsWithOptions(subjectMatched);
+  return orderQuestionsForProgressivePractice(subjectMatched);
 };
 
 export default function HomePage() {
@@ -187,12 +190,8 @@ export default function HomePage() {
     return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
   };
 
-  const practicePoolTotal = approvedQuestions.filter(
-    (q) => !q.question_type || q.question_type === "PRACTICE" || q.question_type === "BOTH"
-  ).length;
-  const mockPoolTotal = approvedQuestions.filter(
-    (q) => !q.question_type || q.question_type === "MOCK" || q.question_type === "BOTH"
-  ).length;
+  const practicePoolTotal = getPracticeEligibleQuestions(approvedQuestions).length;
+  const mockPoolTotal = getMockExamEligibleQuestions(approvedQuestions).length;
 
   const getSubjectName = (code?: SubjectCode) =>
     SUBJECTS.find((s) => s.code === code)?.name || code || "SACAA PPL(H)";

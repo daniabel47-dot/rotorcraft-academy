@@ -16,6 +16,7 @@ import { TelemetryManager } from "@/lib/telemetry";
 import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
 import { ProfileManager } from "@/lib/profileManager";
 import { selectBalancedMockQuestions, TIMED_MOCK_MAX_QUESTIONS } from "@/lib/utils";
+import { getMockExamEligibleQuestions } from "@/lib/practiceProgression";
 import { 
   Clock, 
   ShieldAlert, 
@@ -80,15 +81,13 @@ function MockExamContent() {
 
   const activeSubjectObj = visibleSubjects.find((s) => s.code === selectedSubject) || visibleSubjects[0] || SUBJECTS[0];
 
-  // Questions for mock exam
+  // Questions for mock exam (STRICTLY Advanced-level SACAA questions only)
   const [examQuestions, setExamQuestions] = useState<Question[]>([]);
   const [approvedMockQuestions, setApprovedMockQuestions] = useState<Question[]>([]);
 
   React.useEffect(() => {
     const sync = () => {
-      const approved = QuestionBankManager.getAllQuestions().filter(
-        (q) => !q.question_type || q.question_type === "MOCK" || q.question_type === "BOTH"
-      );
+      const approved = getMockExamEligibleQuestions(QuestionBankManager.getAllQuestions());
       setApprovedMockQuestions(approved);
     };
     QuestionBankManager.fetchQuestionsFromServer().then(sync);
@@ -108,13 +107,11 @@ function MockExamContent() {
   const isSubmittingRef = useRef<boolean>(false);
 
   const handleStartExam = () => {
-    const all = QuestionBankManager.getAllQuestions().filter(
-      (q) => !q.question_type || q.question_type === "MOCK" || q.question_type === "BOTH"
-    );
+    const all = getMockExamEligibleQuestions(QuestionBankManager.getAllQuestions());
     const subjectMatches = all.filter((q) => q.subject_code === selectedSubject);
     if (subjectMatches.length === 0) {
       alert(
-        `No approved Timed SACAA Mock questions have been published for ${activeSubjectObj.name} yet. Please check back once your administrator approves and publishes mock exam questions for this subject.`
+        `No approved Advanced-level (SACAA Level) questions have been published for ${activeSubjectObj.name} yet. Mock Exams exclusively include Advanced-level questions — please check back once your administrator approves and publishes Advanced questions for this subject.`
       );
       return;
     }
@@ -349,9 +346,13 @@ function MockExamContent() {
     return (
       <div className="max-w-3xl mx-auto py-8 animate-fadeIn">
         <div className="bg-canvas-pure rounded-2xl border border-canvas-border shadow-card p-8">
-          <div className="flex items-center gap-2 mb-2">
+          <div className="flex flex-wrap items-center gap-2 mb-2">
             <span className="font-mono text-xs font-bold px-2.5 py-0.5 rounded bg-indigo-900 text-cyan-400 uppercase">
               SACAA Exam Simulator
+            </span>
+            <span className="text-xs text-slate-400">•</span>
+            <span className="text-xs font-semibold text-violet-700 dark:text-violet-300">
+              Advanced-Level Questions Only
             </span>
             <span className="text-xs text-slate-400">•</span>
             <span className="text-xs font-semibold text-emerald-600">Strict CAA Regulatory Replica</span>
@@ -361,7 +362,7 @@ function MockExamContent() {
             Official Timed Mock Examination
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mb-8 leading-relaxed">
-            This simulator enforces official SACAA examination timing, question volume, navigation rules, and the strict 75% pass mark threshold. Rationales and RAG Ground Tutor assistance are disabled during the test.
+            This simulator draws exclusively from approved <strong>Advanced (SACAA Level)</strong> questions and enforces official SACAA examination timing, question volume, navigation rules, and the strict 75% pass mark threshold. Rationales and RAG Ground Tutor assistance are disabled during the test.
           </p>
 
           {/* Select Subject */}
@@ -387,7 +388,7 @@ function MockExamContent() {
                         {s.code}
                       </span>
                       <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                        {liveCount} Live Qs • {s.timeLimitMinutes} min
+                        {liveCount} Advanced Qs • {s.timeLimitMinutes} min
                       </span>
                     </div>
                     <div className="text-xs font-bold text-indigo-950 dark:text-white">{s.name}</div>
@@ -403,6 +404,10 @@ function MockExamContent() {
               Examination Protocol Checklist:
             </h4>
             <ul className="space-y-1.5 text-slate-700 dark:text-slate-300">
+              <li className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                <span>Difficulty Standard: <strong>Advanced (SACAA Level) questions only</strong> — Standard &amp; Exam Standard questions are reserved for Practice Mode</span>
+              </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
                 <span>Exam Size: <strong>{TIMED_MOCK_MAX_QUESTIONS} questions maximum</strong>, evenly spread across all chapters &amp; subtopics and freshly shuffled every attempt</span>

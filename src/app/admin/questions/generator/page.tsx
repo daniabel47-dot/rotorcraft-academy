@@ -593,7 +593,10 @@ export default function AdminQuestionGeneratorPage() {
                 type="button"
                 disabled={isSelectedOptional}
                 onClick={() => {
-                  if (!isSelectedOptional) setQuestionType("MOCK");
+                  if (!isSelectedOptional) {
+                    setQuestionType("MOCK");
+                    setDifficulty("ADVANCED");
+                  }
                 }}
                 className={`p-4 rounded-xl border-2 text-left transition-all ${
                   isSelectedOptional
@@ -609,13 +612,13 @@ export default function AdminQuestionGeneratorPage() {
                     Timed SACAA Mock Questions
                   </span>
                   <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-900 text-cyan-300">
-                    {isSelectedOptional ? "SACAA ONLY" : "HIGH RIGOR"}
+                    {isSelectedOptional ? "SACAA ONLY" : "ADVANCED ONLY"}
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
                   {isSelectedOptional
                     ? "Optional subjects are Practice Mode & RAG Ground Tutor only (excluded from Timed Mock Exams, Readiness % & SACAA Sign-Off)."
-                    : "Official SACAA exam style: strict 1-sentence stems, zero bracketed hints, and tight options separated by exact technicalities."}
+                    : "Official SACAA exam style (Advanced level only): strict 1-sentence stems, zero bracketed hints, and tight options. Used in Timed Mock Exams and SACAA Level Practice."}
                 </p>
               </button>
             </div>
@@ -664,20 +667,23 @@ export default function AdminQuestionGeneratorPage() {
                 3. Difficulty Standard
               </label>
               <select
-                value={difficulty}
+                value={questionType === "MOCK" ? "ADVANCED" : difficulty}
+                disabled={questionType === "MOCK"}
                 onChange={(e) => setDifficulty(e.target.value as any)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-white bg-slate-50 dark:bg-slate-800 focus:outline-none focus:border-cyan-500"
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-white bg-slate-50 dark:bg-slate-800 focus:outline-none focus:border-cyan-500 disabled:opacity-75 disabled:cursor-not-allowed"
               >
-                <option value="STANDARD">STANDARD (Foundational — Core Concepts)</option>
-                <option value="EXAM_STANDARD">EXAM_STANDARD (SACAA 75% Exam Standard)</option>
-                <option value="ADVANCED">ADVANCED (Multi-Variable &amp; Edge-Case Mastery)</option>
+                <option value="STANDARD">STANDARD (Foundational — Practice Starting Level)</option>
+                <option value="EXAM_STANDARD">EXAM_STANDARD (SACAA 75% Exam Standard — Progressive Practice)</option>
+                <option value="ADVANCED">ADVANCED (SACAA Level — Practice &amp; Timed Mock Exams)</option>
               </select>
               <p className="mt-1.5 text-[10px] leading-snug text-slate-500 dark:text-slate-400">
-                {difficulty === "STANDARD"
-                  ? "Direct 1-sentence stems testing single core definitions & rules with clearly distinct options."
+                {questionType === "MOCK"
+                  ? "Locked to ADVANCED: Timed Mock Exams exclusively include Advanced (SACAA Level) questions. Students can also practice these in SACAA Level Practice Mode."
+                  : difficulty === "STANDARD"
+                  ? "Direct 1-sentence stems testing core definitions & rules. Students start here in Practice Mode."
                   : difficulty === "ADVANCED"
-                  ? "Multi-variable flight scenarios, regulatory exceptions & boundary limits with near-identical expert distractors."
-                  : "Exam-authentic SACAA application stems testing exact limits, numbers & tight exam distractors."}
+                  ? "Multi-variable flight scenarios, regulatory exceptions & boundary limits. Included in SACAA Level Practice and Timed Mock Exams."
+                  : "Exam-authentic SACAA application stems testing exact limits & numbers. Unlocked automatically as students excel on Standard."}
               </p>
             </div>
 
@@ -1135,19 +1141,24 @@ export default function AdminQuestionGeneratorPage() {
                           </label>
                           <select
                             value={q.question_type || "PRACTICE"}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              const nextType = e.target.value as QuestionModeType;
                               updateQueueItem(q.question_id, (prev) => ({
                                 ...prev,
                                 question: {
                                   ...prev.question,
-                                  question_type: e.target.value as QuestionModeType,
+                                  question_type: nextType,
+                                  difficulty_level:
+                                    nextType === "MOCK"
+                                      ? "ADVANCED"
+                                      : prev.question.difficulty_level,
                                 },
-                              }))
-                            }
+                              }));
+                            }}
                             className="w-full px-2 py-2 rounded-lg border border-slate-300 text-xs"
                           >
                             <option value="PRACTICE">PRACTICE</option>
-                            <option value="MOCK">MOCK</option>
+                            <option value="MOCK">MOCK (Advanced Only)</option>
                             <option value="BOTH">BOTH</option>
                           </select>
                         </div>
@@ -1157,7 +1168,8 @@ export default function AdminQuestionGeneratorPage() {
                             Difficulty
                           </label>
                           <select
-                            value={q.difficulty_level}
+                            value={q.question_type === "MOCK" ? "ADVANCED" : q.difficulty_level}
+                            disabled={q.question_type === "MOCK"}
                             onChange={(e) =>
                               updateQueueItem(q.question_id, (prev) => ({
                                 ...prev,
@@ -1167,7 +1179,7 @@ export default function AdminQuestionGeneratorPage() {
                                 },
                               }))
                             }
-                            className="w-full px-2 py-2 rounded-lg border border-slate-300 text-xs"
+                            className="w-full px-2 py-2 rounded-lg border border-slate-300 text-xs disabled:opacity-75 disabled:cursor-not-allowed"
                           >
                             <option value="STANDARD">STANDARD</option>
                             <option value="EXAM_STANDARD">EXAM_STANDARD</option>

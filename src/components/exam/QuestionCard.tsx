@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Question, QuestionOption } from "@/types";
+import { DIFFICULTY_TIER_META, normalizeQuestionDifficulty } from "@/lib/practiceProgression";
 import { 
   CheckCircle2, 
   XCircle, 
@@ -46,6 +47,14 @@ export function QuestionCard({
 }: QuestionCardProps) {
   const hasSelected = !!selectedOptionId;
   const showFeedback = showImmediateFeedback && isSubmitted;
+  const difficultyTier = normalizeQuestionDifficulty(question);
+  const difficultyMeta = DIFFICULTY_TIER_META[difficultyTier];
+  const difficultyBadgeClass =
+    difficultyTier === "ADVANCED"
+      ? "bg-violet-100 dark:bg-violet-950/60 text-violet-900 dark:text-violet-200 border-violet-300 dark:border-violet-700"
+      : difficultyTier === "STANDARD"
+      ? "bg-sky-100 dark:bg-sky-950/60 text-sky-900 dark:text-sky-200 border-sky-300 dark:border-sky-700"
+      : "bg-indigo-100 dark:bg-indigo-950/60 text-indigo-900 dark:text-indigo-200 border-indigo-300 dark:border-indigo-700";
 
   // Selected option details
   const selectedOption = question.options.find((o) => o.option_id === selectedOptionId);
@@ -104,11 +113,16 @@ export function QuestionCard({
         </div>
       </div>
 
-      {/* Subtopic Pill */}
-      <div className="mb-3">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-indigo-900 bg-indigo-50 border border-indigo-100 px-2.5 py-0.5 rounded-md">
-          <BookOpen className="w-3 h-3 text-cyan-600" />
+      {/* Subtopic & Difficulty Tier Pills */}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-indigo-900 dark:text-indigo-200 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-100 dark:border-indigo-800 px-2.5 py-0.5 rounded-md">
+          <BookOpen className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
           {question.sub_topic_name}
+        </span>
+        <span
+          className={`inline-flex items-center gap-1 text-[10px] font-mono font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md border ${difficultyBadgeClass}`}
+        >
+          {difficultyMeta.badgeLabel}
         </span>
       </div>
 

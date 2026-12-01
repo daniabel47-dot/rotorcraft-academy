@@ -35,6 +35,12 @@ interface ExamResultProps {
   onExit?: () => void;
   isTimeExpired?: boolean;
   answeredCount?: number;
+  nextTierAction?: {
+    label: string;
+    description?: string;
+    onClick?: () => void;
+    href?: string;
+  };
 }
 
 export function ExamResultModal({
@@ -53,6 +59,7 @@ export function ExamResultModal({
   onExit,
   isTimeExpired = false,
   answeredCount,
+  nextTierAction,
 }: ExamResultProps) {
   if (!isOpen) return null;
 
@@ -239,6 +246,41 @@ export function ExamResultModal({
                 );
               })}
             </div>
+          </div>
+        )}
+
+        {/* Next-Level Progression Callout (when passed) */}
+        {passed && nextTierAction && (
+          <div className="my-5 p-4 rounded-xl bg-gradient-to-r from-emerald-50 to-cyan-50 dark:from-emerald-950/50 dark:to-cyan-950/40 border border-emerald-300 dark:border-emerald-700 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="text-xs">
+              <div className="font-bold text-emerald-950 dark:text-emerald-200 flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+                <span>Ready for the Next Level!</span>
+              </div>
+              {nextTierAction.description && (
+                <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
+                  {nextTierAction.description}
+                </p>
+              )}
+            </div>
+            {nextTierAction.href ? (
+              <Link
+                href={nextTierAction.href}
+                className="w-full sm:w-auto flex-shrink-0 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-sm"
+              >
+                <span>{nextTierAction.label}</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={nextTierAction.onClick}
+                className="w-full sm:w-auto flex-shrink-0 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-sm cursor-pointer"
+              >
+                <span>{nextTierAction.label}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            )}
           </div>
         )}
 
