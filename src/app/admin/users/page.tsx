@@ -264,7 +264,7 @@ export default function AdminUsersPage() {
     if (targetStatus === "ACTIVE") {
       setStatusReason("");
     } else if (targetStatus === "PAUSED") {
-      setStatusReason(user.statusReason || "Cadet requested temporary study freeze / aeromedical review");
+      setStatusReason(user.statusReason || "Student requested temporary study freeze / aeromedical review");
     } else {
       setStatusReason(user.statusReason || "Account subscription past due / pending SACAA flight school audit");
     }
@@ -773,7 +773,7 @@ export default function AdminUsersPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-bold text-xs text-slate-900 dark:text-white">{req.name}</span>
                       <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                        {req.role === "ATO_MANAGER" ? "ATO FLIGHT SCHOOL" : "CADET"}
+                        {req.role === "ATO_MANAGER" ? "ATO FLIGHT SCHOOL" : "STUDENT"}
                       </span>
                       <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-red-100 dark:bg-red-950 text-red-800 dark:text-red-300 border border-red-300 dark:border-red-700">
                         {req.status === "REVOKED" ? "ACCESS REVOKED" : req.status === "SUSPENDED" ? "SUSPENDED" : "PASS EXPIRED"}
@@ -1065,7 +1065,7 @@ export default function AdminUsersPage() {
                     <Users className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
                     <p className="font-semibold text-slate-700 dark:text-slate-300 text-sm">
                       {roleFilter === "STUDENT"
-                        ? "No student cadets enrolled yet."
+                        ? "No students enrolled yet."
                         : roleFilter === "ATO_MANAGER"
                         ? "No ATO flight schools registered yet."
                         : roleFilter === "ADMIN"
@@ -1133,7 +1133,7 @@ export default function AdminUsersPage() {
                               )}
                               {user.role === "STUDENT" && (
                                 <span className="font-mono text-[9px] font-bold px-1.5 py-0.2 rounded bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                                  PPL(H) CADET
+                                  PPL(H) STUDENT
                                 </span>
                               )}
                               {user.role !== "STUDENT" && (
@@ -1219,7 +1219,7 @@ export default function AdminUsersPage() {
                         )}
                         {user.role === "ATO_MANAGER" && (
                           <div className="text-[10px] text-cyan-700 dark:text-cyan-400 font-mono font-bold mt-1">
-                            Seats: {user.student_seat_limit || 10} Cadets • {user.ato_seat_limit || 20} ATOs
+                            Seats: {user.student_seat_limit || 10} Students • {user.ato_seat_limit || 20} ATOs
                           </div>
                         )}
                         {user.seat_increase_status === "PENDING" && (
@@ -1488,17 +1488,17 @@ export default function AdminUsersPage() {
                       <>
                         <button
                           type="button"
-                          onClick={() => setStatusReason("Cadet requested temporary study freeze during flight training block")}
+                          onClick={() => setStatusReason("Student requested temporary study freeze during flight training block")}
                           className="text-left p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] text-slate-700 dark:text-slate-300 transition-colors"
                         >
-                          • Cadet requested temporary study freeze during flight training block
+                          • Student requested temporary study freeze during flight training block
                         </button>
                         <button
                           type="button"
-                          onClick={() => setStatusReason("Cadet taking temporary medical leave during SPL renewal")}
+                          onClick={() => setStatusReason("Student taking temporary medical leave during SPL renewal")}
                           className="text-left p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] text-slate-700 dark:text-slate-300 transition-colors"
                         >
-                          • Cadet taking temporary medical leave during SPL renewal
+                          • Student taking temporary medical leave during SPL renewal
                         </button>
                         <button
                           type="button"
@@ -1712,7 +1712,7 @@ export default function AdminUsersPage() {
                         ? "border-red-500 ring-1 ring-red-500 bg-red-50/20"
                         : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
                     } text-slate-900 dark:text-slate-100 text-xs focus:ring-2 focus:ring-cyan-500`}
-                    placeholder="cadet@rotorcraft.co.za"
+                    placeholder="student@rotorcraft.co.za"
                   />
                 </div>
               </div>
@@ -1886,13 +1886,13 @@ export default function AdminUsersPage() {
                     User Provisioning Permission <span className="text-rose-500">*</span>
                   </label>
                   <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-cyan-400">
-                    {editingUser.role === "ADMIN" ? "ADMIN PERMISSION" : editingUser.role === "ATO_MANAGER" ? "ATO PERMISSION" : "CADET PERMISSION"}
+                    {editingUser.role === "ADMIN" ? "ADMIN PERMISSION" : editingUser.role === "ATO_MANAGER" ? "ATO PERMISSION" : "STUDENT PERMISSION"}
                   </span>
                 </div>
 
                 {editingUser.role === "STUDENT" ? (
                   <p className="text-xs text-slate-500 dark:text-slate-400 font-medium py-1">
-                    Not applicable for Student Cadets (Cadets cannot add users).
+                    Not applicable for Students (Students cannot add users).
                   </p>
                 ) : (
                   <>
@@ -1930,8 +1930,8 @@ export default function AdminUsersPage() {
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
                       {editingUser.role === "ATO_MANAGER" ? (
                         editingUser.canAddUsers !== false
-                          ? "Authorized: This ATO instructor can enroll and provision new PPL(H) student cadets."
-                          : "Restricted: This ATO cannot add students/cadets. The student enrollment form will be completely inaccessible."
+                          ? "Authorized: This ATO instructor can enroll and provision new PPL(H) students."
+                          : "Restricted: This ATO cannot add students. The student enrollment form will be completely inaccessible."
                       ) : editingUser.role === "ADMIN" ? (
                         editingUser.canAddUsers !== false
                           ? "Authorized: This Admin can create and provision any platform role (other Admins, ATOs, and Students)."

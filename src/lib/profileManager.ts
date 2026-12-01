@@ -79,7 +79,7 @@ export class ProfileManager {
       AdminNotificationManager.addNotification({
         type: "PASS_EXPIRED",
         title: `Pass Expired: ${current.name}`,
-        message: `Cadet ${current.name} (${current.email}) reached 0 days remaining on ground school pass. Access automatically paused. ATO renewal required.`,
+        message: `Student ${current.name} (${current.email}) reached 0 days remaining on ground school pass. Access automatically paused. ATO renewal required.`,
         timestamp: new Date().toISOString(),
         userId: current.id,
         userName: current.name,

@@ -279,7 +279,7 @@ export class UserManager {
           const targetSchool = targetAto.flightSchool || targetAto.ato_name || "";
           const userSchool = u.flightSchool || u.ato_name || "";
           if (this.isSchoolMatch(targetSchool, userSchool) || (targetAto.ato_id && u.ato_id === targetAto.ato_id)) {
-            // Independent self-registered candidate: Only include if cadet approved access!
+            // Independent self-registered candidate: Only include if student approved access!
             if (u.isIndependentStudent || (u.role === "STUDENT" && !u.createdBy && !this.isDemoUser(u))) {
               return u.ato_access_status === "APPROVED";
             }
@@ -573,7 +573,7 @@ export class UserManager {
     const student = this.getUserById(studentId);
     if (!student) return null;
 
-    const finalReason = reason?.trim() || "Seat request declined by flight school. Seat capacity may be full or cadet enrollment unconfirmed.";
+    const finalReason = reason?.trim() || "Seat request declined by flight school. Seat capacity may be full or student enrollment unconfirmed.";
     const updated = this.updateUser(studentId, {
       seat_request_status: "REJECTED",
       seat_rejected_reason: finalReason,
@@ -678,7 +678,7 @@ export class UserManager {
       const actorUser = typeof actor === "string" ? this.getUserById(actor) : actor;
       if (actorUser && !this.canUserAddUsers(actorUser)) {
         if (actorUser.role === "ATO_MANAGER") {
-          throw new Error("Access Denied: Your ATO account does not have 'Can add users' permission and cannot add students/cadets or staff.");
+          throw new Error("Access Denied: Your ATO account does not have 'Can add users' permission and cannot add students or staff.");
         }
         if (actorUser.role === "ADMIN") {
           throw new Error("Access Denied: Your administrator account does not have 'Can add users' permission and cannot create users.");
@@ -932,8 +932,8 @@ export class UserManager {
       const { AdminNotificationManager } = require("./adminNotifications");
       AdminNotificationManager.addNotification({
         type: "EXTENSION_REQUEST",
-        title: `${updatedUser.role === "ATO_MANAGER" ? "ATO Flight School" : "Cadet"} Extension Request: ${updatedUser.name}`,
-        message: `${updatedUser.role === "ATO_MANAGER" ? "Flight School" : "Cadet"} ${updatedUser.name} requested +${requestedDays} days account extension. Reason: "${reason.trim()}"`,
+        title: `${updatedUser.role === "ATO_MANAGER" ? "ATO Flight School" : "Student"} Extension Request: ${updatedUser.name}`,
+        message: `${updatedUser.role === "ATO_MANAGER" ? "Flight School" : "Student"} ${updatedUser.name} requested +${requestedDays} days account extension. Reason: "${reason.trim()}"`,
         timestamp: new Date().toISOString(),
         userId: updatedUser.id,
         userName: updatedUser.name,
@@ -1032,7 +1032,7 @@ export class UserManager {
     const studentSeatsTotal = ato?.student_seat_limit || 10;
     const atoSeatsTotal = ato?.ato_seat_limit || 20;
 
-    // Enrolled student cadets belonging strictly to this flight school account
+    // Enrolled students belonging strictly to this flight school account
     const enrolledStudents = this.getStudentsForAto(ato);
 
     // Other ATO managers / instructors for this flight school

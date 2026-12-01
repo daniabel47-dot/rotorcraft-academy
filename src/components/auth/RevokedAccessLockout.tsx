@@ -83,7 +83,7 @@ export function RevokedAccessLockout({
     setIsSubmitting(true);
 
     try {
-      const defaultNote = reason.trim() || `${role === "ATO_MANAGER" ? "Flight School ATO" : "Cadet"} requesting +${selectedDays} days ground school account extension and access reinstatement.`;
+      const defaultNote = reason.trim() || `${role === "ATO_MANAGER" ? "Flight School ATO" : "Student"} requesting +${selectedDays} days ground school account extension and access reinstatement.`;
       const updated = UserManager.requestAccountExtension(currentUser.id, selectedDays, defaultNote);
       if (updated) {
         setCurrentUser(updated);
@@ -120,7 +120,7 @@ export function RevokedAccessLockout({
                 Access Revoked • Account Locked
               </div>
               <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white">
-                {role === "ATO_MANAGER" ? "Flight School (ATO) Access Revoked" : "Cadet Ground School Access Revoked"}
+                {role === "ATO_MANAGER" ? "Flight School (ATO) Access Revoked" : "Student Ground School Access Revoked"}
               </h1>
               <p className="text-xs sm:text-sm text-red-100 mt-1 leading-relaxed">
                 SACAA CAR Part 61.02 Ground School preparation system access has been suspended.
@@ -145,7 +145,7 @@ export function RevokedAccessLockout({
               <div className="flex items-center gap-2">
                 <span className="font-black text-sm text-slate-900 dark:text-white">{currentUser.name}</span>
                 <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-950/80 text-red-800 dark:text-red-300 border border-red-300 dark:border-red-800">
-                  {role === "ATO_MANAGER" ? "ATO FLIGHT SCHOOL" : "CADET"}
+                  {role === "ATO_MANAGER" ? "ATO FLIGHT SCHOOL" : "STUDENT"}
                 </span>
               </div>
               <span className="text-xs font-mono text-slate-500 dark:text-slate-400">{currentUser.email}</span>

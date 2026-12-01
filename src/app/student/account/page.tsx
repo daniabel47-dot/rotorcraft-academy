@@ -106,7 +106,7 @@ export default function StudentAccountPage() {
     e.preventDefault();
 
     if (profile.role === "ADMIN") {
-      // Admins only save personal info, never cadet pilot fields
+      // Admins only save personal info, never student pilot fields
       const updated = ProfileManager.saveProfile({
         name,
         email,
@@ -174,10 +174,10 @@ export default function StudentAccountPage() {
                 <span className="text-xs text-cyan-300 font-semibold">• Platform Operations Account</span>
               </div>
               <h2 className="text-base font-black text-white mt-1">
-                You are currently viewing the Cadet Portal as an Administrator ({profile.name})
+                You are currently viewing the Student Portal as an Administrator ({profile.name})
               </h2>
               <p className="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
-                Cadet credentials (SACAA SPL License number, logged flight training hours, training aircraft endorsements, and ground theory study targets) do not apply to administrator accounts. Manage administrator settings below.
+                Student credentials (SACAA SPL License number, logged flight training hours, training aircraft endorsements, and ground theory study targets) do not apply to administrator accounts. Manage administrator settings below.
               </p>
             </div>
           </div>
@@ -207,7 +207,7 @@ export default function StudentAccountPage() {
                 Flight School Supervision Account ({profile.name})
               </div>
               <p className="text-xs text-slate-300 mt-1 max-w-2xl">
-                Flight school seat allocations, cadet cohort rosters, and ATO operations are managed in your ATO Supervision Portal.
+                Flight school seat allocations, student cohort rosters, and ATO operations are managed in your ATO Supervision Portal.
               </p>
             </div>
           </div>
@@ -237,7 +237,7 @@ export default function StudentAccountPage() {
             </span>
           </div>
           <h1 className="text-2xl font-black text-indigo-950 tracking-tight">
-            {isAdmin ? "Administrator Session Profile" : isAtoManager ? "Flight Instructor Profile" : "Cadet Profile & Operations Settings"}
+            {isAdmin ? "Administrator Session Profile" : isAtoManager ? "Flight Instructor Profile" : "Student Profile & Operations Settings"}
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
             {isAdmin 
@@ -409,7 +409,7 @@ export default function StudentAccountPage() {
                 )}
               </div>
 
-              {/* Admin vs Cadet distinction for Field 4 */}
+              {/* Admin vs Student distinction for Field 4 */}
               {isAdmin ? (
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
@@ -452,7 +452,7 @@ export default function StudentAccountPage() {
             </div>
           </div>
 
-          {/* Section 2: Aviation Academy & Flight Endorsements (Cadets) vs Operations Authority (Admins) */}
+          {/* Section 2: Aviation Academy & Flight Endorsements (Students) vs Operations Authority (Admins) */}
           {isAdmin ? (
             <div className="space-y-4 pt-4 border-t border-canvas-border">
               <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-2">
@@ -472,7 +472,7 @@ export default function StudentAccountPage() {
                   </div>
                 </div>
                 <p className="text-[11px] text-slate-600 leading-relaxed pt-2 border-t border-indigo-100">
-                  Cadet training criteria (SPL licenses, dual/solo logged flight hours, and helicopter type endorsements) do not apply to administrator profiles. To manage administrator passwords, security, and system configuration, use Administrator Settings.
+                  Student training criteria (SPL licenses, dual/solo logged flight hours, and helicopter type endorsements) do not apply to administrator profiles. To manage administrator passwords, security, and system configuration, use Administrator Settings.
                 </p>
                 <div className="pt-1">
                   <Link
@@ -892,7 +892,7 @@ export default function StudentAccountPage() {
           <div className="p-4 rounded-xl bg-indigo-50/60 border border-indigo-100 text-xs text-indigo-950 leading-relaxed">
             <p className="font-semibold mb-1 flex items-center gap-2">
               <Lock className="w-4 h-4 text-cyan-600" />
-              <span>Single-Cadet Concurrent Session Protection Active (PRD 3.3)</span>
+              <span>Single-Student Concurrent Session Protection Active (PRD 3.3)</span>
             </p>
             <p className="text-slate-600">
               In accordance with SACAA ATO audit requirements, each student pass is strictly bound to one active test session. Simultaneous logins from multiple devices are blocked to protect exam integrity.

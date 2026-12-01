@@ -149,7 +149,7 @@ export function AdminNotificationBell() {
     setOpenExtendMenuId(null);
 
     // 4. Show success feedback banner
-    setToastNotification(`Pass extended by ${durationLabel} (+${days}d) for ${notif.userName || "Cadet"}. Account status restored to ACTIVE.`);
+    setToastNotification(`Pass extended by ${durationLabel} (+${days}d) for ${notif.userName || "Student"}. Account status restored to ACTIVE.`);
     setTimeout(() => setToastNotification(null), 4000);
   };
 
@@ -319,7 +319,7 @@ export function AdminNotificationBell() {
 
                     {notif.reason && (
                       <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[11px] text-amber-950 dark:text-amber-200 italic">
-                        Cadet Reason: &ldquo;{notif.reason}&rdquo;
+                        Student Reason: &ldquo;{notif.reason}&rdquo;
                       </div>
                     )}
 
@@ -385,7 +385,7 @@ export function AdminNotificationBell() {
                             type="button"
                             onClick={(e) => handleApplyExtension(notif, notif.requestedDays!, notif.requestedPeriod || `${notif.requestedDays}d`, e)}
                             className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold transition-all cursor-pointer flex items-center gap-1 shadow-xs"
-                            title={`Approve cadet request for ${notif.requestedPeriod || `+${notif.requestedDays} days`}`}
+                            title={`Approve student request for ${notif.requestedPeriod || `+${notif.requestedDays} days`}`}
                           >
                             <Check className="w-3 h-3 stroke-[3]" />
                             <span>Approve (+{notif.requestedDays}d)</span>

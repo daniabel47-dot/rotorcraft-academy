@@ -66,11 +66,10 @@ export function FlagQuestionModal({
   };
 
   return (
-    <ModalPortal>
-      <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
-        <div className="bg-white dark:bg-slate-900 border border-canvas-border dark:border-slate-800 rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col my-auto">
-          {/* Header */}
-          <div className="p-6 border-b border-canvas-border dark:border-slate-800 flex items-center justify-between bg-amber-50/50 dark:bg-amber-950/20">
+    <ModalPortal isOpen={isOpen} onClose={onClose} maxWidth="max-w-lg">
+      <div className="relative overflow-hidden flex flex-col">
+        {/* Header */}
+        <div className="p-6 border-b border-canvas-border dark:border-slate-800 flex items-center justify-between bg-amber-50/50 dark:bg-amber-950/20">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center border border-amber-500/20">
                 <Bookmark className="w-5 h-5 fill-amber-500 text-amber-600 dark:text-amber-400" />
@@ -199,7 +198,6 @@ export function FlagQuestionModal({
             </div>
           </form>
         </div>
-      </div>
     </ModalPortal>
   );
 }

@@ -107,7 +107,7 @@ export default function AtoProgramPage() {
 
   const bundles = [
     {
-      name: "Cadet Cohort Pass",
+      name: "Student Cohort Pass",
       seats: "10 Student Seats",
       initialSeats: 10,
       pricePerSeat: 1450,
@@ -117,7 +117,7 @@ export default function AtoProgramPage() {
         "Full access to 8 SACAA PPL(H) subjects",
         "Dedicated ATO CFI Dashboard",
         "Automated Ground Readiness PDF Sign-Offs",
-        "Direct RAG Ground Tutor for all cadets",
+        "Direct RAG Ground Tutor for all students",
         "Cohort Average Pass Tracking",
       ],
       popular: false,
@@ -130,7 +130,7 @@ export default function AtoProgramPage() {
       price: "R 32,500",
       validity: "12 Months Pool Validity",
       features: [
-        "Everything in Cadet Cohort",
+        "Everything in Student Cohort",
         "Custom Flight School Branding on Certificates",
         "Instructor Performance Analytics by Subject",
         "Priority Customer & Syllabus Support",
@@ -169,7 +169,7 @@ export default function AtoProgramPage() {
             <span>Approved Training Organization (ATO) Partnership</span>
           </div>
           <h1 className="text-3xl sm:text-5xl font-black text-indigo-950 dark:text-white tracking-tight">
-            Certify Your Helicopter Cadets with Complete Confidence
+            Certify Your Helicopter Students with Complete Confidence
           </h1>
           <p className="mt-4 text-slate-600 dark:text-slate-300 text-sm sm:text-base leading-relaxed">
             Eliminate exam failures and ground school guesswork. Equip your helicopter flight academy with real-time student cohort monitoring and one-click SACAA CAR 61.02 Ground Theory Clearance Reports.
@@ -206,7 +206,7 @@ export default function AtoProgramPage() {
             </div>
             <h3 className="font-bold text-indigo-950 dark:text-white text-base mb-2">Automated CAA Clearance PDF</h3>
             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              When a cadet consistently achieves ≥ 75% on mock exams, the system automatically activates official SACAA Ground Theory Clearance sign-off reports ready for instructor signature.
+              When a student consistently achieves ≥ 75% on mock exams, the system automatically activates official SACAA Ground Theory Clearance sign-off reports ready for instructor signature.
             </p>
           </div>
 
@@ -325,7 +325,7 @@ export default function AtoProgramPage() {
             {/* Mock Analytics Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
               <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-                <span className="text-[10px] uppercase font-bold text-slate-500 block mb-0.5">Enrolled Cadets</span>
+                <span className="text-[10px] uppercase font-bold text-slate-500 block mb-0.5">Enrolled Students</span>
                 <span className="text-2xl font-black font-mono text-indigo-950 dark:text-white">4 / 10</span>
                 <span className="text-[10px] text-cyan-700 dark:text-cyan-400 font-semibold block mt-0.5">6 Seats Available</span>
               </div>
@@ -349,7 +349,7 @@ export default function AtoProgramPage() {
             {/* Mock Roster List */}
             <div className="space-y-3 mb-6">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                Simulated Cadet Roster & Sign-Offs (Demo)
+                Simulated Student Roster & Sign-Offs (Demo)
               </h4>
 
               <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden text-xs">
@@ -360,7 +360,7 @@ export default function AtoProgramPage() {
                       <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800">CLEARED ≥ 75%</span>
                     </div>
                     <div className="text-[11px] text-slate-500 font-mono mt-0.5">
-                      cadet@rotorcraft.co.za • 14 Mocks Logged • 42.5 Study Hrs • Avg: 78.5%
+                      student@rotorcraft.co.za • 14 Mocks Logged • 42.5 Study Hrs • Avg: 78.5%
                     </div>
                   </div>
                   <span className="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold text-xs">
@@ -441,7 +441,7 @@ export default function AtoProgramPage() {
                 </div>
                 <div>
                   <h3 className="font-bold text-base text-slate-900 dark:text-white">
-                    Provision ATO Cadet Seats
+                    Provision ATO Student Seats
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">
                     Tier: {seatCheckoutPlan.tierName}
@@ -463,7 +463,7 @@ export default function AtoProgramPage() {
                   <CheckCircle2 className="w-8 h-8" />
                 </div>
                 <h4 className="font-bold text-lg text-slate-900 dark:text-white">
-                  {adjustableSeats} Cadet Seats Provisioned!
+                  {adjustableSeats} Student Seats Provisioned!
                 </h4>
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   Your flight school seat allocation has been upgraded to <strong>{adjustableSeats} seats</strong>. You can now immediately enroll students and manage candidate passes.
@@ -486,7 +486,7 @@ export default function AtoProgramPage() {
                 {/* Adjustable Seats Section */}
                 <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                    Adjust Number of Cadet Seats:
+                    Adjust Number of Student Seats:
                   </label>
                   <div className="flex items-center justify-between gap-4">
                     <div className="flex items-center gap-2">

@@ -438,7 +438,7 @@ export default function PricingPage() {
             <div>
               <h4 className="font-bold text-sm text-white">Looking for Flight School / ATO Multi-Seat Packages?</h4>
               <p className="text-xs text-slate-300">
-                Cadet Cohort passes (10, 25, 50+ seats) with dedicated CFI portal, student progress tracking, and Super Admin oversight.
+                Student Cohort passes (10, 25, 50+ seats) with dedicated CFI portal, student progress tracking, and Super Admin oversight.
               </p>
             </div>
           </div>
@@ -460,7 +460,7 @@ export default function PricingPage() {
             <span className="flex items-center gap-1.5"><Lock className="w-4 h-4 text-indigo-900 dark:text-cyan-400" /> 256-Bit SSL Encrypted Checkout</span>
           </div>
           <p className="text-[11px] text-slate-500">
-            Instant account activation. Student cadet passes provision an isolated student study engine. Flight school packages provision dedicated ATO consoles with up to 20 other ATO staff seats and dedicated student seats.
+            Instant account activation. Individual student passes provision an isolated student study engine. Flight school packages provision dedicated ATO consoles with up to 20 other ATO staff seats and dedicated student seats.
           </p>
         </div>
       </main>
@@ -709,7 +709,7 @@ export default function PricingPage() {
                   </div>
                   <div>
                     <span className="text-[10px] text-slate-400 uppercase block">Can Add Users</span>
-                    <span className="text-emerald-400 font-bold">Yes (Cadets & Instructors)</span>
+                    <span className="text-emerald-400 font-bold">Yes (Students & Instructors)</span>
                   </div>
                 </div>
               </div>

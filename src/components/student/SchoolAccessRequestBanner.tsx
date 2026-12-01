@@ -147,12 +147,8 @@ export function SchoolAccessRequestBanner({ student, onStatusChange }: SchoolAcc
 
       {/* LEARN MORE PRIVACY DISCLOSURE MODAL */}
       {isLearnMoreOpen && (
-        <ModalPortal>
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-fadeIn">
-            <div 
-              className="relative w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl bg-white dark:bg-slate-900 border border-canvas-border dark:border-slate-800 shadow-2xl overflow-hidden"
-              onClick={(e) => e.stopPropagation()}
-            >
+        <ModalPortal isOpen={isLearnMoreOpen} onClose={() => setIsLearnMoreOpen(false)} maxWidth="max-w-2xl">
+          <div className="relative flex flex-col max-h-[90vh] overflow-hidden">
               {/* Header */}
               <div className="p-6 border-b border-canvas-border dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 flex items-center justify-between">
                 <div className="flex items-center gap-3">
@@ -290,7 +286,6 @@ export function SchoolAccessRequestBanner({ student, onStatusChange }: SchoolAcc
                   </button>
                 </div>
               </div>
-            </div>
           </div>
         </ModalPortal>
       )}

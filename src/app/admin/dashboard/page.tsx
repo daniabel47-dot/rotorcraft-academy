@@ -217,7 +217,7 @@ export default function AdminDashboardPage() {
         </Link>
       </div>
 
-      {/* Cadet Question Review Alert Queue & Historical Audit Log */}
+      {/* Student Question Review Alert Queue & Historical Audit Log */}
       {allFlags.length > 0 && (
         <div className="bg-white dark:bg-slate-900 border border-canvas-border dark:border-slate-800 rounded-2xl p-6 shadow-card animate-fadeIn space-y-5">
           {/* Header */}
@@ -229,7 +229,7 @@ export default function AdminDashboardPage() {
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="font-bold text-slate-900 dark:text-white text-base">
-                    Cadet Flagged Questions & Resolution Audit Log
+                    Student Flagged Questions & Resolution Audit Log
                   </h3>
                   {pendingFlags.length > 0 && (
                     <span className="font-mono text-xs px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700 font-bold">
@@ -243,7 +243,7 @@ export default function AdminDashboardPage() {
                   )}
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                  Complete audit trail of cadet-flagged syllabus questions, reporting cadet identities, resolution personnel, and verification timestamps.
+                  Complete audit trail of student-flagged syllabus questions, reporting student identities, resolution personnel, and verification timestamps.
                 </p>
               </div>
             </div>
@@ -361,9 +361,9 @@ export default function AdminDashboardPage() {
                     {/* Flagged By */}
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 block">Flagged By Cadet:</span>
+                        <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 block">Flagged By Student:</span>
                         <div className="font-semibold text-slate-900 dark:text-slate-100 truncate max-w-[160px]">
-                          {f.flagged_by_name || "Enrolled Cadet"}
+                          {f.flagged_by_name || "Enrolled Student"}
                         </div>
                         {f.flagged_by_email && (
                           <div className="text-[10px] text-slate-400 font-mono truncate max-w-[160px]">
@@ -399,11 +399,11 @@ export default function AdminDashboardPage() {
                       </div>
                     </div>
 
-                    {/* Mandatory Cadet Reason Box */}
+                    {/* Mandatory Student Reason Box */}
                     <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-950 dark:text-amber-200 space-y-1">
                       <div className="flex items-center gap-1 font-bold text-amber-900 dark:text-amber-300 text-[11px]">
                         <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400 flex-shrink-0" />
-                        <span>Cadet Flag Reason:</span>
+                        <span>Student Flag Reason:</span>
                       </div>
                       <p className="italic text-[11px] font-medium leading-relaxed">
                         &ldquo;{f.reason || f.flag_reason || "No explicit reason specified."}&rdquo;

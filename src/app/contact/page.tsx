@@ -22,7 +22,7 @@ export default function ContactPage() {
   const [contactName, setContactName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [cadetCount, setCadetCount] = useState("50+ Cadets");
+  const [cadetCount, setCadetCount] = useState("50+ Students");
   const [fleetDetails, setFleetDetails] = useState("Robinson R22 & R44");
   const [message, setMessage] = useState("");
   const [submitted, setSubmitted] = useState(false);
@@ -48,7 +48,7 @@ export default function ContactPage() {
             Request a Custom ATO Enterprise Quote
           </h1>
           <p className="mt-2 text-slate-600 dark:text-slate-300 text-sm">
-            Equip your entire flight training organization with bulk multi-year cadet licenses, custom syllabus question bank ingestion, and dedicated CAA compliance auditing.
+            Equip your entire flight training organization with bulk multi-year student licenses, custom syllabus question bank ingestion, and dedicated CAA compliance auditing.
           </p>
         </div>
 
@@ -203,17 +203,17 @@ export default function ContactPage() {
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
-                      Estimated Active Cadets / Annual Intake
+                      Estimated Active Students / Annual Intake
                     </label>
                     <select
                       value={cadetCount}
                       onChange={(e) => setCadetCount(e.target.value)}
                       className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium cursor-pointer"
                     >
-                      <option value="10-25 Cadets">10 - 25 Cadets (Cadet Cohort)</option>
-                      <option value="25-50 Cadets">25 - 50 Cadets (Flight School Pro)</option>
-                      <option value="50-100 Cadets">50 - 100 Cadets (Academy Enterprise)</option>
-                      <option value="100+ Cadets">100+ Cadets (National Multi-Base Academy)</option>
+                      <option value="10-25 Students">10 - 25 Students (Student Cohort)</option>
+                      <option value="25-50 Students">25 - 50 Students (Flight School Pro)</option>
+                      <option value="50-100 Students">50 - 100 Students (Academy Enterprise)</option>
+                      <option value="100+ Students">100+ Students (National Multi-Base Academy)</option>
                     </select>
                   </div>
 

@@ -157,7 +157,7 @@ export default function AtoDashboardPage() {
     UserManager.extendAccess(userIdentifier, days);
     AdminNotificationManager.resolveExtensionRequest(req.id);
     AdminNotificationManager.resolvePassExpiredNotification(userIdentifier);
-    setToastMessage(`Approved! Added +${days} days (${req.requestedPeriod || `${days}d`}) to ${req.userName || "Cadet"}'s pass.`);
+    setToastMessage(`Approved! Added +${days} days (${req.requestedPeriod || `${days}d`}) to ${req.userName || "Student"}'s pass.`);
     setTimeout(() => setToastMessage(null), 4000);
   };
 
@@ -216,7 +216,7 @@ export default function AtoDashboardPage() {
             {activeAto.flightSchool || activeAto.ato_name || "Pretoria Helicopter Training Academy"}
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-1">
-            SACAA PPL(H) Ground School Cadets Progress & Readiness Certification
+            SACAA PPL(H) Ground School Students Progress & Readiness Certification
           </p>
         </div>
 
@@ -227,7 +227,7 @@ export default function AtoDashboardPage() {
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs transition-colors shadow-sm"
             >
               <Plus className="w-4 h-4" />
-              <span>Invite New Cadet</span>
+              <span>Invite New Student</span>
             </Link>
           ) : activeAto.add_users_request_status === "PENDING" ? (
             <span className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 font-bold text-xs border border-amber-300 dark:border-amber-700 font-mono">
@@ -266,7 +266,7 @@ export default function AtoDashboardPage() {
         </div>
       )}
 
-      {/* Pending Cadet Pass Extension Requests Banner (Flagged by Cadets) */}
+      {/* Pending Student Pass Extension Requests Banner (Flagged by Students) */}
       {pendingRequests.length > 0 && (
         <div className="bg-amber-50 dark:bg-amber-950/40 rounded-2xl border-2 border-amber-400 dark:border-amber-700 p-5 shadow-sm space-y-3 animate-fadeIn">
           <div className="flex items-center justify-between">
@@ -276,10 +276,10 @@ export default function AtoDashboardPage() {
               </div>
               <div>
                 <h3 className="font-extrabold text-sm text-amber-950 dark:text-amber-200">
-                  {pendingRequests.length} Pending Cadet Pass Extension {pendingRequests.length === 1 ? "Request" : "Requests"}
+                  {pendingRequests.length} Pending Student Pass Extension {pendingRequests.length === 1 ? "Request" : "Requests"}
                 </h3>
                 <p className="text-xs text-amber-800 dark:text-amber-300">
-                  Cadet ground theory access requires Chief Flight Instructor approval.
+                  Student ground theory access requires Chief Flight Instructor approval.
                 </p>
               </div>
             </div>
@@ -308,7 +308,7 @@ export default function AtoDashboardPage() {
                   </div>
                   {req.reason && (
                     <div className="text-slate-600 dark:text-slate-300 italic bg-amber-50/60 dark:bg-amber-950/20 p-2 rounded-lg border border-amber-100 dark:border-amber-900/40">
-                      Cadet Reason: &ldquo;{req.reason}&rdquo;
+                      Student Reason: &ldquo;{req.reason}&rdquo;
                     </div>
                   )}
                 </div>
@@ -333,7 +333,7 @@ export default function AtoDashboardPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white p-5 rounded-xl border border-canvas-border shadow-xs">
           <div className="flex items-center justify-between text-slate-500 text-xs mb-2">
-            <span>Enrolled Cadets</span>
+            <span>Enrolled Students</span>
             <Users className="w-4 h-4 text-cyan-600" />
           </div>
           <div className="font-mono text-3xl font-black text-indigo-950">{seatStats.studentSeatsUsed}</div>
@@ -397,7 +397,7 @@ export default function AtoDashboardPage() {
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  PPL(H) theoretical ground school subjects where cadets are currently scoring below the 75% SACAA exam benchmark.
+                  PPL(H) theoretical ground school subjects where students are currently scoring below the 75% SACAA exam benchmark.
                 </p>
               </div>
             </div>
@@ -433,7 +433,7 @@ export default function AtoDashboardPage() {
               <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto mb-2" />
               <p className="font-bold text-sm text-emerald-950">Zero Deficit Areas Identified</p>
               <p className="text-xs text-emerald-700 mt-1 max-w-md mx-auto">
-                All enrolled student cadets are currently achieving or exceeding the mandatory 75% SACAA benchmark in all 8 PPL(H) subjects.
+                All enrolled students are currently achieving or exceeding the mandatory 75% SACAA benchmark in all 8 PPL(H) subjects.
               </p>
             </div>
           ) : (
@@ -500,17 +500,17 @@ export default function AtoDashboardPage() {
                     </div>
                   </div>
 
-                  {/* Clean Status & Click Indicator (Individual cadet names and scores removed from blocks) */}
+                  {/* Clean Status & Click Indicator (Individual student names and scores removed from blocks) */}
                   <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px]">
                     {subj.failingCount > 0 ? (
                       <span className="flex items-center gap-1 font-semibold text-rose-700">
                         <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                        <span>{subj.failingCount} of {subj.totalStudents} Cadets &lt; 75%</span>
+                        <span>{subj.failingCount} of {subj.totalStudents} Students &lt; 75%</span>
                       </span>
                     ) : (
                       <span className="flex items-center gap-1 font-semibold text-emerald-700">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span>All Cadets Cleared</span>
+                        <span>All Students Cleared</span>
                       </span>
                     )}
 
@@ -549,7 +549,7 @@ export default function AtoDashboardPage() {
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200 uppercase tracking-wider text-[11px]">
-                <th className="py-3.5 px-6">Student Cadet</th>
+                <th className="py-3.5 px-6">Student</th>
                 <th className="py-3.5 px-4">Pass Expiry</th>
                 <th className="py-3.5 px-4 text-center">Mocks</th>
                 <th className="py-3.5 px-4 text-center">Study Time</th>
@@ -564,9 +564,9 @@ export default function AtoDashboardPage() {
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-slate-500">
                     <Users className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-                    <p className="font-semibold text-sm text-slate-700">No Cadets Currently Enrolled</p>
+                    <p className="font-semibold text-sm text-slate-700">No Students Currently Enrolled</p>
                     <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-                      Cadets enrolled under {activeAto.flightSchool || activeAto.ato_name || "this ATO"} will appear here with real-time pass readiness, study hours, and exam clearance status.
+                      Students enrolled under {activeAto.flightSchool || activeAto.ato_name || "this ATO"} will appear here with real-time pass readiness, study hours, and exam clearance status.
                     </p>
                     {canAddStudents && (
                       <Link
@@ -574,7 +574,7 @@ export default function AtoDashboardPage() {
                         className="inline-flex items-center gap-1.5 mt-4 px-3.5 py-1.5 rounded-lg bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs transition-colors"
                       >
                         <Plus className="w-3.5 h-3.5" />
-                        <span>Enroll First Cadet</span>
+                        <span>Enroll First Student</span>
                       </Link>
                     )}
                   </td>
@@ -593,7 +593,7 @@ export default function AtoDashboardPage() {
                         type="button"
                         onClick={() => setDossierStudent(student)}
                         className="font-bold text-slate-900 text-sm hover:text-cyan-600 transition-colors flex items-center gap-1.5 cursor-pointer text-left group"
-                        title="Click cadet name to view 8-subject performance & test records"
+                        title="Click student name to view 8-subject performance & test records"
                       >
                         <span className="group-hover:underline">{student.name}</span>
                         <ExternalLink className="w-3 h-3 text-slate-400 group-hover:text-cyan-500 opacity-60" />

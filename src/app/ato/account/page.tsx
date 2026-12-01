@@ -124,7 +124,7 @@ export default function AtoAccountPage() {
     };
   }, []);
 
-  // When selected cadet changes, sync their assigned subjects
+  // When selected student changes, sync their assigned subjects
   useEffect(() => {
     if (selectedCadetId) {
       const match = cadets.find((c) => c.id === selectedCadetId);
@@ -236,7 +236,7 @@ export default function AtoAccountPage() {
     setCadetSubjects((prev) => {
       if (prev.includes(code)) {
         if (prev.length <= 1) {
-          showToast("At least 1 subject must remain active in the cadet's syllabus.");
+          showToast("At least 1 subject must remain active in the student's syllabus.");
           return prev;
         }
         return prev.filter((c) => c !== code);
@@ -304,7 +304,7 @@ export default function AtoAccountPage() {
               <span>{flightSchoolName || "Flight School Profile"}</span>
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Flight academy accreditation governance, membership extensions, and cadet syllabus subject registration.
+              Flight academy accreditation governance, membership extensions, and student syllabus subject registration.
             </p>
           </div>
 
@@ -349,7 +349,7 @@ export default function AtoAccountPage() {
             <div className="space-y-1">
               <div className="font-bold">Super ATO Elevation Required for Sensitive Modifications</div>
               <p className="text-slate-600 dark:text-slate-400 text-[11px] leading-relaxed">
-                Editing your official flight school accreditation details, extending cadet ground school memberships, and modifying individual cadet subject registers are restricted in standard ATO mode. A Rotorcraft Academy Super Admin can toggle your account to <span className="font-semibold text-amber-600 dark:text-amber-400">Super ATO</span> via the Super Admin Console.
+                Editing your official flight school accreditation details, extending student ground school memberships, and modifying individual student subject registers are restricted in standard ATO mode. A Rotorcraft Academy Super Admin can toggle your account to <span className="font-semibold text-amber-600 dark:text-amber-400">Super ATO</span> via the Super Admin Console.
               </p>
             </div>
           </div>
@@ -573,7 +573,7 @@ export default function AtoAccountPage() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Flight School Ground School Philosophy & Cadet Notes
+                  Flight School Ground School Philosophy & Student Notes
                 </label>
                 <textarea
                   rows={3}
@@ -611,7 +611,7 @@ export default function AtoAccountPage() {
                 <div>
                   <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <Clock className="w-4 h-4 text-cyan-600" />
-                    <span>Cadet Pass Extensions & Ground Validity</span>
+                    <span>Student Pass Extensions & Ground Validity</span>
                   </h2>
                   <p className="text-xs text-slate-500">
                     Grant extra ground school exam and tutor days to your enrolled cadets.
@@ -626,18 +626,18 @@ export default function AtoAccountPage() {
                       className="px-3 py-1.5 rounded-lg bg-indigo-900 hover:bg-indigo-800 text-cyan-300 border border-indigo-700/80 text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
                     >
                       <PlusCircle className="w-3.5 h-3.5" />
-                      <span>Bulk +30d All Cadets</span>
+                      <span>Bulk +30d All Students</span>
                     </button>
                   </div>
                 )}
               </div>
 
-              {/* Cadets Table */}
+              {/* Students Table */}
               <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-semibold border-b border-slate-200 dark:border-slate-800">
                     <tr>
-                      <th className="py-3 px-4">Cadet Pilot</th>
+                      <th className="py-3 px-4">Student Pilot</th>
                       <th className="py-3 px-3">SPL License #</th>
                       <th className="py-3 px-3">Pass Status</th>
                       <th className="py-3 px-3">Days Remaining</th>
@@ -738,15 +738,15 @@ export default function AtoAccountPage() {
                   <span>SACAA 8-Subject Syllabus Registration Matrix</span>
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Configure which SACAA theoretical examinations each cadet is actively preparing for. When subjects are turned off, they are hidden from the student's mock exams and test dashboard.
+                  Configure which SACAA theoretical examinations each student is actively preparing for. When subjects are turned off, they are hidden from the student's mock exams and test dashboard.
                 </p>
               </div>
 
-              {/* Cadet Selector */}
+              {/* Student Selector */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
                 <div className="flex items-center gap-3">
                   <label htmlFor="cadet-select" className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Selected Cadet Pilot:
+                    Selected Student Pilot:
                   </label>
                   <select
                     id="cadet-select"
@@ -846,7 +846,7 @@ export default function AtoAccountPage() {
                   className="px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-xs transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-xs"
                 >
                   <Save className="w-4 h-4" />
-                  <span>Save Cadet Subject Register</span>
+                  <span>Save Student Subject Register</span>
                 </button>
               </div>
             </div>
@@ -867,7 +867,7 @@ export default function AtoAccountPage() {
                     </div>
                     <div>
                       <h3 className="font-bold text-sm text-slate-900 dark:text-white">
-                        Dedicated Student Cadet Seats
+                        Dedicated Student Seats
                       </h3>
                       <p className="text-[11px] text-slate-500 font-mono">
                         PPL(H) theoretical ground school candidates
@@ -907,7 +907,7 @@ export default function AtoAccountPage() {
                 </div>
 
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed pt-1">
-                  Each enrolled cadet utilizes 1 dedicated student seat. When your cadet cohort reaches maximum capacity, request a student seat increase from Rotorcraft Superadmin.
+                  Each enrolled student utilizes 1 dedicated student seat. When your student cohort reaches maximum capacity, request a student seat increase from Rotorcraft Superadmin.
                 </p>
               </div>
 
@@ -1079,7 +1079,7 @@ export default function AtoAccountPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Additional Student Cadet Seats
+                      Additional Student Seats
                     </label>
                     <input
                       type="number"
@@ -1122,7 +1122,7 @@ export default function AtoAccountPage() {
                     rows={3}
                     value={reqReason}
                     onChange={(e) => setReqReason(e.target.value)}
-                    placeholder="e.g. New cohort intake starting next month, enrolling 8 full-time PPL(H) cadets and onboarding 2 Grade II flight instructors."
+                    placeholder="e.g. New cohort intake starting next month, enrolling 8 full-time PPL(H) students and onboarding 2 Grade II flight instructors."
                     className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
                     required
                   />

@@ -50,7 +50,7 @@ export function StudentPerformanceDossierModal({
   if (!student) return null;
 
   const studentId = student.id;
-  const studentName = student.name || "Student Cadet";
+  const studentName = student.name || "Student";
   const studentEmail = student.email || "";
   const initials = student.avatarInitials || (studentName ? studentName.split(" ").map((n: string) => n[0]).join("").toUpperCase().slice(0, 2) : "XX");
   const splNumber = student.splNumber || (studentId ? `SACAA-SPL-${studentId.replace(/[^0-9]/g, "").padStart(6, "0")}` : "SACAA-SPL-084920");
@@ -213,7 +213,7 @@ export function StudentPerformanceDossierModal({
                 <span className="font-mono text-base font-black text-purple-600 dark:text-purple-400 block">
                   Exempt (Staff)
                 </span>
-                <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">Cadet tests not required</span>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">Student tests not required</span>
               </div>
             </div>
 

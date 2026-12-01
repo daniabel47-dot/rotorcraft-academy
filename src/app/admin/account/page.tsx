@@ -399,7 +399,7 @@ export default function AdminAccountPage() {
                 </div>
                 <div className="text-slate-500 text-[11px] mt-1">
                   {canAddUsers 
-                    ? "Authorized to create, invite, import, and provision new Admins, ATOs, and student cadets."
+                    ? "Authorized to create, invite, import, and provision new Admins, ATOs, and students."
                     : "Restricted by platform compliance auditor policy. Cannot provision or upload new users."}
                 </div>
               </div>

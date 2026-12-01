@@ -1000,8 +1000,8 @@ export default function AdminQuestionsPage() {
                     <div className="mt-1.5 text-[11px] text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 p-2 rounded-lg border border-amber-200 dark:border-amber-800/60 flex items-start gap-1.5">
                       <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
                       <div className="line-clamp-2">
-                        <span className="font-bold text-amber-950 dark:text-amber-100">Cadet Flag Reason: </span>
-                        <span className="italic">&ldquo;{FlaggedQuestionManager.getFlagForQuestion(q.question_id)?.reason || "Cadet requested review"}&rdquo;</span>
+                        <span className="font-bold text-amber-950 dark:text-amber-100">Student Flag Reason: </span>
+                        <span className="italic">&ldquo;{FlaggedQuestionManager.getFlagForQuestion(q.question_id)?.reason || "Student requested review"}&rdquo;</span>
                       </div>
                     </div>
                   )}
@@ -1088,7 +1088,7 @@ export default function AdminQuestionsPage() {
                 </div>
               </div>
 
-              {/* Cadet Question Review Flags & Historical Audit Trail (Pending + Past Resolved) */}
+              {/* Student Question Review Flags & Historical Audit Trail (Pending + Past Resolved) */}
               {FlaggedQuestionManager.hasAnyFlags(activeQuestion.question_id) && (() => {
                 const questionFlags = FlaggedQuestionManager.getFlagsForQuestion(activeQuestion.question_id);
                 return (
@@ -1130,10 +1130,10 @@ export default function AdminQuestionsPage() {
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
                             <div>
                               <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-0.5">
-                                Flagged By Cadet
+                                Flagged By Student
                               </span>
                               <div className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                                <span>{flag.flagged_by_name || "Enrolled Cadet"}</span>
+                                <span>{flag.flagged_by_name || "Enrolled Student"}</span>
                                 {flag.flagged_by_email && (
                                   <span className="text-[10px] text-slate-500 font-mono">({flag.flagged_by_email})</span>
                                 )}
@@ -1164,11 +1164,11 @@ export default function AdminQuestionsPage() {
                             </div>
                           </div>
 
-                          {/* Mandatory Cadet Reason Box */}
+                          {/* Mandatory Student Reason Box */}
                           <div className="p-3 rounded-xl bg-amber-500/10 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 space-y-1.5">
                             <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900 dark:text-amber-200">
                               <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 flex-shrink-0" />
-                              <span>Reason for Flagging (Submitted by Cadet):</span>
+                              <span>Reason for Flagging (Submitted by Student):</span>
                             </div>
                             <p className="text-xs text-amber-950 dark:text-amber-100 font-medium leading-relaxed italic bg-white/70 dark:bg-slate-900/70 p-2.5 rounded-lg border border-amber-200/60 dark:border-amber-900/40">
                               &ldquo;{flag.reason || flag.flag_reason || "No explicit reason specified."}&rdquo;

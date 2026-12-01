@@ -99,8 +99,8 @@ const AVAILABLE_PLANS: PlanDefinition[] = [
   {
     id: "ato-cohort",
     category: "ATO",
-    badge: "10 CADET SEATS",
-    title: "Cadet Cohort Pass",
+    badge: "10 STUDENT SEATS",
+    title: "Student Cohort Pass",
     subtitle: "10 Student Seats • 12 Months Pool Validity",
     priceFormatted: "R 14,500",
     priceNote: "12 Months Pool Validity • R 1,450 / seat",
@@ -109,7 +109,7 @@ const AVAILABLE_PLANS: PlanDefinition[] = [
       "Full access to 8 SACAA PPL(H) subjects",
       "Dedicated ATO CFI Dashboard",
       "Automated Ground Readiness PDF Sign-Offs",
-      "Direct RAG Ground Tutor for all cadets",
+      "Direct RAG Ground Tutor for all students",
       "Cohort Average Pass Tracking",
       "Creates Super Admin + Associated ATO Portal",
     ],
@@ -124,7 +124,7 @@ const AVAILABLE_PLANS: PlanDefinition[] = [
     priceNote: "12 Months Pool Validity • 10% Volume Discount",
     seats: 25,
     features: [
-      "Everything in Cadet Cohort",
+      "Everything in Student Cohort",
       "Custom Flight School Branding on Certificates",
       "Instructor Performance Analytics by Subject",
       "Priority Customer & Syllabus Support",
@@ -354,7 +354,7 @@ export function SignUpModal({
             : flightSchool;
 
         if (isRequestingSchoolSeat && isSchoolRegistered) {
-          // CADET SEAT REQUEST: Request to be added to school's active seat pool (free for cadet)
+          // CADET SEAT REQUEST: Request to be added to school's active seat pool (free for student)
           const studentProfile = UserManager.createUser({
             name: fullName.trim(),
             email: cleanEmail,
@@ -385,8 +385,8 @@ export function SignUpModal({
           // Dispatch notification to flight school admin / ATO manager
           AdminNotificationManager.addNotification({
             type: "SEAT_REQUEST",
-            title: `Cadet Seat Request: ${studentProfile.name}`,
-            message: `Cadet ${studentProfile.name} (${studentProfile.email}) registered and requested to be added to ${school}'s active seat pool.`,
+            title: `Student Seat Request: ${studentProfile.name}`,
+            message: `Student ${studentProfile.name} (${studentProfile.email}) registered and requested to be added to ${school}'s active seat pool.`,
             timestamp: new Date().toISOString(),
             userId: studentProfile.id,
             userName: studentProfile.name,
@@ -400,7 +400,7 @@ export function SignUpModal({
 
           setCreatedSummary({
             accountType: "STUDENT",
-            primaryRole: "Student Cadet (Seat Allocation Requested)",
+            primaryRole: "Student (Seat Allocation Requested)",
             fullName: studentProfile.name,
             email: studentProfile.email,
             passwordSent: password.trim(),
@@ -447,7 +447,7 @@ export function SignUpModal({
 
           setCreatedSummary({
             accountType: "STUDENT",
-            primaryRole: "Student Cadet (PPL-H Candidate)",
+            primaryRole: "Student (PPL-H Candidate)",
             fullName: studentProfile.name,
             email: studentProfile.email,
             passwordSent: password.trim(),
@@ -606,7 +606,7 @@ export function SignUpModal({
                     }`}
                   >
                     <GraduationCap className="w-4 h-4 text-cyan-500" />
-                    <span>Student Passes (Independent Cadets)</span>
+                    <span>Student Passes (Independent Students)</span>
                   </button>
 
                   <button
@@ -776,7 +776,7 @@ export function SignUpModal({
                 <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950 dark:bg-emerald-950/30 dark:border-emerald-800 dark:text-emerald-200 text-xs flex items-start gap-2.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
                   <div className="leading-relaxed">
-                    <strong>Student Cadet Registration:</strong> You are creating an independent student pilot account with full exam simulation and RAG Ground Tutor capabilities. <strong>Strictly no administrative or ATO accounts will be associated.</strong>
+                    <strong>Student Registration:</strong> You are creating an independent student pilot account with full exam simulation and RAG Ground Tutor capabilities. <strong>Strictly no administrative or ATO accounts will be associated.</strong>
                   </div>
                 </div>
               ) : (
@@ -802,7 +802,7 @@ export function SignUpModal({
                 {/* Full Name */}
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    {selectedPlan.category === "STUDENT" ? "Cadet Full Legal Name *" : "Super Admin Full Name *"}
+                    {selectedPlan.category === "STUDENT" ? "Student Full Legal Name *" : "Super Admin Full Name *"}
                   </label>
                   <input
                     type="text"
@@ -969,7 +969,7 @@ export function SignUpModal({
                               </span>
                             </div>
                             <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
-                              Your flight school maintains an institutional ground school portal on Rotorcraft Academy. As an enrolled cadet, you can request your school to allocate an active ground theory seat to you from their seat pool, or you may purchase a self-funded pass.
+                              Your flight school maintains an institutional ground school portal on Rotorcraft Academy. As an enrolled student, you can request your school to allocate an active ground theory seat to you from their seat pool, or you may purchase a self-funded pass.
                             </p>
 
                             <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -985,7 +985,7 @@ export function SignUpModal({
                                 <div className="flex items-center justify-between">
                                   <span className="text-xs font-bold">Request Flight School Seat</span>
                                   <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
-                                    FREE FOR CADET
+                                    FREE FOR STUDENT
                                   </span>
                                 </div>
                                 <p className={`text-[11px] mt-1 ${isRequestingSchoolSeat ? "text-indigo-900" : "text-slate-500 dark:text-slate-400"}`}>
@@ -1087,7 +1087,7 @@ export function SignUpModal({
                       <input
                         type="text"
                         readOnly
-                        value={`${selectedPlan.seats || 10} Enrolled Cadet Seats`}
+                        value={`${selectedPlan.seats || 10} Enrolled Student Seats`}
                         className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-600 dark:text-slate-400 font-bold"
                       />
                     </div>
@@ -1142,9 +1142,9 @@ export function SignUpModal({
               <div>
                 <h3 className="text-xl font-black text-indigo-950 dark:text-white tracking-tight">
                   {createdSummary.activePass.includes("Sponsored Seat Request")
-                    ? "Cadet Seat Request Dispatched!"
+                    ? "Student Seat Request Dispatched!"
                     : createdSummary.accountType === "STUDENT" 
-                    ? "Student Cadet Account Provisioned!" 
+                    ? "Student Account Provisioned!" 
                     : "Flight School Super Admin & ATO Created!"}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">

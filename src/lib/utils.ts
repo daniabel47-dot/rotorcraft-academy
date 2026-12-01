@@ -85,3 +85,56 @@ export function shuffleQuestionsWithOptions<T extends Question>(
   const list = shouldShuffleOrder ? shuffleArray(questions) : [...questions];
   return list.map((q) => shuffleQuestionOptions(q));
 }
+
+export const TIMED_MOCK_MAX_QUESTIONS = 30;
+
+/**
+ * Selects up to `maxQuestions` (default: 30) questions evenly spread across all available
+ * chapters / subtopics using randomized round-robin sampling, then shuffles both
+ * the final question sequence and every question's A/B/C/D options on every attempt.
+ */
+export function selectBalancedMockQuestions<T extends Question>(
+  pool: T[],
+  maxQuestions: number = TIMED_MOCK_MAX_QUESTIONS
+): T[] {
+  if (!Array.isArray(pool) || pool.length === 0) return [];
+  const targetCount = Math.min(Math.max(1, maxQuestions), pool.length);
+
+  // 1. Group questions by chapter / subtopic
+  const bucketMap = new Map<string, T[]>();
+  for (const q of pool) {
+    const key = (q.sub_topic_id || q.sub_topic_name || q.subject_code || "GENERAL").trim();
+    const list = bucketMap.get(key);
+    if (list) {
+      list.push(q);
+    } else {
+      bucketMap.set(key, [q]);
+    }
+  }
+
+  // 2. Shuffle questions inside every chapter/subtopic bucket AND shuffle the bucket order itself
+  const shuffledBuckets: T[][] = shuffleArray(Array.from(bucketMap.values())).map((bucket) =>
+    shuffleArray(bucket)
+  );
+
+  // 3. Round-robin across chapters/subtopics so coverage is spread evenly up to targetCount (30)
+  const selected: T[] = [];
+  let roundIndex = 0;
+  while (selected.length < targetCount) {
+    let addedThisRound = false;
+    // Re-shuffle bucket visit order on each round so remainder distribution is also random
+    const roundBuckets = shuffleArray(shuffledBuckets);
+    for (const bucket of roundBuckets) {
+      if (roundIndex < bucket.length) {
+        selected.push(bucket[roundIndex]);
+        addedThisRound = true;
+        if (selected.length >= targetCount) break;
+      }
+    }
+    if (!addedThisRound) break;
+    roundIndex++;
+  }
+
+  // 4. Final shuffle of both the 30 selected questions AND every question's options
+  return shuffleQuestionsWithOptions(selected, { shuffleQuestionsOrder: true });
+}

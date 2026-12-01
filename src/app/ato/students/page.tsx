@@ -106,7 +106,7 @@ export default function AtoStudentsPage() {
   const [reqReason, setReqReason] = useState<string>("");
   const [isSubmittingSeatReq, setIsSubmittingSeatReq] = useState(false);
 
-  // Cadet Seat Requests (Students who registered and asked to be added to school's seats)
+  // Student Seat Requests (Students who registered and asked to be added to school's seats)
   const [seatRequests, setSeatRequests] = useState<UserProfile[]>([]);
 
   // Affiliated Independent Students (Registered with school but pending access approval)
@@ -223,7 +223,7 @@ export default function AtoStudentsPage() {
     }
     const reason = prompt(
       `Enter reason for rejecting seat request from ${student.name}:`,
-      "Flight school cadet cohort seat capacity reached"
+      "Flight school student cohort seat capacity reached"
     );
     if (reason === null) return;
     UserManager.rejectSeatRequest(student.id, reason);
@@ -262,7 +262,7 @@ export default function AtoStudentsPage() {
   }, []);
 
   const handleRevokeStudentAccess = (studentId: string, studentName: string) => {
-    if (confirm(`Are you sure you want to revoke ground school access for cadet ${studentName}?`)) {
+    if (confirm(`Are you sure you want to revoke ground school access for student ${studentName}?`)) {
       UserManager.setUserStatus(studentId, "REVOKED", "Access revoked by flight school instructor (ATO 0184).");
       loadStudents();
     }
@@ -306,12 +306,12 @@ export default function AtoStudentsPage() {
     setInviteSubjectError(null);
 
     if (!canAddUsers) {
-      alert("Access Denied: Your ATO account has 'Cant add users' permission and cannot add students/cadets or staff.");
+      alert("Access Denied: Your ATO account has 'Cant add users' permission and cannot add students or staff.");
       return;
     }
 
     if (inviteRole === "STUDENT" && seatStats.isStudentSeatLimitReached) {
-      alert(`Cadet Seat Limit Reached: Your flight school has utilized all ${seatStats.studentSeatsTotal} dedicated student cadet seats. Please request a seat increase from Rotorcraft Superadmin.`);
+      alert(`Student Seat Limit Reached: Your flight school has utilized all ${seatStats.studentSeatsTotal} dedicated student seats. Please request a seat increase from Rotorcraft Superadmin.`);
       return;
     }
 
@@ -423,7 +423,7 @@ export default function AtoStudentsPage() {
     if (!file) return;
 
     if (!canAddUsers) {
-      alert("Access Denied: Your ATO account has 'Cant add users' permission and cannot upload or add students/cadets.");
+      alert("Access Denied: Your ATO account has 'Cant add users' permission and cannot upload or add students.");
       e.target.value = "";
       return;
     }
@@ -498,7 +498,7 @@ export default function AtoStudentsPage() {
               }
             }
           } else {
-            // Positional fallback for standard cadet row: Name, Email, Password, Phone, SPL Number, Helicopter
+            // Positional fallback for standard student row: Name, Email, Password, Phone, SPL Number, Helicopter
             cadetName = row[0];
             cadetEmail = row[1];
             cadetPassword = row[2] || "Rotorcraft2026!";
@@ -542,7 +542,7 @@ export default function AtoStudentsPage() {
         }
 
         loadStudents();
-        alert(`CSV Upload Processed:\n• ${createdCount} new cadets provisioned with all stats set to 0 and full access to assigned subjects.\n• ${errorCount > 0 ? `${errorCount} entries skipped (invalid or already registered).` : "All entries imported successfully."}`);
+        alert(`CSV Upload Processed:\n• ${createdCount} new students provisioned with all stats set to 0 and full access to assigned subjects.\n• ${errorCount > 0 ? `${errorCount} entries skipped (invalid or already registered).` : "All entries imported successfully."}`);
       } catch (err: any) {
         alert("Failed to process CSV file: " + (err.message || "Unknown error"));
       } finally {
@@ -635,14 +635,14 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
             Student Roster &amp; License Seat Allocation
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Manage your enrolled cadets, monitor study validity windows, and issue bulk access passes.
+            Manage your enrolled students, monitor study validity windows, and issue bulk access passes.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 text-xs flex items-center gap-4 font-mono">
             <div>
-              <span className="text-slate-400 block text-[10px] uppercase">Cadet Seats</span>
+              <span className="text-slate-400 block text-[10px] uppercase">Student Seats</span>
               <span className="font-bold text-indigo-950 dark:text-white text-base">
                 {seatStats.studentSeatsUsed} / {seatStats.studentSeatsTotal}
               </span>
@@ -731,15 +731,15 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
               {canAddUsers 
-                ? "Authorized: Can add and provision new PPL(H) student cadets"
-                : "Restricted: Cannot add students/cadets (enrollment form locked)"}
+                ? "Authorized: Can add and provision new PPL(H) students"
+                : "Restricted: Cannot add students (enrollment form locked)"}
             </p>
           </div>
         </div>
 
       </div>
 
-      {/* Invite Cadet / ATO Staff Box OR Inaccessible Locked Card */}
+      {/* Invite Student / ATO Staff Box OR Inaccessible Locked Card */}
       {canAddUsers ? (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 p-6 shadow-card space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
@@ -749,13 +749,13 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                 <span>
                   {inviteRole === "ATO_MANAGER"
                     ? "Assign ATO Staff / Flight Instructor Console Credentials"
-                    : "Assign Flight School Seat & Provision Cadet Credentials"}
+                    : "Assign Flight School Seat & Provision Student Credentials"}
                 </span>
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
                 {inviteRole === "ATO_MANAGER"
-                  ? "Flight instructors and ATO managers can supervise cadet progress and sign off reports (up to 20 seats)."
-                  : "Provision a dedicated student cadet ground school pass under your flight school's allocation."}
+                  ? "Flight instructors and ATO managers can supervise student progress and sign off reports (up to 20 seats)."
+                  : "Provision a dedicated student ground school pass under your flight school's allocation."}
               </p>
             </div>
 
@@ -783,7 +783,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
               </button>
               <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-850 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer transition-colors shadow-2xs">
                 <UploadCloud className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-                <span>Upload Cadets (CSV)</span>
+                <span>Upload Students (CSV)</span>
                 <input
                   type="file"
                   accept=".csv,text/csv"
@@ -810,7 +810,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                 }`}
               >
                 <Users className="w-3.5 h-3.5" />
-                <span>Student Cadet ({seatStats.studentSeatsUsed} / {seatStats.studentSeatsTotal})</span>
+                <span>Student ({seatStats.studentSeatsUsed} / {seatStats.studentSeatsTotal})</span>
               </button>
               <button
                 type="button"
@@ -831,7 +831,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
             <div className="mb-4 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-2 font-semibold animate-fadeIn">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
               <span>
-                {inviteRole === "ATO_MANAGER" ? "ATO Staff member" : "Cadet seat"} created and active! Onboarding email with credentials dispatched successfully.
+                {inviteRole === "ATO_MANAGER" ? "ATO Staff member" : "Student seat"} created and active! Onboarding email with credentials dispatched successfully.
               </span>
             </div>
           )}
@@ -847,7 +847,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
             <div className="grid sm:grid-cols-3 gap-3">
               <div>
                 <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block mb-1">
-                  {inviteRole === "ATO_MANAGER" ? "Instructor / Staff Full Name" : "Cadet Full Name"} <span className="text-rose-500">*</span>
+                  {inviteRole === "ATO_MANAGER" ? "Instructor / Staff Full Name" : "Student Full Name"} <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
@@ -861,7 +861,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
 
               <div>
                 <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block mb-1">
-                  {inviteRole === "ATO_MANAGER" ? "Instructor Aviation Email" : "Cadet Email Address"} <span className="text-rose-500">*</span>
+                  {inviteRole === "ATO_MANAGER" ? "Instructor Aviation Email" : "Student Email Address"} <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="email"
@@ -871,7 +871,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                     setInviteEmailError(null);
                     setInviteEmail(e.target.value);
                   }}
-                  placeholder={inviteRole === "ATO_MANAGER" ? "instructor@flyheli.co.za" : "cadet@aviation.co.za"}
+                  placeholder={inviteRole === "ATO_MANAGER" ? "instructor@flyheli.co.za" : "student@aviation.co.za"}
                   className={`w-full px-3.5 py-2.5 rounded-xl border ${
                     inviteEmailError
                       ? "border-red-500 ring-1 ring-red-500 bg-red-50/20"
@@ -917,7 +917,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
               </div>
             </div>
 
-            {/* Subject Assignment Checkbox Grid for Cadet ONLY */}
+            {/* Subject Assignment Checkbox Grid for Student ONLY */}
             {inviteRole === "STUDENT" ? (
               <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 space-y-2.5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -927,7 +927,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                       <span>Assigned Syllabus Subjects <span className="text-rose-500">*</span></span>
                     </label>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Select which PPL(H) theoretical subjects apply to this cadet (ATO curriculum governance).
+                      Select which PPL(H) theoretical subjects apply to this student (ATO curriculum governance).
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -990,7 +990,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                 <div className="p-3.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900 text-xs text-indigo-950 dark:text-indigo-200 flex items-start gap-2.5">
                   <ShieldCheck className="w-4 h-4 text-cyan-600 flex-shrink-0 mt-0.5" />
                   <p className="text-[11px] leading-relaxed">
-                    <strong>ATO Staff Authorization:</strong> This account receives Flight Instructor &amp; Flight School supervisor privileges to review cadet test metrics, audit study progress, and sign off SACAA clearance reports. (Consumes 1 of your 20 ATO seats).
+                    <strong>ATO Staff Authorization:</strong> This account receives Flight Instructor &amp; Flight School supervisor privileges to review student test metrics, audit study progress, and sign off SACAA clearance reports. (Consumes 1 of your 20 ATO seats).
                   </p>
                 </div>
                 <label className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 cursor-pointer text-xs">
@@ -1028,7 +1028,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                 <span>
                   {inviteRole === "ATO_MANAGER"
                     ? "Enroll ATO Staff & Send Credentials"
-                    : "Enroll Cadet & Send Credentials"}
+                    : "Enroll Student & Send Credentials"}
                 </span>
               </button>
             </div>
@@ -1144,7 +1144,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                   <div className="flex items-center justify-between border-b border-indigo-900 pb-2">
                     <span className="font-mono text-[11px] uppercase tracking-wider text-cyan-400 font-bold flex items-center gap-1.5">
                       <Key className="w-3.5 h-3.5" />
-                      <span>Cadet Access Credentials</span>
+                      <span>Student Access Credentials</span>
                     </span>
                     <button
                       onClick={handleCopyCredentials}
@@ -1211,7 +1211,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
         </ModalPortal>
       )}
 
-      {/* Cadet Seat Allocation Requests (Pending School Approval) — Only visible if authorized to add users */}
+      {/* Student Seat Allocation Requests (Pending School Approval) — Only visible if authorized to add users */}
       {canAddUsers && seatRequests.length > 0 && (
         <div className="bg-canvas-pure dark:bg-slate-900 rounded-2xl border-2 border-cyan-400 dark:border-cyan-600 p-5 sm:p-6 shadow-sm space-y-4 animate-fadeIn">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -1222,14 +1222,14 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                    Cadet Seat Allocation Requests ({seatRequests.length})
+                    Student Seat Allocation Requests ({seatRequests.length})
                   </h3>
                   <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-cyan-100 dark:bg-cyan-900/60 text-cyan-800 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-700">
                     AWAITING ATO APPROVAL
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  These enrolled cadets requested to join your flight school&apos;s active seat pool during sign-up. Accept to allocate an active ground school seat, or reject if they are not recognized.
+                  These enrolled students requested to join your flight school&apos;s active seat pool during sign-up. Accept to allocate an active ground school seat, or reject if they are not recognized.
                 </p>
               </div>
             </div>
@@ -1340,13 +1340,13 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                         {isRequested && (
                           <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 flex items-center gap-1">
                             <Clock className="w-3 h-3 text-amber-600" />
-                            Request Pending Cadet Approval
+                            Request Pending Student Approval
                           </span>
                         )}
                         {isDenied && (
                           <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-700 flex items-center gap-1">
                             <Lock className="w-3 h-3 text-rose-500" />
-                            Access Denied by Cadet (Private)
+                            Access Denied by Student (Private)
                           </span>
                         )}
                       </div>
@@ -1411,7 +1411,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
               }`}
             >
               <Users className="w-3.5 h-3.5" />
-              <span>Enrolled Cadets ({students.length} / {seatStats.studentSeatsTotal})</span>
+              <span>Enrolled Students ({students.length} / {seatStats.studentSeatsTotal})</span>
             </button>
             <button
               type="button"
@@ -1446,7 +1446,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
             {students.length === 0 ? (
               <div className="p-12 text-center text-slate-400 text-xs">
                 <Users className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
-                <p className="font-semibold text-slate-700 dark:text-slate-300 text-sm">No student cadets enrolled yet.</p>
+                <p className="font-semibold text-slate-700 dark:text-slate-300 text-sm">No students enrolled yet.</p>
                 <p className="text-[11px] text-slate-400 mt-0.5">Use the enrollment form above to register and invite flight school candidates.</p>
               </div>
             ) : (
@@ -1465,7 +1465,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                       type="button"
                       onClick={() => setDossierStudent(st)}
                       className="font-bold text-slate-900 dark:text-slate-100 text-base hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors flex items-center gap-1.5 cursor-pointer text-left group"
-                      title="Click cadet name to view 8-subject performance & test records"
+                      title="Click student name to view 8-subject performance & test records"
                     >
                       <span className="group-hover:underline">{st.name}</span>
                       <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-cyan-500 opacity-60" />
@@ -1558,7 +1558,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                       type="button"
                       onClick={() => handleReinstateStudentAccess(st.id)}
                       className="px-3 py-1.5 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 text-emerald-800 dark:text-emerald-300 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-                      title="Reinstate cadet ground school access"
+                      title="Reinstate student ground school access"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                       <span>Reinstate Access</span>
@@ -1568,7 +1568,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                       type="button"
                       onClick={() => handleRevokeStudentAccess(st.id, st.name)}
                       className="px-3 py-1.5 rounded-xl border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-                      title="Revoke cadet ground school access"
+                      title="Revoke student ground school access"
                     >
                       <Ban className="w-3.5 h-3.5 text-red-600" />
                       <span>Revoke</span>
@@ -1583,7 +1583,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                       loadStudents();
                     }}
                     className="px-3 py-1.5 rounded-xl border border-cyan-500/50 bg-cyan-50 dark:bg-cyan-950/40 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 text-cyan-800 dark:text-cyan-300 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-                    title="Add 30 study days to cadet pass"
+                    title="Add 30 study days to student pass"
                   >
                     <Clock className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
                     <span>+30 Days</span>
@@ -1714,7 +1714,7 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
     )}
   </div>
 
-      {/* Edit Cadet Assigned Subjects Modal */}
+      {/* Edit Student Assigned Subjects Modal */}
       {subjectModalStudent && (
         <ModalPortal isOpen={!!subjectModalStudent} onClose={() => setSubjectModalStudent(null)} maxWidth="max-w-xl">
           <div className="relative p-6 bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-2xl">

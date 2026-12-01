@@ -6,7 +6,7 @@ export const ROTORCRAFT_USER_IMPORT_TEMPLATE_CSV = `# ==========================
 # File: rotorcraft_user_import_template.csv
 #
 # INSTRUCTIONS:
-# 1. Fill in cadet, instructor, or administrator rows below the header row.
+# 1. Fill in student, instructor, or administrator rows below the header row.
 # 2. Lines starting with '#' are informational comments and will be ignored during CSV import.
 # 3. Save as CSV (UTF-8) before uploading to the Super Admin or ATO Supervision portal.
 #
@@ -34,12 +34,12 @@ export const ROTORCRAFT_USER_IMPORT_TEMPLATE_CSV = `# ==========================
 #    - Access & Permissions:
 #      * Full access to ATO Supervision Portal (/ato/*).
 #      * Cohort-wide pass analytics, mock test telemetry, and syllabus deficit radar (subjects < 75%).
-#      * Student Roster & dossier inspection for all cadets enrolled under their flight school.
+#      * Student Roster & dossier inspection for all students enrolled under their flight school.
 #      * Instant generation & export of SACAA CAR Part 61.02 Ground Theory Readiness Clearance Reports (PDF).
-#      * If "Can Add Users" = YES: Can enroll new cadets, allocate seats from flight school bulk pool, and dispatch credential emails.
+#      * If "Can Add Users" = YES: Can enroll new students, allocate seats from flight school bulk pool, and dispatch credential emails.
 #      * If "Super ATO" = YES (Admin-authorized privilege): Access to Super ATO Console (/ato/account) to edit flight school profile,
-#        operating airfield credentials, grant cadet membership extensions (+30d, +90d, +180d, +365d, perpetual),
-#        and reconfigure cadet 8-subject syllabus registers.
+#        operating airfield credentials, grant student membership extensions (+30d, +90d, +180d, +365d, perpetual),
+#        and reconfigure student 8-subject syllabus registers.
 #    - Security & Constraints:
 #      * Cannot access Platform Super Admin Console (/admin/*).
 #      * Cannot edit system question bank or vector knowledge store directly.
@@ -54,7 +54,7 @@ export const ROTORCRAFT_USER_IMPORT_TEMPLATE_CSV = `# ==========================
 #      * Question Bank Management: Full CRUD across all 8 SACAA subjects.
 #      * RAG Question Generator: Generate scenario-based rotary wing questions with verified CAR distractors.
 #      * RAG Vector Knowledge Base: Ingest syllabus PDFs, manage knowledge chunks, and test semantic retrieval.
-#      * Flagged Questions Workflow: Review cadet-reported questions, verify citations, and apply errata.
+#      * Flagged Questions Workflow: Review student-reported questions, verify citations, and apply errata.
 #    - Security & Constraints:
 #      * If "Can Add Users" = NO, this specific admin cannot create new user accounts.
 #
@@ -94,7 +94,7 @@ export interface RoleKeyDefinition {
 export const USER_ROLE_KEY_DEFINITIONS: RoleKeyDefinition[] = [
   {
     role: "STUDENT",
-    title: "PPL(H) Ground School Cadet",
+    title: "PPL(H) Ground School Student",
     badge: "STUDENT",
     badgeClass: "bg-cyan-100 dark:bg-cyan-950/70 text-cyan-800 dark:text-cyan-300 border-cyan-300 dark:border-cyan-800",
     meaning: "Rotary wing candidate undergoing theoretical ground preparation for SACAA PPL(H) examinations.",
@@ -118,15 +118,15 @@ export const USER_ROLE_KEY_DEFINITIONS: RoleKeyDefinition[] = [
     title: "Flight School Chief Flight Instructor (CFI) / Ground School Manager",
     badge: "ATO_MANAGER",
     badgeClass: "bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800",
-    meaning: "Flight school Chief Flight Instructor (CFI) or ground school manager supervising a cadet cohort.",
+    meaning: "Flight school Chief Flight Instructor (CFI) or ground school manager supervising a student cohort.",
     accessList: [
       "ATO Supervision Portal (/ato/*) cohort command dashboard",
       "Cohort average pass telemetry and syllabus deficit radar (subjects < 75%)",
       "Student Roster dossiers, test history, mock performance, and study time inspection",
       "Instant generation and export of SACAA CAR Part 61.02 Ground Theory Readiness Clearance Reports (PDF)",
-      "Cadet credential email dispatch with login instructions and access validity notice",
-      "User Provisioning: If 'Can Add Users' is YES, can enroll new cadets from flight school seat pool",
-      "Super ATO Console (/ato/account): If 'Super ATO' is YES (Admin-authorized), can edit flight school institutional credentials, grant cadet membership extensions (+30d, +90d, +180d, +365d, perpetual), and reconfigure cadet 8-subject syllabus registers",
+      "Student credential email dispatch with login instructions and access validity notice",
+      "User Provisioning: If 'Can Add Users' is YES, can enroll new students from flight school seat pool",
+      "Super ATO Console (/ato/account): If 'Super ATO' is YES (Admin-authorized), can edit flight school institutional credentials, grant student membership extensions (+30d, +90d, +180d, +365d, perpetual), and reconfigure student 8-subject syllabus registers",
     ],
     restrictions: [
       "Cannot access Platform Super Admin Console (/admin/*)",
@@ -147,7 +147,7 @@ export const USER_ROLE_KEY_DEFINITIONS: RoleKeyDefinition[] = [
       "Question Bank Management: Full CRUD across all 8 SACAA subjects",
       "RAG Question Generator: Produce scenario-based rotary wing questions with CAR distractors and rationales",
       "RAG Vector Knowledge Base: Ingest syllabus PDFs, manage chunk citations, and audit semantic retrieval",
-      "Flagged Question Review & Errata Workflow: Review cadet-reported questions and update questions",
+      "Flagged Question Review & Errata Workflow: Review student-reported questions and update questions",
     ],
     restrictions: [
       "If 'Can Add Users' is toggled to NO, this specific admin cannot create new user records",

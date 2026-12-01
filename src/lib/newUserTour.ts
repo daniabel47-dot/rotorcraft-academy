@@ -183,10 +183,10 @@ export const ROLE_TOUR_STEPS: Record<UserRole, TourStep[]> = {
       title: "Welcome to the ATO Supervision Portal!",
       subtitle: "Manage your flight school's PPL(H) ground school cohort",
       description:
-        "This quick guided tour walks you through every page of your Flight School Portal so you can enroll cadets, monitor exam readiness, and issue SACAA sign-offs.",
+        "This quick guided tour walks you through every page of your Flight School Portal so you can enroll students, monitor exam readiness, and issue SACAA sign-offs.",
       howToUse: [
         "Check your live Student Seat and ATO Staff Seat allocations in the top header bar.",
-        "Use the Notification Bell in the top-right to track cadet requests and pass expiry alerts.",
+        "Use the Notification Bell in the top-right to track student requests and pass expiry alerts.",
         "Click Next to tour each tool — or Skip Tour at any stage.",
       ],
     },
@@ -196,13 +196,13 @@ export const ROLE_TOUR_STEPS: Record<UserRole, TourStep[]> = {
       sidebarHref: "/ato/dashboard",
       pageLabel: "ATO Overview",
       title: "Cohort Readiness & Pending Requests",
-      subtitle: "Spot exam-ready cadets and at-risk subjects instantly",
+      subtitle: "Spot exam-ready students and at-risk subjects instantly",
       description:
-        "Your Overview Dashboard summarizes your entire school's average pass readiness across all 8 SACAA subjects and surfaces any pending cadet supervision or extension requests.",
+        "Your Overview Dashboard summarizes your entire school's average pass readiness across all 8 SACAA subjects and surfaces any pending student supervision or extension requests.",
       howToUse: [
         "Click any subject card to inspect how your cohort is performing in that specific PPL(H) exam.",
-        "Approve or review pending cadet seat or pass extension requests directly from the dashboard.",
-        "Click a cadet to open their full Performance Dossier with subject scores and study hours.",
+        "Approve or review pending student seat or pass extension requests directly from the dashboard.",
+        "Click a student to open their full Performance Dossier with subject scores and study hours.",
       ],
     },
     {
@@ -210,14 +210,14 @@ export const ROLE_TOUR_STEPS: Record<UserRole, TourStep[]> = {
       route: "/ato/students",
       sidebarHref: "/ato/students",
       pageLabel: "Student Roster",
-      title: "Student Roster — Enroll & Bulk Import Cadets",
+      title: "Student Roster — Enroll & Bulk Import Students",
       subtitle: "Provision single students or upload an entire class",
       description:
-        "The Student Roster is your central hub for adding new PPL(H) cadets to your flight school's seat pool and assigning their active syllabus subjects.",
+        "The Student Roster is your central hub for adding new PPL(H) students to your flight school's seat pool and assigning their active syllabus subjects.",
       howToUse: [
-        "Fill out the enrollment form to create a cadet account and generate ready-to-send credentials.",
-        "Need to onboard multiple cadets? Download the CSV Template and bulk-upload your class.",
-        "Choose exactly which of the 8 PPL(H) subjects each cadet should study.",
+        "Fill out the enrollment form to create a student account and generate ready-to-send credentials.",
+        "Need to onboard multiple students? Download the CSV Template and bulk-upload your class.",
+        "Choose exactly which of the 8 PPL(H) subjects each student should study.",
       ],
     },
     {
@@ -225,14 +225,14 @@ export const ROLE_TOUR_STEPS: Record<UserRole, TourStep[]> = {
       route: "/ato/students",
       sidebarHref: "/ato/students",
       pageLabel: "Student Roster",
-      title: "Managing Active Cadets & Dossiers",
+      title: "Managing Active Students & Dossiers",
       subtitle: "Full control over passes, subjects, and progress",
       description:
-        "Every enrolled cadet card shows their live readiness badge, overall average, days remaining, and quick instructor actions.",
+        "Every enrolled student card shows their live readiness badge, overall average, days remaining, and quick instructor actions.",
       howToUse: [
         "Inspect any student's Performance Dossier to verify completed mock exams and weak areas.",
         "Edit assigned subjects, copy login credentials, or pause/revoke access whenever needed.",
-        "Once a cadet achieves ≥ 75%, click View Sign-Off to jump straight to their clearance certificate.",
+        "Once a student achieves ≥ 75%, click View Sign-Off to jump straight to their clearance certificate.",
       ],
     },
     {
@@ -243,9 +243,9 @@ export const ROLE_TOUR_STEPS: Record<UserRole, TourStep[]> = {
       title: "Official SACAA Ground Clearance Certificates",
       subtitle: "Preview and print exam readiness sign-off PDFs",
       description:
-        "Generate branded SACAA PPL(H) Ground School Clearance Certificates documenting a cadet's verified subject mastery and mock exam readiness.",
+        "Generate branded SACAA PPL(H) Ground School Clearance Certificates documenting a student's verified subject mastery and mock exam readiness.",
       howToUse: [
-        "Select an enrolled cadet from the dropdown at the top of the page.",
+        "Select an enrolled student from the dropdown at the top of the page.",
         "Verify all required subjects meet the ≥ 75% SACAA passing standard on the certificate preview.",
         "Click Print / Save PDF to export an official sign-off record for your ATO training file.",
       ],
@@ -261,7 +261,7 @@ export const ROLE_TOUR_STEPS: Record<UserRole, TourStep[]> = {
         "Use ATO Account & Profile to maintain your school's official accreditation details, manage student pass extensions, and request additional seats.",
       howToUse: [
         "Keep your ATO number, CFI license details, operating airfield, and helicopter fleet accurate.",
-        "Switch to the Memberships tab to extend cadet passes (+30, +90, +180, or +365 days).",
+        "Switch to the Memberships tab to extend student passes (+30, +90, +180, or +365 days).",
         "Use the Seats tab whenever your school needs additional Student or Instructor seats.",
       ],
     },
@@ -273,7 +273,7 @@ export const ROLE_TOUR_STEPS: Record<UserRole, TourStep[]> = {
       title: "Subject Register, Security & Cockpit Theme",
       subtitle: "Fine-tune syllabus assignments and account security",
       description:
-        "Control individual cadet subject registers and update your ATO manager security credentials right from the remaining tabs on this page.",
+        "Control individual student subject registers and update your ATO manager security credentials right from the remaining tabs on this page.",
       howToUse: [
         "Open the Subject Register tab to toggle active PPL(H) subjects for any enrolled cadet.",
         "Use the Security tab to update your password and review your ATO permission level.",

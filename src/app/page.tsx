@@ -8,7 +8,7 @@ import { SignUpModal, openSignUpModal } from "@/components/auth/SignUpModal";
 import { UnansweredWarningModal } from "@/components/exam/UnansweredWarningModal";
 import { SUBJECTS } from "@/lib/data/subjects";
 import { QuestionBankManager } from "@/lib/questionBank";
-import { shuffleQuestionsWithOptions } from "@/lib/utils";
+import { shuffleQuestionsWithOptions, selectBalancedMockQuestions, TIMED_MOCK_MAX_QUESTIONS } from "@/lib/utils";
 import { Question, SubjectCode } from "@/types";
 import { 
   RotateCw, 
@@ -48,6 +48,10 @@ const filterQuestionsForMode = (
   const subjectMatched = subjectCode
     ? modeMatched.filter((q) => q.subject_code === subjectCode)
     : modeMatched;
+
+  if (mode === "MOCK") {
+    return selectBalancedMockQuestions(subjectMatched, TIMED_MOCK_MAX_QUESTIONS);
+  }
 
   return shuffleQuestionsWithOptions(subjectMatched);
 };

@@ -144,7 +144,7 @@ export class FlaggedQuestionManager {
       sub_topic_name: params.question.sub_topic_name,
       syllabus_reference: params.question.syllabus_reference,
       flagged_at: new Date().toISOString(),
-      flagged_by_name: currentProfile.name || "Enrolled Cadet",
+      flagged_by_name: currentProfile.name || "Enrolled Student",
       flagged_by_id: currentProfile.id || "usr_student_01",
       flagged_by_email: currentProfile.email || "",
       reason: submittedReason,

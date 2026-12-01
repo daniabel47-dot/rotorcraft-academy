@@ -165,7 +165,7 @@ export function ContactAtoModal({
       AdminNotificationManager.addNotification({
         type: "EXTENSION_REQUEST",
         title: `Pass Extension Request: ${profile.name}`,
-        message: `Cadet ${profile.name} requested ${selectedPeriod.label}. Reason: "${reason.trim()}"`,
+        message: `Student ${profile.name} requested ${selectedPeriod.label}. Reason: "${reason.trim()}"`,
         timestamp: new Date().toISOString(),
         userId: profile.id,
         userName: profile.name,
@@ -304,7 +304,7 @@ export function ContactAtoModal({
           
           {step === "FORM" ? (
             <>
-              {/* Cadet Info Summary Banner */}
+              {/* Student Info Summary Banner */}
               <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-750 flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div>
                   <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Enrolled Flight School (ATO)</span>
@@ -315,7 +315,7 @@ export function ContactAtoModal({
                 </div>
 
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Cadet Candidate</span>
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Student</span>
                   <div className="font-semibold text-slate-800 dark:text-slate-200">
                     {profile.name} <span className="font-mono text-slate-400 text-[11px]">({profile.splNumber || "SACAA-SPL"})</span>
                   </div>

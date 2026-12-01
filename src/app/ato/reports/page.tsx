@@ -127,7 +127,7 @@ function AtoReportsContent() {
             Ground Theory Clearance Reports (PDF)
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Select an enrolled cadet to preview, certify, and export their official SACAA ground school clearance documentation.
+            Select an enrolled student to preview, certify, and export their official SACAA ground school clearance documentation.
           </p>
         </div>
 
@@ -167,7 +167,7 @@ function AtoReportsContent() {
           </div>
         ) : (
           <div className="text-xs text-slate-400 font-mono italic">
-            0 Cadets Enrolled
+            0 Students Enrolled
           </div>
         )}
       </div>
@@ -182,9 +182,9 @@ function AtoReportsContent() {
         ) : (
           <div className="bg-white rounded-2xl border border-canvas-border p-12 text-center text-slate-500 shadow-card">
             <FileCheck className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-            <h3 className="text-base font-bold text-indigo-950">No Enrolled Cadets Found</h3>
+            <h3 className="text-base font-bold text-indigo-950">No Enrolled Students Found</h3>
             <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-              There are currently no student cadets enrolled on this account. Once students complete ground school preparation and achieve ≥ 75%, clearance certificates will be generated here.
+              There are currently no students enrolled on this account. Once students complete ground school preparation and achieve ≥ 75%, clearance certificates will be generated here.
             </p>
             <div className="mt-4">
               <Link

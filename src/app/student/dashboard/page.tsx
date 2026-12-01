@@ -153,7 +153,7 @@ export default function StudentDashboardPage() {
             </span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black text-indigo-950 dark:text-white tracking-tight">
-            Welcome back, {profile.name ? profile.name.trim().split(" ")[0] : "Cadet"}!
+            Welcome back, {profile.name ? profile.name.trim().split(" ")[0] : "Student"}!
           </h1>
           <p className="mt-1 text-slate-600 dark:text-slate-300 text-xs sm:text-sm">
             Your SACAA PPL(H) theoretical exam preparation trajectory is currently at{" "}
@@ -234,7 +234,7 @@ export default function StudentDashboardPage() {
                   </span>
                 </div>
                 <h3 className="text-base font-black text-slate-900 dark:text-white">
-                  Sponsored Cadet Seat Request Awaiting Flight School Allocation
+                  Sponsored Student Seat Request Awaiting Flight School Allocation
                 </h3>
                 <p className="text-xs text-slate-700 dark:text-slate-300 mt-1 max-w-2xl leading-relaxed">
                   Your seat request has been delivered to <strong>{profile.seat_requested_school || profile.flightSchool}</strong>. Your Chief Flight Instructor can allocate your seat from their flight school console. Once approved, your 180-Day SACAA ground theory syllabus will unlock immediately.

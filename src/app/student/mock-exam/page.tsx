@@ -15,7 +15,7 @@ import { SubjectCode, Question, TestSession, UserProfile } from "@/types";
 import { TelemetryManager } from "@/lib/telemetry";
 import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
 import { ProfileManager } from "@/lib/profileManager";
-import { shuffleQuestionsWithOptions } from "@/lib/utils";
+import { selectBalancedMockQuestions, TIMED_MOCK_MAX_QUESTIONS } from "@/lib/utils";
 import { 
   Clock, 
   ShieldAlert, 
@@ -115,7 +115,7 @@ function MockExamContent() {
       );
       return;
     }
-    const randomized = shuffleQuestionsWithOptions(subjectMatches);
+    const randomized = selectBalancedMockQuestions(subjectMatches, TIMED_MOCK_MAX_QUESTIONS);
     setExamQuestions(randomized);
     setUserAnswers({});
     setFlaggedIndices(new Set());
@@ -395,6 +395,10 @@ function MockExamContent() {
               Examination Protocol Checklist:
             </h4>
             <ul className="space-y-1.5 text-slate-700 dark:text-slate-300">
+              <li className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                <span>Exam Size: <strong>{TIMED_MOCK_MAX_QUESTIONS} questions maximum</strong>, evenly spread across all chapters &amp; subtopics and freshly shuffled every attempt</span>
+              </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
                 <span>Time Allowed: <strong>{activeSubjectObj.timeLimitMinutes} minutes</strong> (Strict countdown with automatic submission at 00:00)</span>
