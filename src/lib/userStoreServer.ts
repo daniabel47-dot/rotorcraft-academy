@@ -8,6 +8,7 @@ import {
   getPostgresUrl,
   getTcpRedisUrl,
   getUpstashRestCredentials,
+  migrateRedisKeyToPostgres,
   readLocalSeedOrFile,
   upstashRestCommand,
   writeLocalFileAtomic,
@@ -339,6 +340,27 @@ export async function readPermanentUserDirectory(options?: {
            VALUES ($1, $2, $3, $4::jsonb, $5, $6)
            ON CONFLICT (id) DO NOTHING`,
           [u.id, u.email.toLowerCase(), u.role, JSON.stringify(u), u.createdAt, u.updatedAt]
+        );
+      }
+
+      // If Redis is also configured during cutover, eagerly migrate all per-user profiles,
+      // student telemetry, and platform stores into PostgreSQL in one shot so nothing is left behind.
+      if (getTcpRedisUrl() || getUpstashRestCredentials()) {
+        const kvKeysToMigrate = [
+          "questions",
+          "support_chat_state",
+          "admin_notifications",
+          "flagged_questions",
+          "optional_subjects",
+          "textbook_chapters",
+          "knowledge_sources",
+          ...seedUsers.flatMap((u) => {
+            const safeId = safeStorageId(u.id);
+            return [`profile:${safeId}`, `telemetry:${safeId}`];
+          }),
+        ];
+        await Promise.allSettled(
+          kvKeysToMigrate.map((k) => migrateRedisKeyToPostgres(pool, k))
         );
       }
 

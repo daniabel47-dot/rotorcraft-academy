@@ -512,6 +512,33 @@ export function deleteLocalFile(relativeFilePath: string): void {
   }
 }
 
+export async function migrateRedisKeyToPostgres(pool: Pool, storeKey: string): Promise<boolean> {
+  const fullKey = `${KEY_PREFIX}${storeKey}`;
+  try {
+    let raw: string | null = null;
+    if (getTcpRedisUrl()) {
+      const rClient = await getConnectedRedisClient();
+      raw = rClient ? await rClient.get(fullKey) : null;
+    } else if (getUpstashRestCredentials()) {
+      const res = await upstashRestCommand(["GET", fullKey]);
+      raw = typeof res === "string" ? res : null;
+    }
+    if (typeof raw === "string" && raw.length > 0) {
+      const parsed = JSON.parse(raw);
+      await pool.query(
+        `INSERT INTO rotorcraft_kv (store_key, value, updated_at)
+         VALUES ($1, $2::jsonb, NOW())
+         ON CONFLICT (store_key) DO NOTHING`,
+        [storeKey, JSON.stringify(parsed)]
+      );
+      return true;
+    }
+  } catch (err) {
+    console.warn(`migrateRedisKeyToPostgres skipped (${storeKey}):`, err);
+  }
+  return false;
+}
+
 /**
  * Universal server-side read:
  * 1. PostgreSQL (DATABASE_URL / POSTGRES_URL) -> durable ACID rotorcraft_kv table.
@@ -542,12 +569,14 @@ export async function readUniversalStore<T>(
         }
         // Optional migration from Redis if user just added Postgres alongside existing Redis
         let seed: T | null = null;
+        let migratedFromRedis = false;
         if (getTcpRedisUrl()) {
           try {
             const rClient = await getConnectedRedisClient();
             const raw = rClient ? await rClient.get(fullKey) : null;
             if (typeof raw === "string" && raw.length > 0) {
               seed = JSON.parse(raw) as T;
+              migratedFromRedis = true;
             }
           } catch {}
         } else if (getUpstashRestCredentials()) {
@@ -555,13 +584,14 @@ export async function readUniversalStore<T>(
             const raw = await upstashRestCommand(["GET", fullKey]);
             if (typeof raw === "string" && raw.length > 0) {
               seed = JSON.parse(raw) as T;
+              migratedFromRedis = true;
             }
           } catch {}
         }
         if (seed === null) {
           seed = readLocalSeedOrFile<T>(relativeFilePath, fallback);
         }
-        if (!options?.skipSeedWrite && seed !== null && seed !== undefined) {
+        if ((migratedFromRedis || !options?.skipSeedWrite) && seed !== null && seed !== undefined) {
           await pool.query(
             `INSERT INTO rotorcraft_kv (store_key, value, updated_at)
              VALUES ($1, $2::jsonb, NOW())
