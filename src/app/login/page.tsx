@@ -9,6 +9,7 @@ import { ProfileManager } from "@/lib/profileManager";
 import { TelemetryManager } from "@/lib/telemetry";
 import { QuestionBankManager } from "@/lib/questionBank";
 import { NewUserTourManager } from "@/lib/newUserTour";
+import { LOGIN_ONLY_PUBLIC_MODE } from "@/lib/siteMode";
 import {
   RotateCw,
   ArrowRight,
@@ -198,17 +199,19 @@ export default function LoginPage() {
               <ArrowRight className="w-4 h-4" />
             </button>
 
-            <div className="pt-4 mt-2 border-t border-slate-100 text-center">
-              <p className="text-xs text-slate-500 mb-2">Don&apos;t have an account yet?</p>
-              <Link
-                href="/pricing?checkout=true"
-                className="w-full py-2.5 px-3 rounded-xl border border-cyan-500/40 bg-cyan-50 hover:bg-cyan-100 text-cyan-800 font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-cyan-600" />
-                <span>Sign Up (Student Pass or Flight School Package)</span>
-                <ArrowRight className="w-3.5 h-3.5 text-cyan-600" />
-              </Link>
-            </div>
+            {!LOGIN_ONLY_PUBLIC_MODE && (
+              <div className="pt-4 mt-2 border-t border-slate-100 text-center">
+                <p className="text-xs text-slate-500 mb-2">Don&apos;t have an account yet?</p>
+                <Link
+                  href="/pricing?checkout=true"
+                  className="w-full py-2.5 px-3 rounded-xl border border-cyan-500/40 bg-cyan-50 hover:bg-cyan-100 text-cyan-800 font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-cyan-600" />
+                  <span>Sign Up (Student Pass or Flight School Package)</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-cyan-600" />
+                </Link>
+              </div>
+            )}
           </form>
         </div>
       </main>

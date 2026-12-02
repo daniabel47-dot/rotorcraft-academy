@@ -32,12 +32,15 @@ import {
 } from "lucide-react";
 import { AdminNotificationManager } from "@/lib/adminNotifications";
 
+import { LOGIN_ONLY_PUBLIC_MODE } from "@/lib/siteMode";
+
 export interface SignUpModalOptions {
   planId?: string;
   category?: "STUDENT" | "ATO";
 }
 
 export function openSignUpModal(options?: SignUpModalOptions) {
+  if (LOGIN_ONLY_PUBLIC_MODE) return;
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("rotorcraft_open_signup_modal", { detail: options || {} }));
   }
@@ -169,7 +172,7 @@ export function SignUpModal({
 
   // Internal open state to support global event bus trigger
   const [internalIsOpen, setInternalIsOpen] = useState(false);
-  const isOpen = (propsIsOpen ?? false) || internalIsOpen;
+  const isOpen = !LOGIN_ONLY_PUBLIC_MODE && ((propsIsOpen ?? false) || internalIsOpen);
 
   const handleClose = () => {
     setInternalIsOpen(false);

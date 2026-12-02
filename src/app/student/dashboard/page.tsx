@@ -13,6 +13,7 @@ import {
 } from "@/lib/data/subjectOverviews";
 import { ProfileManager } from "@/lib/profileManager";
 import { TelemetryManager } from "@/lib/telemetry";
+import { LOGIN_ONLY_PUBLIC_MODE } from "@/lib/siteMode";
 import { SubTopicPerformance, SubjectCode, UserProfile } from "@/types";
 import {
   Target,
@@ -319,15 +320,17 @@ export default function StudentStudyOverviewPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5 self-end md:self-auto flex-shrink-0">
-              <Link
-                href="/pricing?checkout=true"
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 text-xs font-black transition-all shadow-md"
-              >
-                <span>Purchase Independent Pass</span>
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-            </div>
+            {!LOGIN_ONLY_PUBLIC_MODE && (
+              <div className="flex items-center gap-2.5 self-end md:self-auto flex-shrink-0">
+                <Link
+                  href="/pricing?checkout=true"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 text-xs font-black transition-all shadow-md"
+                >
+                  <span>Purchase Independent Pass</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -359,15 +362,17 @@ export default function StudentStudyOverviewPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5 self-end md:self-auto flex-shrink-0">
-              <Link
-                href="/pricing?checkout=true"
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 text-xs font-black transition-all shadow-md"
-              >
-                <span>Purchase Independent Pass</span>
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-            </div>
+            {!LOGIN_ONLY_PUBLIC_MODE && (
+              <div className="flex items-center gap-2.5 self-end md:self-auto flex-shrink-0">
+                <Link
+                  href="/pricing?checkout=true"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 text-xs font-black transition-all shadow-md"
+                >
+                  <span>Purchase Independent Pass</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+            )}
           </div>
         </div>
       )}

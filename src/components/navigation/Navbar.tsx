@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SignUpModal } from "@/components/auth/SignUpModal";
+import { LOGIN_ONLY_PUBLIC_MODE } from "@/lib/siteMode";
 import { 
   Compass, 
   RotateCw, 
@@ -24,6 +25,7 @@ export function Navbar() {
   const [isSignUpModalOpen, setIsSignUpModalOpen] = useState(false);
 
   useEffect(() => {
+    if (LOGIN_ONLY_PUBLIC_MODE) return;
     const handleGlobalOpen = () => setIsSignUpModalOpen(true);
     window.addEventListener("rotorcraft_open_signup_modal", handleGlobalOpen);
     return () => window.removeEventListener("rotorcraft_open_signup_modal", handleGlobalOpen);
@@ -33,7 +35,7 @@ export function Navbar() {
     <nav className="sticky top-0 z-40 w-full border-b border-canvas-border bg-canvas-pure/95 backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
         {/* Brand */}
-        <Link href="/" className="flex items-center gap-2.5 group">
+        <Link href={LOGIN_ONLY_PUBLIC_MODE ? "/login" : "/"} className="flex items-center gap-2.5 group">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-900 text-cyan-400 shadow-sm transition-transform group-hover:scale-105">
             <RotateCw className="h-5 w-5 animate-[spin_8s_linear_infinite]" />
           </div>
@@ -52,64 +54,68 @@ export function Navbar() {
           </div>
         </Link>
 
-        {/* Desktop Navigation Links */}
-        <div className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-700">
-          <Link 
-            href="/syllabus" 
-            className={`transition-colors hover:text-cyan-500 flex items-center gap-1.5 ${pathname === '/syllabus' ? 'text-cyan-600 font-semibold' : ''}`}
-          >
-            <BookOpen className="w-4 h-4 text-cyan-500" />
-            8-Subject Syllabus
-          </Link>
-          <Link 
-            href="/ato-program" 
-            className={`transition-colors hover:text-cyan-500 flex items-center gap-1.5 ${pathname === '/ato-program' ? 'text-cyan-600 font-semibold' : ''}`}
-          >
-            <Building2 className="w-4 h-4 text-cyan-500" />
-            Flight School / ATOs
-          </Link>
-          <Link 
-            href="/pricing" 
-            className={`transition-colors hover:text-cyan-500 flex items-center gap-1.5 ${pathname === '/pricing' ? 'text-cyan-600 font-semibold' : ''}`}
-          >
-            Passes & Pricing
-          </Link>
-        </div>
+        {!LOGIN_ONLY_PUBLIC_MODE && (
+          <>
+            {/* Desktop Navigation Links */}
+            <div className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-700">
+              <Link 
+                href="/syllabus" 
+                className={`transition-colors hover:text-cyan-500 flex items-center gap-1.5 ${pathname === '/syllabus' ? 'text-cyan-600 font-semibold' : ''}`}
+              >
+                <BookOpen className="w-4 h-4 text-cyan-500" />
+                8-Subject Syllabus
+              </Link>
+              <Link 
+                href="/ato-program" 
+                className={`transition-colors hover:text-cyan-500 flex items-center gap-1.5 ${pathname === '/ato-program' ? 'text-cyan-600 font-semibold' : ''}`}
+              >
+                <Building2 className="w-4 h-4 text-cyan-500" />
+                Flight School / ATOs
+              </Link>
+              <Link 
+                href="/pricing" 
+                className={`transition-colors hover:text-cyan-500 flex items-center gap-1.5 ${pathname === '/pricing' ? 'text-cyan-600 font-semibold' : ''}`}
+              >
+                Passes & Pricing
+              </Link>
+            </div>
 
-        {/* Action Controls */}
-        <div className="flex items-center gap-2 sm:gap-3">
-          <button
-            type="button"
-            onClick={() => setIsSignUpModalOpen(true)}
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-50 dark:bg-cyan-950/60 px-3.5 py-1.5 text-xs font-bold text-cyan-800 dark:text-cyan-300 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 transition-colors shadow-xs cursor-pointer"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-cyan-600" />
-            <span>Sign Up</span>
-          </button>
+            {/* Action Controls */}
+            <div className="flex items-center gap-2 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => setIsSignUpModalOpen(true)}
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-50 dark:bg-cyan-950/60 px-3.5 py-1.5 text-xs font-bold text-cyan-800 dark:text-cyan-300 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 transition-colors shadow-xs cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-cyan-600" />
+                <span>Sign Up</span>
+              </button>
 
-          <Link
-            href="/login"
-            className="inline-flex items-center gap-1.5 sm:gap-2 rounded-lg bg-indigo-900 px-3 sm:px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-850 transition-all hover:shadow"
-          >
-            <UserCheck className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Sign In</span>
-            <ChevronRight className="w-3 h-3 text-cyan-400 hidden sm:inline" />
-          </Link>
+              <Link
+                href="/login"
+                className="inline-flex items-center gap-1.5 sm:gap-2 rounded-lg bg-indigo-900 px-3 sm:px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-850 transition-all hover:shadow"
+              >
+                <UserCheck className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Sign In</span>
+                <ChevronRight className="w-3 h-3 text-cyan-400 hidden sm:inline" />
+              </Link>
 
-          {/* Mobile Menu Button */}
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden p-2 rounded-lg text-slate-700 hover:bg-slate-100 transition-colors"
-            aria-label="Toggle Navigation Menu"
-          >
-            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
-        </div>
+              {/* Mobile Menu Button */}
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                className="md:hidden p-2 rounded-lg text-slate-700 hover:bg-slate-100 transition-colors"
+                aria-label="Toggle Navigation Menu"
+              >
+                {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              </button>
+            </div>
+          </>
+        )}
       </div>
 
       {/* Mobile Navigation Dropdown */}
-      {mobileMenuOpen && (
+      {!LOGIN_ONLY_PUBLIC_MODE && mobileMenuOpen && (
         <div className="md:hidden border-t border-canvas-border bg-white px-4 py-4 space-y-3 shadow-lg">
           <Link
             href="/syllabus"
@@ -167,10 +173,12 @@ export function Navbar() {
       )}
 
       {/* Global Sign Up Modal */}
-      <SignUpModal 
-        isOpen={isSignUpModalOpen} 
-        onClose={() => setIsSignUpModalOpen(false)} 
-      />
+      {!LOGIN_ONLY_PUBLIC_MODE && (
+        <SignUpModal 
+          isOpen={isSignUpModalOpen} 
+          onClose={() => setIsSignUpModalOpen(false)} 
+        />
+      )}
     </nav>
   );
 }
