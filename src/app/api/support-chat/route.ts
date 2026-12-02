@@ -263,12 +263,84 @@ function runReminderEngine(state: SupportChatState): boolean {
   return mutated;
 }
 
-export async function GET() {
+/**
+ * Sanitizes SupportChatState for customer (non-support-team) viewers so that:
+ * - Only the requesting user's own thread is returned.
+ * - ALL internal-only team tags/pings & issue notes are stripped out.
+ * - Every support team reply has its real admin name/email/id redacted to "Customer Support".
+ * - Assigned/tagged admin metadata and internal Dani issue tickets are never exposed.
+ * - Only SPECIFIC_USER notifications targeting this user are returned.
+ */
+function sanitizeStateForUser(
+  state: SupportChatState,
+  userId?: string,
+  userEmail?: string
+): SupportChatState {
+  const cleanId = (userId || "").trim();
+  const cleanEmail = (userEmail || "").trim().toLowerCase();
+
+  const matchesUser = (uId?: string, uEmail?: string) =>
+    Boolean(
+      (cleanId && uId && uId === cleanId) ||
+        (cleanEmail && uEmail && uEmail.trim().toLowerCase() === cleanEmail)
+    );
+
+  const threads: SupportChatThread[] = (state.threads || [])
+    .filter((t) => matchesUser(t.userId, t.userEmail))
+    .map((t) => {
+      const publicMessages: SupportMessage[] = (t.messages || [])
+        .filter((m) => !m.internalOnly && m.senderRole !== "INTERNAL_PING")
+        .map((m) =>
+          m.senderRole === "ADMIN"
+            ? {
+                ...m,
+                senderId: "support_team",
+                senderName: "Customer Support",
+                senderEmail: "",
+                pingTargetAdminId: undefined,
+                pingTargetAdminName: undefined,
+                pingTargetAdminEmail: undefined,
+              }
+            : m
+        );
+
+      return {
+        ...t,
+        assignedAdminId: undefined,
+        assignedAdminName: undefined,
+        assignedAdminEmail: undefined,
+        messages: publicMessages,
+      };
+    });
+
+  const notifications: SupportNotificationItem[] = (state.notifications || []).filter(
+    (n) => n.targetRole === "SPECIFIC_USER" && matchesUser(n.targetUserId, n.targetEmail)
+  );
+
+  return {
+    threads,
+    issues: [],
+    notifications,
+  };
+}
+
+export async function GET(request: Request) {
   try {
     const state = await readState(false);
     const mutated = runReminderEngine(state);
     if (mutated) {
       await writeState(state);
+    }
+    const { searchParams } = new URL(request.url);
+    const scope = (searchParams.get("scope") || "").trim().toLowerCase();
+    if (scope === "user") {
+      const userId = searchParams.get("userId") || undefined;
+      const userEmail = searchParams.get("userEmail") || undefined;
+      const sanitized = sanitizeStateForUser(state, userId, userEmail);
+      return jsonResponse({
+        ...sanitized,
+        serverTime: new Date().toISOString(),
+      });
     }
     return jsonResponse({
       ...state,
@@ -306,38 +378,41 @@ export async function POST(request: Request) {
       }
 
       // Losslessly merge optional client snapshots so a cold serverless container
-      // never drops threads/messages/issues/notifications when an admin or user opens a chat.
+      // never drops threads/messages/issues/notifications when an admin opens a chat.
+      // Never merge user-scoped (redacted) snapshots back into the authoritative store.
       let mergedFromClient = false;
-      const clientSnapshot: Partial<SupportChatState> = {};
-      if (body?.state && typeof body.state === "object") {
-        clientSnapshot.threads = Array.isArray(body.state.threads) ? body.state.threads : [];
-        clientSnapshot.issues = Array.isArray(body.state.issues) ? body.state.issues : [];
-        clientSnapshot.notifications = Array.isArray(body.state.notifications)
-          ? body.state.notifications
-          : [];
-      }
-      if (body?.threadSnapshot && typeof body.threadSnapshot === "object" && body.threadSnapshot.id) {
-        clientSnapshot.threads = [...(clientSnapshot.threads || []), body.threadSnapshot];
-      }
-      if (body?.issueSnapshot && typeof body.issueSnapshot === "object" && body.issueSnapshot.id) {
-        clientSnapshot.issues = [...(clientSnapshot.issues || []), body.issueSnapshot];
-      }
-      if (Array.isArray(body?.notificationSnapshots) && body.notificationSnapshots.length > 0) {
-        clientSnapshot.notifications = [
-          ...(clientSnapshot.notifications || []),
-          ...body.notificationSnapshots,
-        ];
-      }
+      if (body?.scope !== "user") {
+        const clientSnapshot: Partial<SupportChatState> = {};
+        if (body?.state && typeof body.state === "object") {
+          clientSnapshot.threads = Array.isArray(body.state.threads) ? body.state.threads : [];
+          clientSnapshot.issues = Array.isArray(body.state.issues) ? body.state.issues : [];
+          clientSnapshot.notifications = Array.isArray(body.state.notifications)
+            ? body.state.notifications
+            : [];
+        }
+        if (body?.threadSnapshot && typeof body.threadSnapshot === "object" && body.threadSnapshot.id) {
+          clientSnapshot.threads = [...(clientSnapshot.threads || []), body.threadSnapshot];
+        }
+        if (body?.issueSnapshot && typeof body.issueSnapshot === "object" && body.issueSnapshot.id) {
+          clientSnapshot.issues = [...(clientSnapshot.issues || []), body.issueSnapshot];
+        }
+        if (Array.isArray(body?.notificationSnapshots) && body.notificationSnapshots.length > 0) {
+          clientSnapshot.notifications = [
+            ...(clientSnapshot.notifications || []),
+            ...body.notificationSnapshots,
+          ];
+        }
 
-      if (
-        (clientSnapshot.threads && clientSnapshot.threads.length > 0) ||
-        (clientSnapshot.issues && clientSnapshot.issues.length > 0) ||
-        (clientSnapshot.notifications && clientSnapshot.notifications.length > 0)
-      ) {
-        const merged = mergeSupportChatStates(state, clientSnapshot);
-        if (serverNeedsHeal(state, merged)) {
-          state = merged;
-          mergedFromClient = true;
+        if (
+          (clientSnapshot.threads && clientSnapshot.threads.length > 0) ||
+          (clientSnapshot.issues && clientSnapshot.issues.length > 0) ||
+          (clientSnapshot.notifications && clientSnapshot.notifications.length > 0)
+        ) {
+          const merged = mergeSupportChatStates(state, clientSnapshot);
+          if (serverNeedsHeal(state, merged)) {
+            state = merged;
+            mergedFromClient = true;
+          }
         }
       }
 
@@ -462,6 +537,15 @@ export async function POST(request: Request) {
 
         runReminderEngine(state);
         await writeState(state);
+        if (body.scope === "user") {
+          const sanitized = sanitizeStateForUser(state, userId, userEmail);
+          return jsonResponse({
+            success: true,
+            thread: sanitized.threads[0] || null,
+            ...sanitized,
+            serverTime: msgIso,
+          });
+        }
         return jsonResponse({ success: true, thread, ...state, serverTime: msgIso });
       }
 
@@ -561,6 +645,11 @@ export async function POST(request: Request) {
         if (mutated) {
           await writeState(state);
         }
+        if (body.scope === "user") {
+          const userEmail = body.userEmail ? String(body.userEmail).trim().toLowerCase() : undefined;
+          const sanitized = sanitizeStateForUser(state, userId, userEmail);
+          return jsonResponse({ success: true, ...sanitized, serverTime: nowIso });
+        }
         return jsonResponse({ success: true, ...state, serverTime: nowIso });
       }
 
@@ -614,10 +703,30 @@ export async function POST(request: Request) {
           return jsonResponse({ error: "Missing chat or target Support Admin." }, 400);
         }
 
+        if (fromAdminId === targetAdminId) {
+          return jsonResponse({ error: "Please select another Customer Support Team member to tag." }, 400);
+        }
+
         const fromCheck = await verifySupportTeamAdmin(fromAdminId, fromAdminEmail);
         if (!fromCheck.allowed) {
           return jsonResponse({ error: fromCheck.error }, 403);
         }
+
+        const targetCheck = await verifySupportTeamAdmin(targetAdminId, targetAdminEmail);
+        if (!targetCheck.allowed) {
+          return jsonResponse(
+            {
+              error:
+                "You can only tag another Super Admin who has Live Chat turned ON (part of the Customer Support Team).",
+            },
+            400
+          );
+        }
+
+        const resolvedFromName = fromCheck.admin?.name || fromAdminName || "Support Admin";
+        const resolvedFromEmail = (fromCheck.admin?.email || fromAdminEmail || "").toLowerCase();
+        const resolvedTargetName = targetCheck.admin?.name || targetAdminName || "Support Teammate";
+        const resolvedTargetEmail = (targetCheck.admin?.email || targetAdminEmail || "").toLowerCase();
 
         const thread = state.threads.find((t) => t.id === chatId || t.userId === chatId);
         if (!thread) {
@@ -626,39 +735,39 @@ export async function POST(request: Request) {
 
         const pingIso = nextMonotonicIso([thread.updatedAt]);
         const pingBody = note
-          ? `Pinged ${targetAdminName} to handle this chat: "${note}"`
-          : `Pinged ${targetAdminName} to take over this support chat.`;
+          ? `Tagged @${resolvedTargetName}: "${note}"`
+          : `Tagged @${resolvedTargetName} to assist with this support chat.`;
 
         const internalMsg: SupportMessage = {
           id: makeId("sping"),
           chatId: thread.id,
           senderId: fromAdminId,
-          senderName: fromAdminName || "Support Admin",
-          senderEmail: fromAdminEmail,
+          senderName: resolvedFromName,
+          senderEmail: resolvedFromEmail,
           senderRole: "INTERNAL_PING",
           body: pingBody,
           createdAt: pingIso,
           internalOnly: true,
           pingTargetAdminId: targetAdminId,
-          pingTargetAdminName: targetAdminName,
-          pingTargetAdminEmail: targetAdminEmail,
+          pingTargetAdminName: resolvedTargetName,
+          pingTargetAdminEmail: resolvedTargetEmail,
         };
 
         thread.messages.push(internalMsg);
         thread.assignedAdminId = targetAdminId;
-        thread.assignedAdminName = targetAdminName;
-        thread.assignedAdminEmail = targetAdminEmail;
+        thread.assignedAdminName = resolvedTargetName;
+        thread.assignedAdminEmail = resolvedTargetEmail;
         thread.updatedAt = pingIso;
 
         state.notifications.unshift({
           id: makeId("snotif"),
           type: "ADMIN_PING",
-          title: `${fromAdminName} pinged you on ${thread.userName}'s chat`,
-          message: note || `Please take over and assist ${thread.userName} (${thread.userEmail}).`,
+          title: `${resolvedFromName} tagged you on ${thread.userName}'s chat`,
+          message: note || `Please review and assist ${thread.userName} (${thread.userEmail}).`,
           createdAt: pingIso,
           targetRole: "SPECIFIC_ADMIN",
           targetUserId: targetAdminId,
-          targetEmail: targetAdminEmail,
+          targetEmail: resolvedTargetEmail,
           chatId: thread.id,
           readByIds: [],
         });

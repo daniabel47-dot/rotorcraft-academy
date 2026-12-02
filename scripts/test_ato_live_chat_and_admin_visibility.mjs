@@ -305,6 +305,89 @@ try {
   assert.equal(daniResolveRes.data.issue.status, "RESOLVED");
   console.log("[PASS] Step 9: Issue ticket resolution verified (Dani Abel only)");
 
+  // 10. Tagging another Support Team member in chat (Sarah tags Dani Abel)
+  const selfTagAttempt = await postJson("/api/support-chat", {
+    action: "PING_ADMIN",
+    chatId,
+    fromAdminId: secondAdmin.id,
+    fromAdminName: secondAdmin.name,
+    fromAdminEmail: secondAdmin.email,
+    targetAdminId: secondAdmin.id,
+    targetAdminName: secondAdmin.name,
+    targetAdminEmail: secondAdmin.email,
+    note: "Self tag should fail",
+  });
+  assert.equal(selfTagAttempt.status, 400, "Support admin cannot tag themselves");
+
+  const nonSupportTagAttempt = await postJson("/api/support-chat", {
+    action: "PING_ADMIN",
+    chatId,
+    fromAdminId: secondAdmin.id,
+    fromAdminName: secondAdmin.name,
+    fromAdminEmail: secondAdmin.email,
+    targetAdminId: atoUser.id,
+    targetAdminName: atoUser.name,
+    targetAdminEmail: atoUser.email,
+    note: "Tagging non-support ATO should fail",
+  });
+  assert.equal(nonSupportTagAttempt.status, 400, "Cannot tag a user who is not on the Customer Support Team");
+
+  const tagDaniRes = await postJson("/api/support-chat", {
+    action: "PING_ADMIN",
+    chatId,
+    fromAdminId: secondAdmin.id,
+    fromAdminName: secondAdmin.name,
+    fromAdminEmail: secondAdmin.email,
+    targetAdminId: "usr_super_admin_dani",
+    targetAdminName: "Dani Abel",
+    targetAdminEmail: "daniabel47@gmail.com",
+    note: "Dani please double-check Danielle's syllabus pass.",
+  });
+  assert.equal(tagDaniRes.status, 200, "Support teammate tagging Dani Abel must succeed");
+  const taggedThreadAdmin = tagDaniRes.data.threads.find((t) => t.id === chatId);
+  assert.equal(taggedThreadAdmin.assignedAdminId, "usr_super_admin_dani");
+  assert.equal(taggedThreadAdmin.assignedAdminName, "Dani Abel");
+  const pingMsg = taggedThreadAdmin.messages.find(
+    (m) => m.senderRole === "INTERNAL_PING" && m.pingTargetAdminId === "usr_super_admin_dani"
+  );
+  assert.ok(pingMsg && pingMsg.internalOnly === true, "Internal tag message must exist and be internalOnly");
+  assert.equal(pingMsg.senderName, secondAdmin.name, "Support team must see tagging teammate's name");
+  const pingNotif = tagDaniRes.data.notifications.find(
+    (n) => n.type === "ADMIN_PING" && n.targetUserId === "usr_super_admin_dani"
+  );
+  assert.ok(pingNotif && pingNotif.targetRole === "SPECIFIC_ADMIN", "Tagged support teammate must receive SPECIFIC_ADMIN notification");
+  console.log("[PASS] Step 10: Tagging another Customer Support Team member verified (with self/non-support validation)");
+
+  // 11. Verify Support Team sees real teammate names while Users NEVER see support team names or internal tags
+  const adminView = await getJson("/api/support-chat");
+  assert.equal(adminView.status, 200);
+  const adminThread = adminView.data.threads.find((t) => t.id === chatId);
+  const adminReplyInAdminView = adminThread.messages.find((m) => m.senderRole === "ADMIN");
+  assert.equal(adminReplyInAdminView.senderName, secondAdmin.name, "Support Team must see teammate's real name in chat");
+  assert.ok(adminThread.messages.some((m) => m.internalOnly), "Support Team must see internal tag/issue notes");
+
+  const userView = await getJson(
+    `/api/support-chat?scope=user&userId=${encodeURIComponent(atoStudent.id)}&userEmail=${encodeURIComponent(atoStudent.email)}`
+  );
+  assert.equal(userView.status, 200);
+  assert.equal(userView.data.threads.length, 1, "User must only receive their own thread");
+  assert.equal(userView.data.issues.length, 0, "User must NEVER receive internal Dani issue tickets");
+  const userThread = userView.data.threads[0];
+  assert.equal(userThread.assignedAdminName, undefined, "User must NEVER see assigned/tagged admin name");
+  assert.ok(
+    userThread.messages.every((m) => !m.internalOnly && m.senderRole !== "INTERNAL_PING"),
+    "User must NEVER receive internal team tags or notes"
+  );
+  const adminReplyInUserView = userThread.messages.find((m) => m.senderRole === "ADMIN");
+  assert.equal(adminReplyInUserView.senderName, "Customer Support", "User must only see 'Customer Support', NEVER teammate name");
+  assert.equal(adminReplyInUserView.senderEmail, "", "User must NEVER see teammate email");
+  assert.ok(
+    !JSON.stringify(userView.data).includes(secondAdmin.name) &&
+      !JSON.stringify(userView.data).includes("Dani Abel"),
+    "User payload must NEVER contain any support teammate's name"
+  );
+  console.log("[PASS] Step 11: Support Team sees teammate names; Users NEVER see teammate names or internal tags");
+
   console.log("=== ALL CUSTOMER SUPPORT CHAT & SUPER ADMIN SUPPORT TEAM TESTS PASSED! ===");
 } finally {
   if (server.pid) {

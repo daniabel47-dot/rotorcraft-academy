@@ -49,7 +49,7 @@ function getBadgeAndMetaForType(
 ): Pick<IncomingMessageAlert, "badgeLabel" | "soundVariant" | "accent"> {
   switch (type) {
     case "ADMIN_PING":
-      return { badgeLabel: "PRIORITY SUPPORT PING", soundVariant: "PING", accent: "purple" };
+      return { badgeLabel: "TAGGED IN SUPPORT CHAT", soundVariant: "PING", accent: "purple" };
     case "UNOPENED_24H_REMINDER":
       return { badgeLabel: "24H UNOPENED REMINDER", soundVariant: "URGENT", accent: "amber" };
     case "SYSTEM_ISSUE_CREATED":
@@ -115,18 +115,17 @@ export function extractIncomingMessageAlerts(
         : "/admin/support-chat"
       : "#support-chat";
 
-    const senderName =
-      notif.type === "ADMIN_REPLY"
-        ? "Customer Support"
-        : thread?.userName ||
-          (isIssue ? "Support Team Escalation" : "Live Support Alert");
+    // Users must NEVER see support team member names; always present as Customer Support.
+    const senderName = openWidget || notif.type === "ADMIN_REPLY"
+      ? "Customer Support"
+      : thread?.userName ||
+        (isIssue ? "Support Team Escalation" : "Live Support Alert");
 
-    const senderMeta =
-      notif.type === "ADMIN_REPLY"
-        ? "Rotorcraft Academy Support Team"
-        : thread
-        ? `${thread.userEmail}${thread.flightSchool ? ` • ${thread.flightSchool}` : ""}`
-        : undefined;
+    const senderMeta = openWidget || notif.type === "ADMIN_REPLY"
+      ? "Rotorcraft Academy Support Team"
+      : thread
+      ? `${thread.userEmail}${thread.flightSchool ? ` • ${thread.flightSchool}` : ""}`
+      : undefined;
 
     alerts.push({
       id: notif.id,

@@ -9,15 +9,23 @@ import {
 import { mergeSupportChatStates, serverNeedsHeal } from "@/lib/supportChatMerge";
 
 export const SUPPORT_CHAT_CACHE_KEY = "rotorcraft_support_chat_state_v1";
+export const SUPPORT_CHAT_USER_CACHE_KEY = "rotorcraft_support_chat_user_state_v1";
 const CACHE_KEY = SUPPORT_CHAT_CACHE_KEY;
 const HOURS_24_MS = 24 * 60 * 60 * 1000;
 
 export const DANI_ABEL_ID = "usr_super_admin_dani";
 export const DANI_ABEL_EMAIL = "daniabel47@gmail.com";
 
+export interface SupportChatUserScope {
+  userId: string;
+  userEmail: string;
+}
+
 export class SupportChatManager {
   private static inFlightFetch: Promise<SupportChatState> | null = null;
+  private static inFlightUserFetch: Promise<SupportChatState> | null = null;
   private static lastFetchAt = 0;
+  private static lastUserFetchAt = 0;
   private static lastHealSyncAt = 0;
   private static healInFlight = false;
 
@@ -44,12 +52,13 @@ export class SupportChatManager {
     return user.canAccessLiveChat === true;
   }
 
-  public static getCachedState(): SupportChatState {
+  public static getCachedState(options?: { userScoped?: boolean }): SupportChatState {
     if (!this.isBrowser()) {
       return { threads: [], issues: [], notifications: [] };
     }
+    const key = options?.userScoped ? SUPPORT_CHAT_USER_CACHE_KEY : CACHE_KEY;
     try {
-      const raw = localStorage.getItem(CACHE_KEY);
+      const raw = localStorage.getItem(key);
       if (!raw) return { threads: [], issues: [], notifications: [] };
       const parsed = JSON.parse(raw);
       return {
@@ -63,11 +72,15 @@ export class SupportChatManager {
     }
   }
 
-  private static setCachedState(state: SupportChatState): void {
+  private static setCachedState(
+    state: SupportChatState,
+    options?: { userScoped?: boolean }
+  ): void {
     if (!this.isBrowser()) return;
+    const key = options?.userScoped ? SUPPORT_CHAT_USER_CACHE_KEY : CACHE_KEY;
     try {
       localStorage.setItem(
-        CACHE_KEY,
+        key,
         JSON.stringify({
           threads: state.threads || [],
           issues: state.issues || [],
@@ -112,7 +125,47 @@ export class SupportChatManager {
       });
   }
 
-  public static async fetchState(options?: { force?: boolean }): Promise<SupportChatState> {
+  public static async fetchState(options?: {
+    force?: boolean;
+    userScope?: SupportChatUserScope;
+  }): Promise<SupportChatState> {
+    if (options?.userScope) {
+      if (this.inFlightUserFetch) {
+        return this.inFlightUserFetch;
+      }
+      if (!options.force && Date.now() - this.lastUserFetchAt < 1200) {
+        return this.getCachedState({ userScoped: true });
+      }
+      const { userId, userEmail } = options.userScope;
+      const req = (async () => {
+        try {
+          const url = `/api/support-chat?scope=user&userId=${encodeURIComponent(userId)}&userEmail=${encodeURIComponent(userEmail)}`;
+          const res = await fetch(url, { cache: "no-store" });
+          this.lastUserFetchAt = Date.now();
+          if (res.ok) {
+            const data: SupportChatState = await res.json();
+            const serverState: SupportChatState = {
+              threads: Array.isArray(data?.threads) ? data.threads : [],
+              issues: [],
+              notifications: Array.isArray(data?.notifications) ? data.notifications : [],
+              serverTime: data?.serverTime,
+            };
+            this.setCachedState(serverState, { userScoped: true });
+            return serverState;
+          }
+        } catch {}
+        return this.getCachedState({ userScoped: true });
+      })();
+      this.inFlightUserFetch = req;
+      try {
+        return await req;
+      } finally {
+        if (this.inFlightUserFetch === req) {
+          this.inFlightUserFetch = null;
+        }
+      }
+    }
+
     if (this.inFlightFetch) {
       return this.inFlightFetch;
     }
@@ -154,44 +207,52 @@ export class SupportChatManager {
     }
   }
 
-  private static async postAction(payload: Record<string, any>): Promise<SupportChatState & { error?: string }> {
-    const cached = this.getCachedState();
-    const enrichedPayload: Record<string, any> = { ...payload };
+  private static async postAction(
+    payload: Record<string, any>,
+    options?: { userScoped?: boolean }
+  ): Promise<SupportChatState & { error?: string }> {
+    const isUserScoped = Boolean(options?.userScoped);
+    const cached = this.getCachedState({ userScoped: isUserScoped });
+    const enrichedPayload: Record<string, any> = isUserScoped
+      ? { ...payload, scope: "user" }
+      : { ...payload };
 
-    // Attach cached thread/issue/notification snapshots so a cold serverless container
-    // can seamlessly restore context before applying the action.
-    if (payload.chatId || payload.userId) {
-      const matchedThread = cached.threads.find(
-        (t) =>
-          (payload.chatId && (t.id === payload.chatId || t.userId === payload.chatId)) ||
-          (payload.userId && t.userId === payload.userId)
-      );
-      if (matchedThread && !enrichedPayload.threadSnapshot) {
-        enrichedPayload.threadSnapshot = matchedThread;
-      }
-      if (matchedThread && !enrichedPayload.notificationSnapshots) {
-        const relatedNotifs = cached.notifications.filter((n) => n.chatId === matchedThread.id);
-        if (relatedNotifs.length > 0) {
-          enrichedPayload.notificationSnapshots = relatedNotifs;
+    // Attach cached thread/issue/notification snapshots for admin actions so a cold
+    // serverless container can seamlessly restore context before applying the action.
+    if (!isUserScoped) {
+      if (payload.chatId || payload.userId) {
+        const matchedThread = cached.threads.find(
+          (t) =>
+            (payload.chatId && (t.id === payload.chatId || t.userId === payload.chatId)) ||
+            (payload.userId && t.userId === payload.userId)
+        );
+        if (matchedThread && !enrichedPayload.threadSnapshot) {
+          enrichedPayload.threadSnapshot = matchedThread;
+        }
+        if (matchedThread && !enrichedPayload.notificationSnapshots) {
+          const relatedNotifs = cached.notifications.filter((n) => n.chatId === matchedThread.id);
+          if (relatedNotifs.length > 0) {
+            enrichedPayload.notificationSnapshots = relatedNotifs;
+          }
         }
       }
-    }
 
-    if (payload.issueId && !enrichedPayload.issueSnapshot) {
-      const matchedIssue = cached.issues.find((i) => i.id === payload.issueId);
-      if (matchedIssue) {
-        enrichedPayload.issueSnapshot = matchedIssue;
+      if (payload.issueId && !enrichedPayload.issueSnapshot) {
+        const matchedIssue = cached.issues.find((i) => i.id === payload.issueId);
+        if (matchedIssue) {
+          enrichedPayload.issueSnapshot = matchedIssue;
+        }
       }
-    }
 
-    if (payload.action === "MARK_NOTIFICATIONS_READ" && !enrichedPayload.notificationSnapshots) {
-      const ids: string[] = Array.isArray(payload.notificationIds) ? payload.notificationIds : [];
-      const matchingNotifs =
-        ids.length > 0
-          ? cached.notifications.filter((n) => ids.includes(n.id))
-          : cached.notifications;
-      if (matchingNotifs.length > 0) {
-        enrichedPayload.notificationSnapshots = matchingNotifs;
+      if (payload.action === "MARK_NOTIFICATIONS_READ" && !enrichedPayload.notificationSnapshots) {
+        const ids: string[] = Array.isArray(payload.notificationIds) ? payload.notificationIds : [];
+        const matchingNotifs =
+          ids.length > 0
+            ? cached.notifications.filter((n) => ids.includes(n.id))
+            : cached.notifications;
+        if (matchingNotifs.length > 0) {
+          enrichedPayload.notificationSnapshots = matchingNotifs;
+        }
       }
     }
 
@@ -207,10 +268,17 @@ export class SupportChatManager {
     }
     const serverState: SupportChatState = {
       threads: Array.isArray(data?.threads) ? data.threads : [],
-      issues: Array.isArray(data?.issues) ? data.issues : [],
+      issues: isUserScoped ? [] : Array.isArray(data?.issues) ? data.issues : [],
       notifications: Array.isArray(data?.notifications) ? data.notifications : [],
       serverTime: data?.serverTime,
     };
+
+    if (isUserScoped) {
+      this.lastUserFetchAt = Date.now();
+      this.setCachedState(serverState, { userScoped: true });
+      return { ...data, ...serverState };
+    }
+
     const merged = mergeSupportChatStates(this.getCachedState(), serverState);
     this.lastFetchAt = Date.now();
     this.setCachedState(merged);
@@ -221,15 +289,18 @@ export class SupportChatManager {
   }
 
   public static async sendUserMessage(user: UserProfile, body: string): Promise<SupportChatState> {
-    return this.postAction({
-      action: "SEND_USER_MESSAGE",
-      userId: user.id,
-      userName: user.name,
-      userEmail: user.email,
-      userRole: user.role,
-      flightSchool: user.flightSchool || user.ato_name,
-      body,
-    });
+    return this.postAction(
+      {
+        action: "SEND_USER_MESSAGE",
+        userId: user.id,
+        userName: user.name,
+        userEmail: user.email,
+        userRole: user.role,
+        flightSchool: user.flightSchool || user.ato_name,
+        body,
+      },
+      { userScoped: true }
+    );
   }
 
   public static async sendAdminReply(
@@ -247,12 +318,20 @@ export class SupportChatManager {
     });
   }
 
-  public static async markOpenedByUser(chatId: string, userId: string): Promise<SupportChatState> {
-    return this.postAction({
-      action: "MARK_OPENED_BY_USER",
-      chatId,
-      userId,
-    });
+  public static async markOpenedByUser(
+    chatId: string,
+    userId: string,
+    userEmail?: string
+  ): Promise<SupportChatState> {
+    return this.postAction(
+      {
+        action: "MARK_OPENED_BY_USER",
+        chatId,
+        userId,
+        userEmail,
+      },
+      { userScoped: true }
+    );
   }
 
   public static async markOpenedByAdmin(

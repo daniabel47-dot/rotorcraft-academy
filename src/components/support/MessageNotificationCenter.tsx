@@ -4,7 +4,11 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { UserProfile, SupportChatState } from "@/types";
-import { SupportChatManager, SUPPORT_CHAT_CACHE_KEY } from "@/lib/supportChatManager";
+import {
+  SupportChatManager,
+  SUPPORT_CHAT_CACHE_KEY,
+  SUPPORT_CHAT_USER_CACHE_KEY,
+} from "@/lib/supportChatManager";
 import { UserManager } from "@/lib/userManager";
 import { ProfileManager } from "@/lib/profileManager";
 import {
@@ -273,19 +277,26 @@ export function MessageNotificationCenter() {
   );
 
   // Active live polling + cross-tab storage synchronization
+  const pollUserId = currentUser?.id || "";
+  const pollUserEmail = currentUser?.email || "";
   useEffect(() => {
-    if (!isMessagingEligible) {
+    if (!isMessagingEligible || !pollUserId || !pollUserEmail) {
       setUnreadCount(0);
       return;
     }
 
     let active = true;
+    const userScoped = !isChatAdmin;
     const syncFromCache = () => {
       if (!active) return;
-      processChatState(SupportChatManager.getCachedState());
+      processChatState(SupportChatManager.getCachedState({ userScoped }));
     };
     const pollServer = async () => {
-      const next = await SupportChatManager.fetchState({ force: true });
+      const next = await SupportChatManager.fetchState(
+        userScoped
+          ? { force: true, userScope: { userId: pollUserId, userEmail: pollUserEmail } }
+          : { force: true }
+      );
       if (!active) return;
       processChatState(next);
     };
@@ -295,7 +306,10 @@ export function MessageNotificationCenter() {
 
     const interval = setInterval(pollServer, 4000);
     const onStorage = (e: StorageEvent) => {
-      if (!e.key || e.key === SUPPORT_CHAT_CACHE_KEY) {
+      if (
+        !e.key ||
+        e.key === (userScoped ? SUPPORT_CHAT_USER_CACHE_KEY : SUPPORT_CHAT_CACHE_KEY)
+      ) {
         syncFromCache();
       }
     };
@@ -318,7 +332,7 @@ export function MessageNotificationCenter() {
       window.removeEventListener("focus", onFocusOrVisible);
       document.removeEventListener("visibilitychange", onFocusOrVisible);
     };
-  }, [isMessagingEligible, processChatState]);
+  }, [isMessagingEligible, isChatAdmin, pollUserId, pollUserEmail, processChatState]);
 
   // Flash browser tab title when unread messages exist
   useEffect(() => {

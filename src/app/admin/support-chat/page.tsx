@@ -71,11 +71,14 @@ function SupportChatConsoleContent() {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [devicePermission, setDevicePermission] = useState<DeviceNotificationPermission>("default");
 
-  // Ping Support Admin Modal
+  // Tag / Ping Support Teammate Modal & Inline @-Tag Composer State
   const [isPingModalOpen, setIsPingModalOpen] = useState(false);
   const [pingTargetAdminId, setPingTargetAdminId] = useState("");
   const [pingNote, setPingNote] = useState("");
   const [sendingPing, setSendingPing] = useState(false);
+  const [inlineTagTarget, setInlineTagTarget] = useState<UserProfile | null>(null);
+  const [showMentionPicker, setShowMentionPicker] = useState(false);
+  const [mentionQuery, setMentionQuery] = useState("");
 
   // Create Issue Card Modal (Strictly for approved chat admins -> assigned ONLY to Dani Abel)
   const [isIssueModalOpen, setIsIssueModalOpen] = useState(false);
@@ -95,6 +98,7 @@ function SupportChatConsoleContent() {
   const [submittingResolve, setSubmittingResolve] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const replyInputRef = useRef<HTMLInputElement>(null);
   const lastMarkedKeyRef = useRef<string>("");
 
   const showToast = (msg: string) => {
@@ -271,13 +275,41 @@ function SupportChatConsoleContent() {
     );
   }
 
-  const otherSupportAdmins = chatEnabledAdmins.filter((a) => a.id !== activeAdmin.id);
+  const activeAdminEmailLower = (activeAdmin?.email || "").trim().toLowerCase();
+  const otherSupportAdmins = chatEnabledAdmins.filter(
+    (a) =>
+      a.id !== activeAdmin.id &&
+      (a.email || "").trim().toLowerCase() !== activeAdminEmailLower
+  );
+
+  const matchingMentionAdmins = otherSupportAdmins.filter((a) => {
+    const q = mentionQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      a.name.toLowerCase().includes(q) ||
+      (a.email || "").toLowerCase().includes(q)
+    );
+  });
+
+  const isThreadTaggedToAdmin = (t: SupportChatThread) => {
+    if (t.assignedAdminId === activeAdmin.id) return true;
+    if (activeAdminEmailLower && t.assignedAdminEmail?.toLowerCase() === activeAdminEmailLower) {
+      return true;
+    }
+    return (t.messages || []).some(
+      (m) =>
+        m.senderRole === "INTERNAL_PING" &&
+        (m.pingTargetAdminId === activeAdmin.id ||
+          (activeAdminEmailLower &&
+            m.pingTargetAdminEmail?.toLowerCase() === activeAdminEmailLower))
+    );
+  };
 
   const filteredThreads = chatState.threads.filter((t) => {
     if (chatFilter === "UNREAD" && !t.unreadForAdmin && t.id !== selectedChatId) return false;
     if (chatFilter === "OPEN" && t.status !== "OPEN") return false;
     if (chatFilter === "RESOLVED" && t.status !== "RESOLVED") return false;
-    if (chatFilter === "PINGED" && t.assignedAdminId !== activeAdmin.id) return false;
+    if (chatFilter === "PINGED" && !isThreadTaggedToAdmin(t)) return false;
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       return (
@@ -343,9 +375,62 @@ function SupportChatConsoleContent() {
     MessageNotificationEngine.triggerTestAlert(activeAdmin);
   };
 
+  const handleReplyInputChange = (val: string) => {
+    setReplyText(val);
+    if (inlineTagTarget) {
+      setShowMentionPicker(false);
+      return;
+    }
+    // Detect trailing `@query` (at start of input or after whitespace) to offer internal teammate tagging
+    const match = /(?:^|\s)@([^\s@]*)$/.exec(val);
+    if (match) {
+      setMentionQuery(match[1] || "");
+      setShowMentionPicker(true);
+    } else {
+      setShowMentionPicker(false);
+      setMentionQuery("");
+    }
+  };
+
+  const handleSelectMentionAdmin = (teammate: UserProfile) => {
+    setInlineTagTarget(teammate);
+    setShowMentionPicker(false);
+    setMentionQuery("");
+    // Strip the trailing `@query` trigger so remaining text becomes the internal handoff note
+    setReplyText((prev) => prev.replace(/(?:^|\s)@[^\s@]*$/, "").trim());
+    setTimeout(() => replyInputRef.current?.focus(), 0);
+  };
+
   const handleSendReply = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedThread || !replyText.trim() || sendingReply) return;
+    if (!selectedThread || sendingReply) return;
+
+    // If inline teammate tagging is active, send an internal-only tag (NEVER visible to the user!)
+    if (inlineTagTarget) {
+      setSendingReply(true);
+      try {
+        const next = await SupportChatManager.pingAdmin({
+          chatId: selectedThread.id,
+          fromAdmin: activeAdmin,
+          targetAdmin: inlineTagTarget,
+          note: replyText.trim(),
+        });
+        setChatState(next);
+        showToast(
+          `Tagged @${inlineTagTarget.name} on ${selectedThread.userName}'s chat (internal team only — hidden from user).`
+        );
+        setReplyText("");
+        setInlineTagTarget(null);
+        setShowMentionPicker(false);
+      } catch (err: any) {
+        showToast(err?.message || "Failed to tag Support Teammate.");
+      } finally {
+        setSendingReply(false);
+      }
+      return;
+    }
+
+    if (!replyText.trim()) return;
     MessageNotificationEngine.unlockAudio();
     if (MessageNotificationEngine.getDevicePermission() === "default") {
       MessageNotificationEngine.requestDevicePermission().catch(() => {});
@@ -359,6 +444,7 @@ function SupportChatConsoleContent() {
       );
       setChatState(next);
       setReplyText("");
+      setShowMentionPicker(false);
     } catch (err: any) {
       showToast(err?.message || "Failed to send reply.");
     } finally {
@@ -378,6 +464,15 @@ function SupportChatConsoleContent() {
   };
 
   const handleOpenPingModal = () => {
+    UserManager.fetchUsersFromServer().then(() => {
+      const refreshed = UserManager.getChatEnabledAdmins().filter(
+        (a) =>
+          a.id !== activeAdmin.id &&
+          (a.email || "").trim().toLowerCase() !== activeAdminEmailLower
+      );
+      setChatEnabledAdmins(UserManager.getChatEnabledAdmins());
+      setPingTargetAdminId((prev) => prev || refreshed[0]?.id || "");
+    });
     setPingTargetAdminId(otherSupportAdmins[0]?.id || "");
     setPingNote("");
     setIsPingModalOpen(true);
@@ -399,9 +494,11 @@ function SupportChatConsoleContent() {
       });
       setChatState(next);
       setIsPingModalOpen(false);
-      showToast(`Pinged ${targetAdmin.name} to handle ${selectedThread.userName}'s chat.`);
+      showToast(
+        `Tagged @${targetAdmin.name} on ${selectedThread.userName}'s chat (internal team only — hidden from user).`
+      );
     } catch (err: any) {
-      showToast(err?.message || "Failed to ping Support Admin.");
+      showToast(err?.message || "Failed to tag Support Teammate.");
     } finally {
       setSendingPing(false);
     }
@@ -714,7 +811,7 @@ function SupportChatConsoleContent() {
                       : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200"
                   }`}
                 >
-                  {f === "PINGED" ? "PINGED TO ME" : f}
+                  {f === "PINGED" ? "TAGGED TO ME" : f}
                 </button>
               ))}
             </div>
@@ -732,11 +829,21 @@ function SupportChatConsoleContent() {
                 filteredThreads.map((t) => {
                   const isSelected = t.id === selectedChatId;
                   const overdue = SupportChatManager.isThreadOverdue24h(t, "ADMIN");
+                  const lastAdminMsg =
+                    t.lastMessageBy === "ADMIN"
+                      ? [...(t.messages || [])]
+                          .reverse()
+                          .find((m) => m.senderRole === "ADMIN" && !m.internalOnly)
+                      : undefined;
                   return (
                     <button
                       key={t.id}
                       type="button"
-                      onClick={() => setSelectedChatId(t.id)}
+                      onClick={() => {
+                        setSelectedChatId(t.id);
+                        setInlineTagTarget(null);
+                        setShowMentionPicker(false);
+                      }}
                       className={`w-full text-left p-3.5 transition-colors cursor-pointer space-y-1.5 ${
                         isSelected
                           ? "bg-cyan-50/70 dark:bg-cyan-950/40 border-l-4 border-cyan-500"
@@ -762,7 +869,9 @@ function SupportChatConsoleContent() {
                       </div>
 
                       <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-1">
-                        {t.lastMessageBy === "ADMIN" ? "Support: " : ""}
+                        {t.lastMessageBy === "ADMIN"
+                          ? `${lastAdminMsg?.senderName || "Support"}: `
+                          : ""}
                         {t.lastMessagePreview}
                       </p>
 
@@ -788,7 +897,7 @@ function SupportChatConsoleContent() {
                         )}
                         {t.assignedAdminName && (
                           <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300">
-                            Pinged: {t.assignedAdminName}
+                            Tagged: @{t.assignedAdminName}
                           </span>
                         )}
                       </div>
@@ -808,7 +917,7 @@ function SupportChatConsoleContent() {
                   Select a Support Conversation
                 </p>
                 <p className="max-w-sm">
-                  Choose any user thread on the left to respond live, ping another Support Admin to take over, or log a System Issue Card for Dani Abel.
+                  Choose any user thread on the left to respond live, tag another Customer Support Team member (or type @ in the chat box), or log an Issue Ticket for Dani Abel.
                 </p>
               </div>
             ) : (
@@ -825,7 +934,7 @@ function SupportChatConsoleContent() {
                       </span>
                       {selectedThread.assignedAdminName && (
                         <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300 font-bold">
-                          Pinged to: {selectedThread.assignedAdminName}
+                          Tagged: @{selectedThread.assignedAdminName}
                         </span>
                       )}
                     </div>
@@ -839,16 +948,15 @@ function SupportChatConsoleContent() {
                     <button
                       type="button"
                       onClick={handleOpenPingModal}
-                      disabled={otherSupportAdmins.length === 0}
                       title={
                         otherSupportAdmins.length === 0
-                          ? "Enable Live Chat access for another Admin in User Management to ping teammates."
-                          : "Ping another approved Support Admin to handle this chat"
+                          ? "Click to refresh teammates or enable Live Chat for another Super Admin in User Management"
+                          : "Tag another Customer Support Team member on this chat (internal team only — hidden from user)"
                       }
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-100 hover:bg-purple-200 dark:bg-purple-950/60 dark:hover:bg-purple-900/60 text-purple-900 dark:text-purple-200 border border-purple-300 dark:border-purple-800 font-bold text-xs cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-100 hover:bg-purple-200 dark:bg-purple-950/60 dark:hover:bg-purple-900/60 text-purple-900 dark:text-purple-200 border border-purple-300 dark:border-purple-800 font-bold text-xs cursor-pointer transition-colors"
                     >
                       <AtSign className="w-3.5 h-3.5" />
-                      <span>Ping Support Admin</span>
+                      <span>Tag Support Teammate</span>
                     </button>
 
                     <button
@@ -901,13 +1009,24 @@ function SupportChatConsoleContent() {
                             <span>{formatDateTime(msg.createdAt)}</span>
                           </div>
                           <p className="leading-relaxed">
-                            <strong>{msg.senderName}:</strong> {msg.body}
+                            <strong>{msg.senderName}</strong>
+                            {msg.pingTargetAdminName && (
+                              <span className="mx-1.5 inline-flex items-center px-1.5 py-0.5 rounded bg-purple-200/80 dark:bg-purple-900 text-purple-900 dark:text-purple-100 font-mono text-[10px] font-bold">
+                                @{msg.pingTargetAdminName}
+                              </span>
+                            )}
+                            <span>: {msg.body}</span>
                           </p>
                         </div>
                       );
                     }
 
                     const isAdminMsg = msg.senderRole === "ADMIN";
+                    const isSelfAdmin =
+                      isAdminMsg &&
+                      (msg.senderId === activeAdmin.id ||
+                        (activeAdminEmailLower &&
+                          msg.senderEmail?.toLowerCase() === activeAdminEmailLower));
                     return (
                       <div
                         key={msg.id}
@@ -921,15 +1040,20 @@ function SupportChatConsoleContent() {
                           }`}
                         >
                           <div
-                            className={`text-[10px] font-bold mb-1 ${
+                            className={`text-[10px] font-bold mb-1 flex items-center gap-1.5 ${
                               isAdminMsg ? "text-cyan-300" : "text-indigo-700 dark:text-cyan-400"
                             }`}
                           >
-                            {isAdminMsg ? `${msg.senderName} (Support Admin)` : msg.senderName}
+                            <span>
+                              {isAdminMsg
+                                ? `${msg.senderName} (${isSelfAdmin ? "You • Support Team" : "Support Team"})`
+                                : msg.senderName}
+                            </span>
                           </div>
                           <p className="whitespace-pre-wrap break-words">{msg.body}</p>
                         </div>
                         <span className="text-[10px] text-slate-400 mt-1 px-1 font-mono">
+                          {isAdminMsg ? "Visible to user as \"Customer Support\" • " : ""}
                           {formatDateTime(msg.createdAt)}
                         </span>
                       </div>
@@ -938,27 +1062,170 @@ function SupportChatConsoleContent() {
                   <div ref={messagesEndRef} />
                 </div>
 
-                {/* Reply Composer */}
-                <form
-                  onSubmit={handleSendReply}
-                  className="p-3.5 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center gap-2.5"
-                >
-                  <input
-                    type="text"
-                    value={replyText}
-                    onChange={(e) => setReplyText(e.target.value)}
-                    placeholder={`Reply live to ${selectedThread.userName}...`}
-                    className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
-                  />
-                  <button
-                    type="submit"
-                    disabled={sendingReply || !replyText.trim()}
-                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-black text-xs transition-colors disabled:opacity-40 cursor-pointer"
+                {/* Reply Composer (Supports live user replies AND inline @-tagging of Support Teammates) */}
+                <div className="relative border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                  {/* Inline @-Mention Autocomplete Dropdown */}
+                  {showMentionPicker && !inlineTagTarget && (
+                    <div className="absolute bottom-full left-3.5 right-3.5 mb-1.5 rounded-xl border border-purple-300 dark:border-purple-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden z-20 animate-fadeIn">
+                      <div className="px-3 py-1.5 bg-purple-50 dark:bg-purple-950/60 border-b border-purple-200 dark:border-purple-800 flex items-center justify-between text-[10px] font-mono font-bold text-purple-800 dark:text-purple-200 uppercase">
+                        <span className="flex items-center gap-1">
+                          <AtSign className="w-3 h-3" />
+                          Tag Support Teammate (Internal Team Only — Hidden from User)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowMentionPicker(false)}
+                          className="text-purple-600 hover:text-purple-900 dark:text-purple-300 cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                      {matchingMentionAdmins.length === 0 ? (
+                        <div className="p-3 text-xs text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2">
+                          <span>
+                            {otherSupportAdmins.length === 0
+                              ? "No other Super Admins have Live Chat turned ON yet."
+                              : `No support teammate matching "@${mentionQuery}".`}
+                          </span>
+                          {otherSupportAdmins.length === 0 && (
+                            <Link
+                              href="/admin/users"
+                              className="text-cyan-600 dark:text-cyan-400 font-bold hover:underline flex-shrink-0"
+                            >
+                              Enable in User Management →
+                            </Link>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="max-h-44 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                          {matchingMentionAdmins.map((teammate) => (
+                            <button
+                              key={teammate.id}
+                              type="button"
+                              onClick={() => handleSelectMentionAdmin(teammate)}
+                              className="w-full px-3 py-2 text-left hover:bg-purple-50 dark:hover:bg-purple-950/40 flex items-center justify-between gap-2 text-xs cursor-pointer transition-colors"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="w-6 h-6 rounded-full bg-purple-100 dark:bg-purple-900 text-purple-800 dark:text-purple-200 font-bold text-[10px] flex items-center justify-center flex-shrink-0">
+                                  {teammate.avatarInitials || teammate.name.slice(0, 2).toUpperCase()}
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="font-bold text-slate-900 dark:text-white truncate">
+                                    @{teammate.name}
+                                  </div>
+                                  <div className="text-[10px] font-mono text-slate-500 truncate">
+                                    {teammate.email}
+                                  </div>
+                                </div>
+                              </div>
+                              <span className="text-[10px] font-mono font-bold text-purple-700 dark:text-purple-300 flex-shrink-0">
+                                Tag Internally
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Active Internal Tag Banner */}
+                  {inlineTagTarget && (
+                    <div className="px-3.5 py-2 bg-purple-50 dark:bg-purple-950/50 border-b border-purple-200 dark:border-purple-800 flex items-center justify-between gap-2 text-[11px] text-purple-900 dark:text-purple-200">
+                      <span className="flex items-center gap-1.5 font-semibold min-w-0 truncate">
+                        <Lock className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 flex-shrink-0" />
+                        <span>
+                          Tagging <strong>@{inlineTagTarget.name}</strong> (Internal team note — strictly hidden from {selectedThread.userName})
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setInlineTagTarget(null)}
+                        className="px-2 py-0.5 rounded-md bg-purple-200/70 dark:bg-purple-900 text-purple-900 dark:text-purple-100 font-bold text-[10px] hover:bg-purple-300 cursor-pointer flex-shrink-0"
+                      >
+                        Cancel Tag
+                      </button>
+                    </div>
+                  )}
+
+                  <form
+                    onSubmit={handleSendReply}
+                    className="p-3.5 flex items-center gap-2"
                   >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>Send Reply</span>
-                  </button>
-                </form>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (inlineTagTarget) {
+                          setInlineTagTarget(null);
+                          return;
+                        }
+                        if (otherSupportAdmins.length === 0) {
+                          handleOpenPingModal();
+                          return;
+                        }
+                        setMentionQuery("");
+                        setShowMentionPicker((prev) => !prev);
+                        replyInputRef.current?.focus();
+                      }}
+                      title="Tag another Customer Support Team member (internal team only — hidden from user)"
+                      className={`p-2.5 rounded-xl border transition-colors cursor-pointer flex-shrink-0 ${
+                        inlineTagTarget || showMentionPicker
+                          ? "bg-purple-600 border-purple-600 text-white"
+                          : "bg-purple-50 dark:bg-purple-950/50 border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 hover:bg-purple-100"
+                      }`}
+                    >
+                      <AtSign className="w-4 h-4" />
+                    </button>
+                    <input
+                      ref={replyInputRef}
+                      type="text"
+                      value={replyText}
+                      onChange={(e) => handleReplyInputChange(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (showMentionPicker && e.key === "Escape") {
+                          setShowMentionPicker(false);
+                        } else if (
+                          showMentionPicker &&
+                          e.key === "Tab" &&
+                          matchingMentionAdmins.length > 0
+                        ) {
+                          e.preventDefault();
+                          handleSelectMentionAdmin(matchingMentionAdmins[0]);
+                        }
+                      }}
+                      placeholder={
+                        inlineTagTarget
+                          ? `Add optional internal handoff note for @${inlineTagTarget.name} (hidden from user)...`
+                          : `Reply to ${selectedThread.userName} (shown as "Customer Support") or type @ to tag a teammate...`
+                      }
+                      className={`flex-1 px-3.5 py-2.5 rounded-xl border text-xs text-slate-900 dark:text-white focus:outline-none ${
+                        inlineTagTarget
+                          ? "border-purple-400 dark:border-purple-600 bg-purple-50/40 dark:bg-purple-950/30 focus:border-purple-500"
+                          : "border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:border-cyan-500"
+                      }`}
+                    />
+                    <button
+                      type="submit"
+                      disabled={sendingReply || (!inlineTagTarget && !replyText.trim())}
+                      className={`inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl font-black text-xs transition-colors disabled:opacity-40 cursor-pointer flex-shrink-0 ${
+                        inlineTagTarget
+                          ? "bg-purple-600 hover:bg-purple-700 text-white"
+                          : "bg-cyan-500 hover:bg-cyan-400 text-indigo-950"
+                      }`}
+                    >
+                      {inlineTagTarget ? (
+                        <>
+                          <AtSign className="w-3.5 h-3.5" />
+                          <span>Tag Teammate</span>
+                        </>
+                      ) : (
+                        <>
+                          <Send className="w-3.5 h-3.5" />
+                          <span>Send Reply</span>
+                        </>
+                      )}
+                    </button>
+                  </form>
+                </div>
               </>
             )}
           </div>
@@ -1140,7 +1407,7 @@ function SupportChatConsoleContent() {
         </div>
       )}
 
-      {/* MODAL 1: Ping Another Support Admin */}
+      {/* MODAL 1: Tag Another Support Teammate */}
       {isPingModalOpen && selectedThread && (
         <ModalPortal isOpen={isPingModalOpen} onClose={() => setIsPingModalOpen(false)} maxWidth="max-w-md">
           <div className="p-6 space-y-4">
@@ -1148,7 +1415,7 @@ function SupportChatConsoleContent() {
               <div className="flex items-center gap-2">
                 <AtSign className="w-5 h-5 text-purple-600" />
                 <h3 className="font-bold text-sm text-slate-900 dark:text-white">
-                  Ping Support Admin to Handle Chat
+                  Tag Support Teammate in Chat
                 </h3>
               </div>
               <button
@@ -1160,59 +1427,83 @@ function SupportChatConsoleContent() {
               </button>
             </div>
 
-            <form onSubmit={handleSubmitPing} className="space-y-3.5 text-xs">
-              <p className="text-slate-600 dark:text-slate-300">
-                Notify another approved Support Admin to take over <strong>{selectedThread.userName}</strong>&apos;s chat. This ping is internal-only and never visible to the user.
-              </p>
-
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Select Approved Support Admin *
-                </label>
-                <select
-                  required
-                  value={pingTargetAdminId}
-                  onChange={(e) => setPingTargetAdminId(e.target.value)}
-                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold"
-                >
-                  {otherSupportAdmins.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name} ({a.email})
-                    </option>
-                  ))}
-                </select>
+            {otherSupportAdmins.length === 0 ? (
+              <div className="space-y-3 text-xs text-slate-600 dark:text-slate-300">
+                <p className="leading-relaxed">
+                  No other Super Admins currently have <strong>Live Chat: ON</strong>. Turn on Live Chat for another Super Admin in User Management to add them to the Customer Support Team so you can tag them in chats.
+                </p>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsPingModalOpen(false)}
+                    className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                  >
+                    Close
+                  </button>
+                  <Link
+                    href="/admin/users"
+                    onClick={() => setIsPingModalOpen(false)}
+                    className="px-4 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-300 font-bold"
+                  >
+                    Open User Management →
+                  </Link>
+                </div>
               </div>
+            ) : (
+              <form onSubmit={handleSubmitPing} className="space-y-3.5 text-xs">
+                <p className="text-slate-600 dark:text-slate-300">
+                  Tag another Customer Support Team member to assist with <strong>{selectedThread.userName}</strong>&apos;s chat. This tag and note are strictly internal-only and never visible to the user.
+                </p>
 
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Internal Handoff Note (Optional)
-                </label>
-                <textarea
-                  rows={3}
-                  value={pingNote}
-                  onChange={(e) => setPingNote(e.target.value)}
-                  placeholder="e.g. Please assist this student with their pass expiry or ATO seat allocation..."
-                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-                />
-              </div>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Select Customer Support Teammate *
+                  </label>
+                  <select
+                    required
+                    value={pingTargetAdminId}
+                    onChange={(e) => setPingTargetAdminId(e.target.value)}
+                    className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold"
+                  >
+                    {otherSupportAdmins.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        @{a.name} ({a.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsPingModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={sendingPing || !pingTargetAdminId}
-                  className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold cursor-pointer disabled:opacity-50"
-                >
-                  {sendingPing ? "Pinging..." : "Send Support Ping"}
-                </button>
-              </div>
-            </form>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Internal Handoff Note (Optional — Hidden from User)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={pingNote}
+                    onChange={(e) => setPingNote(e.target.value)}
+                    placeholder="e.g. Please assist this student with their pass expiry or ATO seat allocation..."
+                    className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsPingModalOpen(false)}
+                    className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={sendingPing || !pingTargetAdminId}
+                    className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    {sendingPing ? "Tagging..." : "Tag Support Teammate"}
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </ModalPortal>
       )}

@@ -2,7 +2,10 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { UserProfile, SupportChatState, SupportChatThread, SupportMessage } from "@/types";
-import { SupportChatManager, SUPPORT_CHAT_CACHE_KEY } from "@/lib/supportChatManager";
+import {
+  SupportChatManager,
+  SUPPORT_CHAT_USER_CACHE_KEY,
+} from "@/lib/supportChatManager";
 import { UserManager } from "@/lib/userManager";
 import { ProfileManager } from "@/lib/profileManager";
 import {
@@ -42,7 +45,7 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
   );
   const [isOpen, setIsOpen] = useState(false);
   const [chatState, setChatState] = useState<SupportChatState>(() =>
-    SupportChatManager.getCachedState()
+    SupportChatManager.getCachedState({ userScoped: true })
   );
   const [messageInput, setMessageInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -115,23 +118,28 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
     };
   }, [shouldRender]);
 
-  // Live polling for messages & 24h reminders
+  // Live polling for messages & 24h reminders (strictly user-scoped so admin names & internal tags never reach users)
+  const userIdForPoll = currentUser?.id || "";
+  const userEmailForPoll = currentUser?.email || "";
   useEffect(() => {
-    if (!shouldRender) return;
+    if (!shouldRender || !userIdForPoll || !userEmailForPoll) return;
     let active = true;
 
     const refresh = async (force = false) => {
-      const next = await SupportChatManager.fetchState({ force });
+      const next = await SupportChatManager.fetchState({
+        force,
+        userScope: { userId: userIdForPoll, userEmail: userEmailForPoll },
+      });
       if (!active) return;
       setChatState(next);
     };
 
     refresh(true);
     const interval = setInterval(() => refresh(true), isOpen ? 3500 : 8000);
-    const onUpdate = () => setChatState(SupportChatManager.getCachedState());
+    const onUpdate = () => setChatState(SupportChatManager.getCachedState({ userScoped: true }));
     const onStorage = (e: StorageEvent) => {
-      if (!e.key || e.key === SUPPORT_CHAT_CACHE_KEY) {
-        setChatState(SupportChatManager.getCachedState());
+      if (!e.key || e.key === SUPPORT_CHAT_USER_CACHE_KEY) {
+        setChatState(SupportChatManager.getCachedState({ userScoped: true }));
       }
     };
     window.addEventListener("rotorcraft_support_chat_updated", onUpdate);
@@ -142,7 +150,7 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
       window.removeEventListener("rotorcraft_support_chat_updated", onUpdate);
       window.removeEventListener("storage", onStorage);
     };
-  }, [shouldRender, isOpen]);
+  }, [shouldRender, isOpen, userIdForPoll, userEmailForPoll]);
 
   const userThread: SupportChatThread | undefined = currentUser
     ? chatState.threads.find(
@@ -172,7 +180,7 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
     const markKey = `${userThread.id}|${userThread.lastMessageAt}|${unreadUserNotifs}`;
     if (lastUserMarkKeyRef.current === markKey) return;
     lastUserMarkKeyRef.current = markKey;
-    SupportChatManager.markOpenedByUser(userThread.id, currentUser.id).catch(() => {
+    SupportChatManager.markOpenedByUser(userThread.id, currentUser.id, currentUser.email).catch(() => {
       if (lastUserMarkKeyRef.current === markKey) {
         lastUserMarkKeyRef.current = "";
       }
