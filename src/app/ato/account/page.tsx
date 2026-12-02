@@ -34,7 +34,7 @@ import {
 } from "lucide-react";
 
 const ALL_PPLH_SUBJECTS: { code: SubjectCode; name: string; shortName: string; desc: string }[] = [
-  { code: "POF_H", name: "Principles of Flight — Helicopter (Coming Soon)", shortName: "Principles of Flight (Coming Soon)", desc: "Coming soon — resources in preparation" },
+  { code: "POF_H", name: "Principles of Flight — Helicopter", shortName: "Principles of Flight", desc: "Rotor aerodynamics, translational lift, autorotation, VRS & flight limits" },
   { code: "ATG_H", name: "Aircraft Technical General (Helicopter)", shortName: "Aircraft Technical", desc: "Turboshaft & piston engines, transmission, flight controls & systems" },
   { code: "FPP_H", name: "Flight Performance & Planning (Helicopter)", shortName: "Flight Planning", desc: "Density altitude, hover in/out of ground effect (HIGE/HOGE), weight & balance" },
   { code: "ALW_H", name: "Air Law & Operational Procedures", shortName: "Air Law", desc: "SACAA CAR/CATS Part 61 & Part 91 regulations, airspace & minimums" },

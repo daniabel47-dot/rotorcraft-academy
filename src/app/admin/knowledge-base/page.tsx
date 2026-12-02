@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { SUBJECTS } from "@/lib/data/subjects";
+import { SUBJECTS, applyLiveIndexedSubjects } from "@/lib/data/subjects";
 import { OptionalSubjectManager, normalizeOptionalSubjectCode } from "@/lib/optionalSubjects";
 import { MAX_WEB_UPLOAD_BYTES, MAX_WEB_UPLOAD_MB } from "@/lib/knowledgeSubjectClassifier";
 import bundledCatalog from "@/lib/data/textbookCatalog.json";
@@ -126,6 +126,9 @@ export default function AdminKnowledgeBasePage() {
       if (corpusRes.ok) {
         const data: CloudCorpusResponse = await corpusRes.json();
         setCorpus(data);
+        if (Array.isArray(data.indexedSubjects)) {
+          applyLiveIndexedSubjects(data.indexedSubjects);
+        }
         if (Array.isArray(data.optionalSubjects)) {
           setOptionalSubjects(data.optionalSubjects);
         }

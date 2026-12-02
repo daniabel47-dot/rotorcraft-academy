@@ -49,7 +49,7 @@ import { downloadUserImportTemplate, parseCSVToRows } from "@/lib/userTemplate";
 import { formatExamDate, getSubjectScheduleInfo } from "@/lib/studyReminders";
 
 const ALL_PPLH_SUBJECTS: { code: SubjectCode; name: string; shortName: string }[] = [
-  { code: "POF_H", name: "Helicopter Principles of Flight (Coming Soon)", shortName: "Principles of Flight (Coming Soon)" },
+  { code: "POF_H", name: "Helicopter Principles of Flight", shortName: "Principles of Flight" },
   { code: "ALW_H", name: "Air Law", shortName: "Air Law" },
   { code: "COM_H", name: "Radio & Communication (Coming Soon)", shortName: "Radio & Comms (Coming Soon)" },
   { code: "ATG_H", name: "Helicopter Technical & General", shortName: "Technical & General" },

@@ -143,15 +143,21 @@ export default function StudentStudyOverviewPage() {
       ProfileManager.fetchProfileFromServer(activeUid);
     }
 
+    const handleSubjectsUpdated = () => {
+      syncProfile();
+    };
+
     window.addEventListener("rotorcraft_profile_updated", syncProfile);
     window.addEventListener("rotorcraft_users_updated", syncProfile);
     window.addEventListener("rotorcraft_telemetry_updated", syncTelemetry);
     window.addEventListener("rotorcraft_overview_progress_updated", syncOverviewProgress);
+    window.addEventListener("rotorcraft_subjects_updated", handleSubjectsUpdated);
     return () => {
       window.removeEventListener("rotorcraft_profile_updated", syncProfile);
       window.removeEventListener("rotorcraft_users_updated", syncProfile);
       window.removeEventListener("rotorcraft_telemetry_updated", syncTelemetry);
       window.removeEventListener("rotorcraft_overview_progress_updated", syncOverviewProgress);
+      window.removeEventListener("rotorcraft_subjects_updated", handleSubjectsUpdated);
     };
   }, [profile.id, refreshReviewedCounts]);
 

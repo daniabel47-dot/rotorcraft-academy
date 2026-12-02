@@ -62,8 +62,18 @@ import {
 export default function SubjectOverviewPage() {
   const params = useParams();
   const rawCode = (params?.subjectCode as string)?.toUpperCase() as SubjectCode;
+  const [subjectVersion, setSubjectVersion] = useState(0);
 
-  const orderedSubjects = useMemo(() => getRecommendedSubjects(SUBJECTS), []);
+  useEffect(() => {
+    const onSubjectsUpdated = () => setSubjectVersion((v) => v + 1);
+    window.addEventListener("rotorcraft_subjects_updated", onSubjectsUpdated);
+    return () => window.removeEventListener("rotorcraft_subjects_updated", onSubjectsUpdated);
+  }, []);
+
+  const orderedSubjects = useMemo(() => {
+    void subjectVersion;
+    return getRecommendedSubjects(SUBJECTS);
+  }, [subjectVersion]);
   const currentSubject =
     orderedSubjects.find((s) => s.code === rawCode) || orderedSubjects[0];
   const overviewMeta = getSubjectOverviewMeta(currentSubject.code);

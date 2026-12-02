@@ -65,7 +65,7 @@ const HELICOPTER_OPTIONS = [
 ];
 
 const ALL_PPLH_SUBJECTS: { code: SubjectCode; name: string; shortName: string }[] = [
-  { code: "POF_H", name: "Principles of Flight — Helicopter (Coming Soon)", shortName: "Principles of Flight (Coming Soon)" },
+  { code: "POF_H", name: "Principles of Flight — Helicopter", shortName: "Principles of Flight" },
   { code: "ATG_H", name: "Aircraft Technical & General — Helicopter", shortName: "Aircraft Technical" },
   { code: "FPP_H", name: "Flight Planning & Performance — Helicopter", shortName: "Flight Planning" },
   { code: "ALW_H", name: "Air Law & Operational Procedures", shortName: "Air Law" },

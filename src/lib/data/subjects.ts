@@ -14,7 +14,6 @@ export const MANDATORY_SUBJECT_CODES: MandatorySubjectCode[] = [
 const MANDATORY_SET = new Set<string>(MANDATORY_SUBJECT_CODES);
 
 export const COMING_SOON_SUBJECT_CODES: MandatorySubjectCode[] = [
-  "POF_H",
   "COM_H",
 ];
 
@@ -23,7 +22,7 @@ const COMING_SOON_SET = new Set<string>(COMING_SOON_SUBJECT_CODES);
 export const AVAILABLE_MANDATORY_SUBJECT_CODES: MandatorySubjectCode[] =
   MANDATORY_SUBJECT_CODES.filter((code) => !COMING_SOON_SET.has(code));
 
-export const DEFAULT_ACTIVE_SUBJECT_CODE: MandatorySubjectCode = "ALW_H";
+export const DEFAULT_ACTIVE_SUBJECT_CODE: MandatorySubjectCode = "POF_H";
 
 /**
  * Returns true ONLY for the 8 official mandatory SACAA PPL(H) subjects
@@ -41,6 +40,34 @@ export function isComingSoonSubjectCode(code?: SubjectCode | string | null): boo
   return Boolean(code && COMING_SOON_SET.has(String(code).toUpperCase()));
 }
 
+/**
+ * Dynamically unlocks any "Coming Soon" subject (e.g. COM_H) in the browser
+ * as soon as the live Knowledge Base reports indexed PDF resources for it.
+ */
+export function applyLiveIndexedSubjects(indexedCodes: string[] = []): boolean {
+  let changed = false;
+  for (const raw of indexedCodes) {
+    const code = String(raw || "").toUpperCase() as MandatorySubjectCode;
+    if (COMING_SOON_SET.has(code)) {
+      COMING_SOON_SET.delete(code);
+      const csIdx = COMING_SOON_SUBJECT_CODES.indexOf(code);
+      if (csIdx !== -1) COMING_SOON_SUBJECT_CODES.splice(csIdx, 1);
+      if (MANDATORY_SET.has(code) && !AVAILABLE_MANDATORY_SUBJECT_CODES.includes(code)) {
+        AVAILABLE_MANDATORY_SUBJECT_CODES.push(code);
+      }
+      const subj = SUBJECTS.find((s) => s.code === code);
+      if (subj && subj.isComingSoon) {
+        subj.isComingSoon = false;
+      }
+      changed = true;
+    }
+  }
+  if (changed && typeof window !== "undefined") {
+    window.dispatchEvent(new Event("rotorcraft_subjects_updated"));
+  }
+  return changed;
+}
+
 export const SUBJECTS: Subject[] = [
   {
     code: 'POF_H',
@@ -50,7 +77,6 @@ export const SUBJECTS: Subject[] = [
     description: 'Complete helicopter aerodynamics, rotor disc forces, blade motion, stability & control, power curves, autorotation, translational lift, vortex ring state, LTE, and flight limits.',
     sacaaQuestionCount: 35,
     timeLimitMinutes: 50,
-    isComingSoon: true,
     subTopics: [
       { id: 'BASIC_AERO', name: 'Chapter 1: Basic Aerodynamics & Rotor Disc Forces', description: 'Airfoil geometry, chord line, angle of attack, total rotor thrust (TRT), lift/thrust/drag vector resolution on helicopter rotor blades.' },
       { id: 'CONING_CORIOLIS', name: 'Chapter 2: Coning Angle, Centrifugal Force & Coriolis Effect', description: 'Balance of lift and centrifugal force, coning angle limits, conservation of angular momentum, and lead/lag hunting in articulated rotor heads.' },
