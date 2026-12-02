@@ -14,6 +14,22 @@ import {
 } from "@/lib/data/subjectOverviews";
 import { ProfileManager } from "@/lib/profileManager";
 import { formatExamDate, getSubjectScheduleInfo } from "@/lib/studyReminders";
+import { AltimetryCalculator, IsaTempCalculator } from "@/components/student/InteractiveMetCalculators";
+import {
+  AviationTimeCalculator,
+  ChartScaleCalculator,
+  CompassHeadingCalculator,
+  WindTriangleCalculator,
+} from "@/components/student/InteractiveNavCalculators";
+import { HypoxiaPhysiologyLab, IllusionSimulator } from "@/components/student/InteractiveHpTools";
+import {
+  CircuitDensityAltitudeLab,
+  RunwaySlopeAndWindLab,
+} from "@/components/student/InteractiveFppCalculators";
+import {
+  LicensingAndRecencyChecker,
+  MedicalValidityCalculator,
+} from "@/components/student/InteractiveAlwTools";
 import { SubjectCode, UserProfile } from "@/types";
 import {
   ArrowLeft,
@@ -84,9 +100,13 @@ export default function SubjectOverviewPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [showUnreviewedOnly, setShowUnreviewedOnly] = useState(false);
 
-  // Semi-interactive widgets state: revealed key terms & inline quick-check selections
+  // Semi-interactive widgets state: revealed key terms, quick-check selections, cockpit scenario drills & 4-stroke cycle stepper
   const [revealedTerms, setRevealedTerms] = useState<Record<string, boolean>>({});
   const [quickCheckSelections, setQuickCheckSelections] = useState<Record<string, number>>({});
+  const [activeScenarioIds, setActiveScenarioIds] = useState<Record<string, string>>({});
+  const [activeCycleStep, setActiveCycleStep] = useState<Record<string, number>>({});
+  const [showAllCycleSteps, setShowAllCycleSteps] = useState<Record<string, boolean>>({});
+  const [showOfficialChapters, setShowOfficialChapters] = useState(false);
 
   // Personal study notes scratchpad (persisted per student + subject)
   const [notes, setNotes] = useState("");
@@ -101,11 +121,20 @@ export default function SubjectOverviewPage() {
     };
 
     sync();
-    setExpandedIds(new Set(sections[0] ? [sections[0].id] : []));
+    // Auto-expand the first section (or first two for curated briefings) so content is immediately engaging
+    const initialExpanded =
+      overviewMeta?.contentStatus === "READY"
+        ? sections.slice(0, 2).map((s) => s.id)
+        : sections.slice(0, 1).map((s) => s.id);
+    setExpandedIds(new Set(initialExpanded));
     setSearchQuery("");
     setShowUnreviewedOnly(false);
     setRevealedTerms({});
     setQuickCheckSelections({});
+    setActiveScenarioIds({});
+    setActiveCycleStep({});
+    setShowAllCycleSteps({});
+    setShowOfficialChapters(false);
 
     window.addEventListener("rotorcraft_profile_updated", sync);
     window.addEventListener("rotorcraft_overview_progress_updated", sync);
@@ -113,7 +142,7 @@ export default function SubjectOverviewPage() {
       window.removeEventListener("rotorcraft_profile_updated", sync);
       window.removeEventListener("rotorcraft_overview_progress_updated", sync);
     };
-  }, [currentSubject.code, sections]);
+  }, [currentSubject.code, sections, overviewMeta?.contentStatus]);
 
   const reviewedSet = useMemo(() => new Set(reviewedIds), [reviewedIds]);
   const reviewedCount = sections.filter((sec) => reviewedSet.has(sec.id)).length;
@@ -126,11 +155,38 @@ export default function SubjectOverviewPage() {
       if (showUnreviewedOnly && reviewedSet.has(sec.id)) return false;
       if (!q) return true;
       const hay = [
+        sec.partLabel || "",
+        sec.sectionCode || "",
         sec.title,
         sec.subtitle || "",
         sec.summary,
         ...(sec.paragraphs || []),
         ...(sec.keyPoints || []),
+        ...(sec.formulas || []).flatMap((f) => [f.label, f.expression, f.note || ""]),
+        ...(sec.workedExamples || []).flatMap((ex) => [
+          ex.title,
+          ex.problem,
+          ex.result,
+          ...ex.steps.flatMap((s) => [s.label, s.calculation]),
+        ]),
+        ...(sec.subItems || []).flatMap((item) => [
+          item.title,
+          item.description || "",
+          ...(item.details || []).flatMap((d) => [d.label, d.value]),
+        ]),
+        ...(sec.table ? [...sec.table.headers, ...sec.table.rows.flat()] : []),
+        ...(sec.cycleSteps || []).flatMap((st) => [
+          st.title,
+          st.pistonTravel,
+          st.intakeValve,
+          st.exhaustValve,
+          st.event,
+          ...(st.extraNotes || []),
+        ]),
+        ...(sec.scenarioDrill
+          ? sec.scenarioDrill.scenarios.flatMap((sc) => [sc.label, sc.actionTitle, sc.actionDetail])
+          : []),
+        ...(sec.keyTerms || []).flatMap((kt) => [kt.term, kt.definition]),
       ]
         .join(" ")
         .toLowerCase();
@@ -487,14 +543,14 @@ export default function SubjectOverviewPage() {
         <div className="lg:col-span-8 space-y-6">
           {/* Official Subject Briefing Document Container */}
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 p-6 shadow-card space-y-4">
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-400 flex items-center justify-center flex-shrink-0">
                   <BookOpen className="w-5 h-5" />
                 </div>
                 <div>
                   <h2 className="text-base sm:text-lg font-black text-indigo-950 dark:text-white tracking-tight">
-                    Subject Briefing &amp; Study Guide
+                    {overviewMeta?.overviewTitle || "Subject Briefing & Study Guide"}
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     Why {displayTitle} sits at Step {String(seqNum).padStart(2, "0")} in your SACAA PPL(H) study path
@@ -502,7 +558,11 @@ export default function SubjectOverviewPage() {
                 </div>
               </div>
 
-              {overviewMeta?.contentStatus === "CONTENT_PENDING" && (
+              {overviewMeta?.contentStatus === "READY" ? (
+                <span className="font-mono text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex-shrink-0">
+                  CURATED STUDY BRIEFING
+                </span>
+              ) : (
                 <span className="font-mono text-[10px] font-bold px-2.5 py-1 rounded-full bg-cyan-50 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800 flex-shrink-0">
                   BRIEFING READY FOR TEXT
                 </span>
@@ -534,10 +594,12 @@ export default function SubjectOverviewPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-canvas-border dark:border-slate-800">
               <div>
                 <h2 className="text-base sm:text-lg font-black text-indigo-950 dark:text-white tracking-tight">
-                  Interactive Syllabus Units ({sections.length})
+                  {overviewMeta?.contentStatus === "READY"
+                    ? `Interactive Briefing Sections (${sections.length})`
+                    : `Interactive Syllabus Units (${sections.length})`}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Expand any unit to study key concepts and check it off once reviewed.
+                  Expand any section to study concepts, try interactive cockpit drills, and check it off once reviewed.
                 </p>
               </div>
 
@@ -572,7 +634,7 @@ export default function SubjectOverviewPage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={`Filter ${displayTitle} topics, chapters, or keywords...`}
+                placeholder={`Filter ${displayTitle} topics, chapters, tables, or keywords...`}
                 className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs sm:text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-cyan-500"
               />
               {searchQuery && (
@@ -593,8 +655,8 @@ export default function SubjectOverviewPage() {
                 <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto" />
                 <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
                   {showUnreviewedOnly && !searchQuery
-                    ? "All syllabus units in this overview are marked reviewed!"
-                    : "No syllabus units match your current filter."}
+                    ? "All sections in this overview are marked reviewed!"
+                    : "No sections match your current filter."}
                 </p>
                 <button
                   type="button"
@@ -609,269 +671,778 @@ export default function SubjectOverviewPage() {
               </div>
             ) : (
               <div className="space-y-3">
-                {filteredSections.map((sec) => {
+                {filteredSections.map((sec, listIdx) => {
                   const isExpanded = expandedIds.has(sec.id);
                   const isReviewed = reviewedSet.has(sec.id);
                   const originalIdx = sections.findIndex((x) => x.id === sec.id);
+                  const prevPartLabel = listIdx > 0 ? filteredSections[listIdx - 1].partLabel : undefined;
+                  const showPartHeader = Boolean(sec.partLabel && sec.partLabel !== prevPartLabel);
 
                   return (
-                    <article
-                      key={sec.id}
-                      id={`overview-section-${sec.id}`}
-                      className={`rounded-xl border transition-all overflow-hidden ${
-                        isReviewed
-                          ? "border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/25 dark:bg-emerald-950/15"
-                          : isExpanded
-                          ? "border-cyan-400/70 dark:border-cyan-700 bg-white dark:bg-slate-900 shadow-xs"
-                          : "border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30 hover:border-slate-300 dark:hover:border-slate-700"
-                      }`}
-                    >
-                      {/* Section Header Row */}
-                      <div className="p-4 flex items-center justify-between gap-3">
-                        <div className="flex items-start gap-3 min-w-0 flex-1">
-                          {/* Interactive Reviewed Toggle Checkbox */}
-                          <button
-                            type="button"
-                            onClick={() => handleToggleReviewed(sec.id)}
-                            aria-label={isReviewed ? `Mark ${sec.title} as unreviewed` : `Mark ${sec.title} as reviewed`}
-                            title={isReviewed ? "Reviewed (click to uncheck)" : "Mark topic as reviewed"}
-                            className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center flex-shrink-0 transition-colors cursor-pointer ${
-                              isReviewed
-                                ? "bg-emerald-500 border-emerald-500 text-white"
-                                : "border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 hover:border-cyan-500"
-                            }`}
-                          >
-                            {isReviewed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                          </button>
+                    <React.Fragment key={sec.id}>
+                      {showPartHeader && (
+                        <div className="pt-3 first:pt-0 pb-1 flex items-center gap-2.5">
+                          <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+                          <span className="font-mono text-[11px] font-black uppercase tracking-wider text-indigo-950 dark:text-cyan-400 px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700">
+                            {sec.partLabel}
+                          </span>
+                          <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+                        </div>
+                      )}
+
+                      <article
+                        id={`overview-section-${sec.id}`}
+                        className={`rounded-xl border transition-all overflow-hidden ${
+                          isReviewed
+                            ? "border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/25 dark:bg-emerald-950/15"
+                            : isExpanded
+                            ? "border-cyan-400/70 dark:border-cyan-700 bg-white dark:bg-slate-900 shadow-xs"
+                            : "border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30 hover:border-slate-300 dark:hover:border-slate-700"
+                        }`}
+                      >
+                        {/* Section Header Row */}
+                        <div className="p-4 flex items-center justify-between gap-3">
+                          <div className="flex items-start gap-3 min-w-0 flex-1">
+                            {/* Interactive Reviewed Toggle Checkbox */}
+                            <button
+                              type="button"
+                              onClick={() => handleToggleReviewed(sec.id)}
+                              aria-label={isReviewed ? `Mark ${sec.title} as unreviewed` : `Mark ${sec.title} as reviewed`}
+                              title={isReviewed ? "Reviewed (click to uncheck)" : "Mark section as reviewed"}
+                              className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center flex-shrink-0 transition-colors cursor-pointer ${
+                                isReviewed
+                                  ? "bg-emerald-500 border-emerald-500 text-white"
+                                  : "border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 hover:border-cyan-500"
+                              }`}
+                            >
+                              {isReviewed && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => toggleSectionExpand(sec.id)}
+                              className="text-left min-w-0 flex-1 cursor-pointer group"
+                            >
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-900/10 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-400">
+                                  {sec.sectionCode || String(originalIdx + 1).padStart(2, "0")}
+                                </span>
+                                <h3
+                                  className={`text-xs sm:text-sm font-bold transition-colors ${
+                                    isReviewed
+                                      ? "text-emerald-900 dark:text-emerald-300"
+                                      : "text-slate-900 dark:text-white group-hover:text-cyan-700 dark:group-hover:text-cyan-400"
+                                  }`}
+                                >
+                                  {sec.title}
+                                </h3>
+                                {isReviewed && (
+                                  <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">
+                                    Reviewed
+                                  </span>
+                                )}
+                              </div>
+                              {!isExpanded && (
+                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-1">
+                                  {sec.summary}
+                                </p>
+                              )}
+                            </button>
+                          </div>
 
                           <button
                             type="button"
                             onClick={() => toggleSectionExpand(sec.id)}
-                            className="text-left min-w-0 flex-1 cursor-pointer group"
+                            aria-label={isExpanded ? "Collapse section" : "Expand section"}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer flex-shrink-0"
                           >
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono text-[10px] font-bold text-cyan-700 dark:text-cyan-400">
-                                {String(originalIdx + 1).padStart(2, "0")}
-                              </span>
-                              <h3
-                                className={`text-xs sm:text-sm font-bold transition-colors ${
-                                  isReviewed
-                                    ? "text-emerald-900 dark:text-emerald-300"
-                                    : "text-slate-900 dark:text-white group-hover:text-cyan-700 dark:group-hover:text-cyan-400"
-                                }`}
-                              >
-                                {sec.title}
-                              </h3>
-                              {isReviewed && (
-                                <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">
-                                  Reviewed
-                                </span>
-                              )}
-                            </div>
-                            {!isExpanded && (
-                              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-1">
-                                {sec.summary}
-                              </p>
+                            {isExpanded ? (
+                              <ChevronUp className="w-4 h-4" />
+                            ) : (
+                              <ChevronDown className="w-4 h-4" />
                             )}
                           </button>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => toggleSectionExpand(sec.id)}
-                          aria-label={isExpanded ? "Collapse section" : "Expand section"}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer flex-shrink-0"
-                        >
-                          {isExpanded ? (
-                            <ChevronUp className="w-4 h-4" />
-                          ) : (
-                            <ChevronDown className="w-4 h-4" />
-                          )}
-                        </button>
-                      </div>
+                        {/* Expanded Content Body */}
+                        {isExpanded && (
+                          <div className="px-4 sm:px-5 pb-5 pt-2 sm:pl-12 space-y-5 border-t border-slate-100 dark:border-slate-800/80 animate-fadeIn">
+                            <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed pt-1 font-medium">
+                              {sec.summary}
+                            </p>
 
-                      {/* Expanded Content Body */}
-                      {isExpanded && (
-                        <div className="px-4 pb-5 pt-1 pl-12 space-y-4 border-t border-slate-100 dark:border-slate-800/80 animate-fadeIn">
-                          <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed pt-2">
-                            {sec.summary}
-                          </p>
-
-                          {/* Rich Prose Paragraphs (from uploaded overview docs) */}
-                          {sec.paragraphs && sec.paragraphs.length > 0 && (
-                            <div className="space-y-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-                              {sec.paragraphs.map((para, pIdx) => (
-                                <p key={pIdx}>{para}</p>
-                              ))}
-                            </div>
-                          )}
-
-                          {/* Key Bullet Takeaways */}
-                          {sec.keyPoints && sec.keyPoints.length > 0 && (
-                            <div className="space-y-1.5">
-                              <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                                Key Takeaways
-                              </h4>
-                              <ul className="space-y-1.5">
-                                {sec.keyPoints.map((pt, idx) => (
-                                  <li
-                                    key={idx}
-                                    className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-300"
-                                  >
-                                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-500 mt-1.5 flex-shrink-0" />
-                                    <span>{pt}</span>
-                                  </li>
+                            {/* Rich Prose Paragraphs */}
+                            {sec.paragraphs && sec.paragraphs.length > 0 && (
+                              <div className="space-y-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                                {sec.paragraphs.map((para, pIdx) => (
+                                  <p key={pIdx}>{para}</p>
                                 ))}
-                              </ul>
-                            </div>
-                          )}
-
-                          {/* Aviation Callout Box */}
-                          {sec.callout && (
-                            <div
-                              className={`p-3.5 rounded-xl border text-xs space-y-1 ${
-                                sec.callout.type === "caution"
-                                  ? "bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-950 dark:text-amber-200"
-                                  : sec.callout.type === "flight-link"
-                                  ? "bg-cyan-50 dark:bg-cyan-950/40 border-cyan-300 dark:border-cyan-800 text-cyan-950 dark:text-cyan-200"
-                                  : "bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200"
-                              }`}
-                            >
-                              <div className="font-bold flex items-center gap-1.5">
-                                {sec.callout.type === "caution" ? (
-                                  <ShieldAlert className="w-3.5 h-3.5 text-amber-600" />
-                                ) : sec.callout.type === "flight-link" ? (
-                                  <Compass className="w-3.5 h-3.5 text-cyan-600" />
-                                ) : (
-                                  <Lightbulb className="w-3.5 h-3.5 text-cyan-600" />
-                                )}
-                                <span>{sec.callout.title}</span>
                               </div>
-                              <p className="leading-relaxed opacity-90">{sec.callout.body}</p>
-                            </div>
-                          )}
+                            )}
 
-                          {/* Interactive Key Terms Flash-Cards */}
-                          {sec.keyTerms && sec.keyTerms.length > 0 && (
-                            <div className="space-y-2">
-                              <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                                Interactive Key Terms (Click to Reveal)
-                              </h4>
-                              <div className="grid sm:grid-cols-2 gap-2">
-                                {sec.keyTerms.map((kt, ktIdx) => {
-                                  const termKey = `${sec.id}:${ktIdx}`;
-                                  const isRevealed = Boolean(revealedTerms[termKey]);
-                                  return (
-                                    <button
-                                      key={termKey}
-                                      type="button"
-                                      onClick={() =>
-                                        setRevealedTerms((prev) => ({
-                                          ...prev,
-                                          [termKey]: !prev[termKey],
-                                        }))
-                                      }
-                                      className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-cyan-400 text-left transition-all cursor-pointer"
+                            {/* Key Bullet Takeaways */}
+                            {sec.keyPoints && sec.keyPoints.length > 0 && (
+                              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 space-y-2">
+                                <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                  Key Points &amp; Rules
+                                </h4>
+                                <ul className="space-y-1.5">
+                                  {sec.keyPoints.map((pt, idx) => (
+                                    <li
+                                      key={idx}
+                                      className="flex items-start gap-2 text-xs sm:text-sm text-slate-800 dark:text-slate-200 font-medium"
                                     >
-                                      <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-900 dark:text-white">
-                                        <span>{kt.term}</span>
-                                        <span className="text-[10px] font-mono text-cyan-600 dark:text-cyan-400">
-                                          {isRevealed ? "Hide" : "Reveal"}
-                                        </span>
+                                      <span className="w-1.5 h-1.5 rounded-full bg-cyan-500 mt-1.5 flex-shrink-0" />
+                                      <span>{pt}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+
+                            {/* Aviation Formula Cards */}
+                            {sec.formulas && sec.formulas.length > 0 && (
+                              <div className="space-y-2">
+                                <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                  Key Flight-Planning Formulas
+                                </h4>
+                                <div className="space-y-2">
+                                  {sec.formulas.map((fm, fIdx) => (
+                                    <div
+                                      key={fIdx}
+                                      className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-cyan-200/80 dark:border-cyan-900/70 space-y-1"
+                                    >
+                                      <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-400">
+                                        {fm.label}
                                       </div>
-                                      {isRevealed && (
-                                        <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">
-                                          {kt.definition}
+                                      <div className="font-mono text-xs sm:text-sm font-black text-indigo-950 dark:text-white">
+                                        {fm.expression}
+                                      </div>
+                                      {fm.note && (
+                                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                          {fm.note}
                                         </p>
                                       )}
-                                    </button>
-                                  );
-                                })}
+                                    </div>
+                                  ))}
+                                </div>
                               </div>
-                            </div>
-                          )}
+                            )}
 
-                          {/* Inline Quick Self-Check Quiz */}
-                          {sec.quickCheck && (
-                            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
-                              <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase text-cyan-700 dark:text-cyan-400">
-                                <HelpCircle className="w-3.5 h-3.5" />
-                                <span>Quick Knowledge Check</span>
+                            {/* Live Interactive Aviation Calculators */}
+                            {sec.interactiveCalculator === "ISA_TEMP" && <IsaTempCalculator />}
+                            {sec.interactiveCalculator === "ALTIMETRY" && <AltimetryCalculator />}
+                            {sec.interactiveCalculator === "COMPASS_HEADING" && <CompassHeadingCalculator />}
+                            {sec.interactiveCalculator === "TIME_CONVERSION" && <AviationTimeCalculator />}
+                            {sec.interactiveCalculator === "CHART_SCALE" && <ChartScaleCalculator />}
+                            {sec.interactiveCalculator === "WIND_TRIANGLE" && <WindTriangleCalculator />}
+                            {sec.interactiveCalculator === "HP_ILLUSIONS" && <IllusionSimulator />}
+                            {sec.interactiveCalculator === "HP_HYPOXIA" && <HypoxiaPhysiologyLab />}
+                            {sec.interactiveCalculator === "FPP_DENSITY_ALT" && <CircuitDensityAltitudeLab />}
+                            {sec.interactiveCalculator === "FPP_RUNWAY_WIND" && <RunwaySlopeAndWindLab />}
+                            {sec.interactiveCalculator === "ALW_LICENSING" && <LicensingAndRecencyChecker />}
+                            {sec.interactiveCalculator === "ALW_MEDICAL" && <MedicalValidityCalculator />}
+
+                            {/* Step-by-Step Worked Examples */}
+                            {sec.workedExamples && sec.workedExamples.length > 0 && (
+                              <div className="space-y-3">
+                                <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                  Worked Calculation Examples
+                                </h4>
+                                <div className="grid gap-3">
+                                  {sec.workedExamples.map((ex, eIdx) => (
+                                    <div
+                                      key={eIdx}
+                                      className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 space-y-2.5"
+                                    >
+                                      <div>
+                                        <h5 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
+                                          {ex.title}
+                                        </h5>
+                                        <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                                          <strong>Given:</strong> {ex.problem}
+                                        </p>
+                                      </div>
+
+                                      <div className="space-y-1.5">
+                                        {ex.steps.map((st, sIdx) => (
+                                          <div
+                                            key={sIdx}
+                                            className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-xs"
+                                          >
+                                            <span className="font-bold text-cyan-800 dark:text-cyan-400 block text-[10px] font-mono uppercase mb-0.5">
+                                              {st.label}
+                                            </span>
+                                            <span className="font-mono text-slate-800 dark:text-slate-200">
+                                              {st.calculation}
+                                            </span>
+                                          </div>
+                                        ))}
+                                      </div>
+
+                                      <div className="px-3 py-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-mono font-bold text-emerald-900 dark:text-emerald-300">
+                                        Result: {ex.result}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
                               </div>
-                              <p className="text-xs font-bold text-slate-900 dark:text-white">
-                                {sec.quickCheck.question}
-                              </p>
-                              <div className="space-y-1.5">
-                                {sec.quickCheck.options.map((opt, oIdx) => {
-                                  const picked = quickCheckSelections[sec.id];
-                                  const hasAnswered = picked !== undefined;
-                                  const isPicked = picked === oIdx;
-                                  const isCorrect = oIdx === sec.quickCheck!.correctIndex;
+                            )}
 
-                                  return (
+                            {/* Structured Component / Procedure Cards */}
+                            {sec.subItems && sec.subItems.length > 0 && (
+                              <div
+                                className={
+                                  sec.subItemsLayout === "grid-2"
+                                    ? "grid sm:grid-cols-2 gap-3"
+                                    : "space-y-3"
+                                }
+                              >
+                                {sec.subItems.map((item, sIdx) => (
+                                  <div
+                                    key={sIdx}
+                                    className="p-4 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40 space-y-2.5"
+                                  >
+                                    <div className="flex items-start justify-between gap-2">
+                                      <div className="space-y-1">
+                                        {item.badge && (
+                                          <span className="inline-block font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-900 text-cyan-400">
+                                            {item.badge}
+                                          </span>
+                                        )}
+                                        <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white leading-snug">
+                                          {item.title}
+                                        </h4>
+                                      </div>
+                                    </div>
+
+                                    {item.description && (
+                                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                                        {item.description}
+                                      </p>
+                                    )}
+
+                                    {item.details && item.details.length > 0 && (
+                                      <div className="space-y-2 pt-1">
+                                        {item.details.map((det, dIdx) => {
+                                          const toneClass =
+                                            det.tone === "emerald"
+                                              ? "bg-emerald-50/80 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800/70 text-emerald-950 dark:text-emerald-200"
+                                              : det.tone === "cyan"
+                                              ? "bg-cyan-50/80 dark:bg-cyan-950/35 border-cyan-200 dark:border-cyan-800/70 text-cyan-950 dark:text-cyan-200"
+                                              : det.tone === "amber"
+                                              ? "bg-amber-50/90 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-950 dark:text-amber-200"
+                                              : det.tone === "rose"
+                                              ? "bg-rose-50/90 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 text-rose-950 dark:text-rose-200"
+                                              : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300";
+
+                                          return (
+                                            <div
+                                              key={dIdx}
+                                              className={`p-2.5 rounded-lg border text-xs leading-relaxed ${toneClass}`}
+                                            >
+                                              <span className="font-bold block text-[11px] uppercase tracking-wide opacity-80 mb-0.5">
+                                                {det.label}
+                                              </span>
+                                              <span>{det.value}</span>
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            {/* Interactive Cockpit Scenario Drill (e.g. RPM & Manifold Pressure Corrections) */}
+                            {sec.scenarioDrill && sec.scenarioDrill.scenarios.length > 0 && (() => {
+                              const drill = sec.scenarioDrill;
+                              const selectedId = activeScenarioIds[sec.id] || drill.scenarios[0].id;
+                              const activeScenario =
+                                drill.scenarios.find((s) => s.id === selectedId) || drill.scenarios[0];
+
+                              return (
+                                <div className="p-4 rounded-xl bg-indigo-900 text-white border border-indigo-950 space-y-3.5 shadow-sm">
+                                  <div>
+                                    <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-cyan-400">
+                                      Interactive Scenario Drill
+                                    </div>
+                                    <h4 className="text-sm font-black text-white mt-0.5">
+                                      {drill.title}
+                                    </h4>
+                                    <p className="text-xs text-slate-300 mt-0.5">{drill.prompt}</p>
+                                  </div>
+
+                                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                    {drill.scenarios.map((sc) => {
+                                      const isSelected = sc.id === activeScenario.id;
+                                      return (
+                                        <button
+                                          key={sc.id}
+                                          type="button"
+                                          onClick={() =>
+                                            setActiveScenarioIds((prev) => ({
+                                              ...prev,
+                                              [sec.id]: sc.id,
+                                            }))
+                                          }
+                                          className={`px-3 py-2.5 rounded-lg text-left transition-all cursor-pointer border ${
+                                            isSelected
+                                              ? "bg-cyan-500 text-indigo-950 border-cyan-400 font-black shadow-glow"
+                                              : "bg-indigo-950/70 text-slate-200 border-indigo-800 hover:border-cyan-500/60"
+                                          }`}
+                                        >
+                                          <div className="text-[10px] font-mono uppercase opacity-75">
+                                            {sc.conditionBadge}
+                                          </div>
+                                          <div className="text-xs font-bold mt-0.5 leading-tight">
+                                            {sc.label}
+                                          </div>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+
+                                  <div className="p-3.5 rounded-xl bg-indigo-950/80 border border-cyan-500/30 space-y-1.5">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <span className="text-xs font-black text-cyan-400">
+                                        Required Input: {activeScenario.actionTitle}
+                                      </span>
+                                      {activeScenario.directionHint && (
+                                        <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-400/30">
+                                          {activeScenario.directionHint}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="text-xs text-slate-200 leading-relaxed">
+                                      {activeScenario.actionDetail}
+                                    </p>
+                                  </div>
+                                </div>
+                              );
+                            })()}
+
+                            {/* Interactive 4-Stroke Engine Cycle Stepper */}
+                            {sec.cycleSteps && sec.cycleSteps.length > 0 && (() => {
+                              const steps = sec.cycleSteps;
+                              const isAllMode = Boolean(showAllCycleSteps[sec.id]);
+                              const currentIdx = Math.min(
+                                Math.max(0, activeCycleStep[sec.id] ?? 0),
+                                steps.length - 1
+                              );
+                              const stepsToRender = isAllMode ? steps : [steps[currentIdx]];
+
+                              return (
+                                <div className="space-y-3">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      {steps.map((st, idx) => {
+                                        const isActive = !isAllMode && idx === currentIdx;
+                                        return (
+                                          <button
+                                            key={st.stepNumber}
+                                            type="button"
+                                            onClick={() => {
+                                              setShowAllCycleSteps((prev) => ({ ...prev, [sec.id]: false }));
+                                              setActiveCycleStep((prev) => ({ ...prev, [sec.id]: idx }));
+                                            }}
+                                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border ${
+                                              isActive
+                                                ? "bg-indigo-900 text-cyan-400 border-indigo-950 shadow-xs"
+                                                : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-cyan-400"
+                                            }`}
+                                          >
+                                            {st.stepNumber}. {st.title.replace(" Stroke", "")}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+
                                     <button
-                                      key={oIdx}
                                       type="button"
                                       onClick={() =>
-                                        setQuickCheckSelections((prev) => ({
+                                        setShowAllCycleSteps((prev) => ({
                                           ...prev,
-                                          [sec.id]: oIdx,
+                                          [sec.id]: !prev[sec.id],
                                         }))
                                       }
-                                      className={`w-full text-left px-3 py-2 rounded-lg border text-xs font-medium transition-all cursor-pointer ${
-                                        !hasAnswered
-                                          ? "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:border-cyan-400 text-slate-700 dark:text-slate-200"
-                                          : isCorrect
-                                          ? "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-400 text-emerald-900 dark:text-emerald-200 font-bold"
-                                          : isPicked
-                                          ? "bg-rose-50 dark:bg-rose-950/50 border-rose-400 text-rose-900 dark:text-rose-200"
-                                          : "bg-white/60 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 text-slate-400"
-                                      }`}
+                                      className="text-[11px] font-bold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer"
                                     >
-                                      {opt}
+                                      {isAllMode ? "Step-by-Step View" : "View All 4 Strokes"}
                                     </button>
-                                  );
-                                })}
+                                  </div>
+
+                                  <div className="space-y-3">
+                                    {stepsToRender.map((st) => (
+                                      <div
+                                        key={st.stepNumber}
+                                        className="p-4 rounded-xl border border-cyan-200/80 dark:border-cyan-900/70 bg-slate-50/80 dark:bg-slate-800/50 space-y-3"
+                                      >
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                          <div className="flex items-center gap-2">
+                                            <span className="w-7 h-7 rounded-lg bg-indigo-900 text-cyan-400 font-mono text-xs font-black flex items-center justify-center">
+                                              0{st.stepNumber}
+                                            </span>
+                                            <h4 className="text-sm font-black text-slate-900 dark:text-white">
+                                              {st.title}
+                                            </h4>
+                                          </div>
+                                          {st.timingHighlight && (
+                                            <span className="font-mono text-[10px] font-bold px-2.5 py-1 rounded-full bg-cyan-100 dark:bg-cyan-950 text-cyan-900 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800">
+                                              {st.timingHighlight}
+                                            </span>
+                                          )}
+                                        </div>
+
+                                        <div className="grid sm:grid-cols-3 gap-2 text-xs">
+                                          <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                                            <span className="text-[10px] font-mono uppercase font-bold text-slate-400 block">
+                                              Piston Travel
+                                            </span>
+                                            <span className="font-bold text-slate-800 dark:text-slate-100">
+                                              {st.pistonTravel}
+                                            </span>
+                                          </div>
+                                          <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                                            <span className="text-[10px] font-mono uppercase font-bold text-slate-400 block">
+                                              Intake Valve
+                                            </span>
+                                            <span
+                                              className={`font-bold ${
+                                                st.intakeValve.toUpperCase().includes("OPEN")
+                                                  ? "text-emerald-700 dark:text-emerald-400"
+                                                  : "text-slate-700 dark:text-slate-300"
+                                              }`}
+                                            >
+                                              {st.intakeValve}
+                                            </span>
+                                          </div>
+                                          <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                                            <span className="text-[10px] font-mono uppercase font-bold text-slate-400 block">
+                                              Exhaust Valve
+                                            </span>
+                                            <span
+                                              className={`font-bold ${
+                                                st.exhaustValve.toUpperCase().startsWith("OPEN")
+                                                  ? "text-amber-700 dark:text-amber-400"
+                                                  : "text-slate-700 dark:text-slate-300"
+                                              }`}
+                                            >
+                                              {st.exhaustValve}
+                                            </span>
+                                          </div>
+                                        </div>
+
+                                        <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                                          {st.event}
+                                        </p>
+
+                                        {st.extraNotes && st.extraNotes.length > 0 && (
+                                          <div className="p-3 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/70 space-y-1">
+                                            <div className="text-[10px] font-mono font-bold uppercase text-emerald-800 dark:text-emerald-300">
+                                              Benefits of Valve Overlap
+                                            </div>
+                                            <ul className="space-y-1">
+                                              {st.extraNotes.map((note, nIdx) => (
+                                                <li
+                                                  key={nIdx}
+                                                  className="text-xs text-emerald-950 dark:text-emerald-200 flex items-start gap-2"
+                                                >
+                                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 flex-shrink-0" />
+                                                  <span>{note}</span>
+                                                </li>
+                                              ))}
+                                            </ul>
+                                          </div>
+                                        )}
+                                      </div>
+                                    ))}
+                                  </div>
+
+                                  {!isAllMode && (
+                                    <div className="flex items-center justify-between pt-1">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setActiveCycleStep((prev) => ({
+                                            ...prev,
+                                            [sec.id]: (currentIdx - 1 + steps.length) % steps.length,
+                                          }))
+                                        }
+                                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-cyan-400 cursor-pointer"
+                                      >
+                                        <ChevronLeft className="w-3.5 h-3.5" />
+                                        <span>Previous Stroke</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setActiveCycleStep((prev) => ({
+                                            ...prev,
+                                            [sec.id]: (currentIdx + 1) % steps.length,
+                                          }))
+                                        }
+                                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-indigo-950 text-xs font-bold cursor-pointer"
+                                      >
+                                        <span>Next Stroke</span>
+                                        <ChevronRight className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()}
+
+                            {/* Structured Reference / Comparison Table */}
+                            {sec.table && (
+                              <div className="space-y-2">
+                                {sec.table.caption && (
+                                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                    {sec.table.caption}
+                                  </h4>
+                                )}
+                                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                                  <table className="w-full text-left border-collapse text-xs">
+                                    <thead>
+                                      <tr className="bg-slate-100 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700">
+                                        {sec.table.headers.map((header, hIdx) => (
+                                          <th
+                                            key={hIdx}
+                                            className={`py-2.5 px-3.5 font-bold uppercase tracking-wider text-[10px] ${
+                                              sec.table?.variant === "comparison" && hIdx === 0
+                                                ? "text-emerald-800 dark:text-emerald-300 bg-emerald-50/80 dark:bg-emerald-950/40"
+                                                : sec.table?.variant === "comparison" && hIdx === 1
+                                                ? "text-amber-800 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/40"
+                                                : "text-slate-700 dark:text-slate-200"
+                                            }`}
+                                          >
+                                            {header}
+                                          </th>
+                                        ))}
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800 bg-white dark:bg-slate-900">
+                                      {sec.table.rows.map((row, rIdx) => (
+                                        <tr
+                                          key={rIdx}
+                                          className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                                        >
+                                          {row.map((cell, cIdx) => (
+                                            <td
+                                              key={cIdx}
+                                              className={`py-3 px-3.5 align-top leading-relaxed ${
+                                                cIdx === 0 && sec.table?.variant !== "comparison"
+                                                  ? "font-bold text-slate-900 dark:text-white whitespace-normal sm:min-w-[170px]"
+                                                  : "text-slate-700 dark:text-slate-300"
+                                              }`}
+                                            >
+                                              {cell}
+                                            </td>
+                                          ))}
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
                               </div>
-                              {quickCheckSelections[sec.id] !== undefined && (
-                                <p className="text-[11px] text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 leading-relaxed">
-                                  <strong>Explanation:</strong> {sec.quickCheck.explanation}
+                            )}
+
+                            {/* Aviation Callout Box */}
+                            {sec.callout && (
+                              <div
+                                className={`p-3.5 rounded-xl border text-xs space-y-1 ${
+                                  sec.callout.type === "caution"
+                                    ? "bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-950 dark:text-amber-200"
+                                    : sec.callout.type === "flight-link"
+                                    ? "bg-cyan-50 dark:bg-cyan-950/40 border-cyan-300 dark:border-cyan-800 text-cyan-950 dark:text-cyan-200"
+                                    : "bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200"
+                                }`}
+                              >
+                                <div className="font-bold flex items-center gap-1.5">
+                                  {sec.callout.type === "caution" ? (
+                                    <ShieldAlert className="w-3.5 h-3.5 text-amber-600" />
+                                  ) : sec.callout.type === "flight-link" ? (
+                                    <Compass className="w-3.5 h-3.5 text-cyan-600" />
+                                  ) : (
+                                    <Lightbulb className="w-3.5 h-3.5 text-cyan-600" />
+                                  )}
+                                  <span>{sec.callout.title}</span>
+                                </div>
+                                <p className="leading-relaxed opacity-90">{sec.callout.body}</p>
+                              </div>
+                            )}
+
+                            {/* Interactive Key Terms Flash-Cards */}
+                            {sec.keyTerms && sec.keyTerms.length > 0 && (
+                              <div className="space-y-2">
+                                <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                  Interactive Key Terms (Click to Reveal)
+                                </h4>
+                                <div className="grid sm:grid-cols-2 gap-2">
+                                  {sec.keyTerms.map((kt, ktIdx) => {
+                                    const termKey = `${sec.id}:${ktIdx}`;
+                                    const isRevealed = Boolean(revealedTerms[termKey]);
+                                    return (
+                                      <button
+                                        key={termKey}
+                                        type="button"
+                                        onClick={() =>
+                                          setRevealedTerms((prev) => ({
+                                            ...prev,
+                                            [termKey]: !prev[termKey],
+                                          }))
+                                        }
+                                        className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-cyan-400 text-left transition-all cursor-pointer"
+                                      >
+                                        <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-900 dark:text-white">
+                                          <span>{kt.term}</span>
+                                          <span className="text-[10px] font-mono text-cyan-600 dark:text-cyan-400">
+                                            {isRevealed ? "Hide" : "Reveal"}
+                                          </span>
+                                        </div>
+                                        {isRevealed && (
+                                          <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">
+                                            {kt.definition}
+                                          </p>
+                                        )}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Inline Quick Self-Check Quiz */}
+                            {sec.quickCheck && (
+                              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
+                                <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase text-cyan-700 dark:text-cyan-400">
+                                  <HelpCircle className="w-3.5 h-3.5" />
+                                  <span>Quick Knowledge Check</span>
+                                </div>
+                                <p className="text-xs font-bold text-slate-900 dark:text-white">
+                                  {sec.quickCheck.question}
                                 </p>
-                              )}
+                                <div className="space-y-1.5">
+                                  {sec.quickCheck.options.map((opt, oIdx) => {
+                                    const picked = quickCheckSelections[sec.id];
+                                    const hasAnswered = picked !== undefined;
+                                    const isPicked = picked === oIdx;
+                                    const isCorrect = oIdx === sec.quickCheck!.correctIndex;
+
+                                    return (
+                                      <button
+                                        key={oIdx}
+                                        type="button"
+                                        onClick={() =>
+                                          setQuickCheckSelections((prev) => ({
+                                            ...prev,
+                                            [sec.id]: oIdx,
+                                          }))
+                                        }
+                                        className={`w-full text-left px-3 py-2 rounded-lg border text-xs font-medium transition-all cursor-pointer ${
+                                          !hasAnswered
+                                            ? "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:border-cyan-400 text-slate-700 dark:text-slate-200"
+                                            : isCorrect
+                                            ? "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-400 text-emerald-900 dark:text-emerald-200 font-bold"
+                                            : isPicked
+                                            ? "bg-rose-50 dark:bg-rose-950/50 border-rose-400 text-rose-900 dark:text-rose-200"
+                                            : "bg-white/60 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 text-slate-400"
+                                        }`}
+                                      >
+                                        {opt}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                                {quickCheckSelections[sec.id] !== undefined && (
+                                  <p className="text-[11px] text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 leading-relaxed">
+                                    <strong>Explanation:</strong> {sec.quickCheck.explanation}
+                                  </p>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Unit Footer Controls */}
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleReviewed(sec.id)}
+                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                                  isReviewed
+                                    ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300"
+                                    : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-cyan-50 hover:text-cyan-800"
+                                }`}
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>{isReviewed ? "Marked as Reviewed" : "Mark Section Reviewed"}</span>
+                              </button>
+
+                              <Link
+                                href={`/student/practice?subject=${currentSubject.code}`}
+                                className="inline-flex items-center gap-1 text-[11px] font-bold text-cyan-700 dark:text-cyan-400 hover:underline"
+                              >
+                                <span>Practice questions on this subject</span>
+                                <ChevronRight className="w-3.5 h-3.5" />
+                              </Link>
                             </div>
-                          )}
-
-                          {/* Unit Footer Controls */}
-                          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-                            <button
-                              type="button"
-                              onClick={() => handleToggleReviewed(sec.id)}
-                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                                isReviewed
-                                  ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300"
-                                  : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-cyan-50 hover:text-cyan-800"
-                              }`}
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>{isReviewed ? "Marked as Reviewed" : "Mark Unit Reviewed"}</span>
-                            </button>
-
-                            <Link
-                              href={`/student/practice?subject=${currentSubject.code}`}
-                              className="inline-flex items-center gap-1 text-[11px] font-bold text-cyan-700 dark:text-cyan-400 hover:underline"
-                            >
-                              <span>Practice questions on this subject</span>
-                              <ChevronRight className="w-3.5 h-3.5" />
-                            </Link>
                           </div>
-                        </div>
-                      )}
-                    </article>
+                        )}
+                      </article>
+                    </React.Fragment>
                   );
                 })}
               </div>
             )}
           </div>
+
+          {/* Collapsible Official SACAA Syllabus Chapters Reference (shown when curated briefing is active) */}
+          {overviewMeta?.customSections && overviewMeta.customSections.length > 0 && (
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 shadow-card overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowOfficialChapters((prev) => !prev)}
+                className="w-full p-5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-cyan-700 dark:text-cyan-400 flex items-center justify-center flex-shrink-0">
+                    <Layers className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-xs sm:text-sm font-black text-indigo-950 dark:text-white">
+                      Full SACAA Exam Syllabus Chapters ({currentSubject.subTopics.length} Chapters)
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Expand to view every official chapter tested in the {displayTitle} SACAA sitting
+                    </div>
+                  </div>
+                </div>
+                {showOfficialChapters ? (
+                  <ChevronUp className="w-4 h-4 text-slate-400" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-400" />
+                )}
+              </button>
+
+              {showOfficialChapters && (
+                <div className="px-5 pb-5 pt-2 border-t border-slate-100 dark:border-slate-800 grid sm:grid-cols-2 gap-2.5 animate-fadeIn">
+                  {currentSubject.subTopics.map((sub, idx) => (
+                    <div
+                      key={sub.id}
+                      className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 space-y-1"
+                    >
+                      <div className="text-xs font-bold text-slate-900 dark:text-white">
+                        {idx + 1}. {sub.name}
+                      </div>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                        {sub.description}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Right Sticky Companion Column (4 cols) */}
@@ -915,14 +1486,14 @@ export default function SubjectOverviewPage() {
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 p-5 shadow-card space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-black uppercase tracking-wider text-indigo-950 dark:text-white">
-                Unit Outline
+                {overviewMeta?.contentStatus === "READY" ? "Briefing Outline" : "Unit Outline"}
               </h3>
               <span className="font-mono text-[10px] font-bold text-slate-500 dark:text-slate-400">
                 {reviewedCount}/{sections.length} done
               </span>
             </div>
 
-            <div className="space-y-1 max-h-60 overflow-y-auto pr-1">
+            <div className="space-y-1 max-h-64 overflow-y-auto pr-1">
               {sections.map((sec, idx) => {
                 const isDone = reviewedSet.has(sec.id);
                 return (
@@ -933,13 +1504,13 @@ export default function SubjectOverviewPage() {
                     className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-2 text-xs cursor-pointer"
                   >
                     <span
-                      className={`w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 text-[9px] font-mono font-bold ${
+                      className={`min-w-5 h-5 px-1 rounded-full flex items-center justify-center flex-shrink-0 text-[9px] font-mono font-bold ${
                         isDone
                           ? "bg-emerald-500 text-white"
                           : "bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
                       }`}
                     >
-                      {isDone ? <Check className="w-2.5 h-2.5 stroke-[3]" /> : idx + 1}
+                      {isDone ? <Check className="w-2.5 h-2.5 stroke-[3]" /> : sec.sectionCode || idx + 1}
                     </span>
                     <span
                       className={`truncate ${
