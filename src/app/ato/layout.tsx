@@ -11,6 +11,7 @@ import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
 import { AdminNotificationManager } from "@/lib/adminNotifications";
 import { AdminNotificationBell } from "@/components/navigation/AdminNotificationBell";
 import { RevokedAccessLockout } from "@/components/auth/RevokedAccessLockout";
+import { SingleDeviceSessionGuard } from "@/components/auth/SingleDeviceSessionGuard";
 import { NewUserTour } from "@/components/tour/NewUserTour";
 import { LiveSupportChatWidget } from "@/components/support/LiveSupportChatWidget";
 import { MessageNotificationCenter } from "@/components/support/MessageNotificationCenter";
@@ -155,6 +156,9 @@ export default function AtoLayout({
 
       {/* Global Device Notification, Audible Chime & High-Visibility Message Pop-Up Center */}
       <MessageNotificationCenter />
+
+      {/* Single-Device Sign-In Enforcement */}
+      <SingleDeviceSessionGuard />
     </div>
   );
 }

@@ -10,6 +10,7 @@ import { TelemetryManager } from "@/lib/telemetry";
 import { QuestionBankManager } from "@/lib/questionBank";
 import { NewUserTourManager } from "@/lib/newUserTour";
 import { LOGIN_ONLY_PUBLIC_MODE } from "@/lib/siteMode";
+import { SessionManager } from "@/lib/sessionManager";
 import {
   RotateCw,
   ArrowRight,
@@ -17,25 +18,59 @@ import {
   Mail,
   Sparkles,
   AlertCircle,
+  MonitorSmartphone,
+  LogOut,
 } from "lucide-react";
+
+interface ActiveDeviceConflict {
+  deviceLabel: string;
+  signedInAt?: string;
+  lastSeenAt?: string;
+}
 
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+  const [deviceConflict, setDeviceConflict] = useState<ActiveDeviceConflict | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
   React.useEffect(() => {
+    const existingProfile = ProfileManager.getProfile();
+    SessionManager.releaseCurrentSession(existingProfile?.id || undefined);
     UserManager.purgeLegacyDemoStorage();
     ProfileManager.clearProfile();
     NewUserTourManager.clearSessionTour();
     UserManager.fetchUsersFromServer();
+
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const reason = params.get("reason");
+      const device = params.get("device");
+      if (reason === "signed_out_elsewhere") {
+        setSessionNotice(
+          `You were signed out because this account was signed in on another device${
+            device ? ` (${device})` : ""
+          }. Only 1 active device is allowed at a time.`
+        );
+      } else if (reason === "active_elsewhere") {
+        setSessionNotice(
+          `This account is currently signed in on another device${
+            device ? ` (${device})` : ""
+          }. Only 1 active device is allowed at a time.`
+        );
+      }
+    }
   }, []);
 
-  const handleFormLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeLogin = async (forceTakeover = false) => {
     setErrorMessage(null);
+    setSessionNotice(null);
+    if (!forceTakeover) {
+      setDeviceConflict(null);
+    }
     setIsLoading(true);
 
     try {
@@ -74,6 +109,35 @@ export default function LoginPage() {
         setIsLoading(false);
         return;
       }
+
+      // Enforce single-device sign-in limit on the server BEFORE activating local session
+      const sessionClaim = await SessionManager.claimSession({
+        userId: matchedUser.id,
+        email: matchedUser.email,
+        forceTakeover,
+      });
+
+      if (!sessionClaim.ok) {
+        if (sessionClaim.blockedByOtherDevice) {
+          setDeviceConflict({
+            deviceLabel: sessionClaim.activeDeviceLabel || "Another Device",
+            signedInAt: sessionClaim.activeSignedInAt,
+            lastSeenAt: sessionClaim.activeLastSeenAt,
+          });
+          setErrorMessage(
+            sessionClaim.error ||
+              "This account is already signed in on another device. Only 1 active device is allowed at a time."
+          );
+        } else {
+          setErrorMessage(
+            sessionClaim.error || "Unable to verify single-device sign-in. Please try again."
+          );
+        }
+        setIsLoading(false);
+        return;
+      }
+
+      setDeviceConflict(null);
 
       if (matchedUser.status === "REVOKED" || matchedUser.status === "SUSPENDED") {
         ProfileManager.setActiveProfile(matchedUser);
@@ -124,6 +188,11 @@ export default function LoginPage() {
     }
   };
 
+  const handleFormLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await executeLogin(false);
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-canvas">
       <Navbar />
@@ -142,10 +211,47 @@ export default function LoginPage() {
             </p>
           </div>
 
+          {sessionNotice && !errorMessage && (
+            <div className="mb-4 p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs flex items-start gap-2.5 animate-fadeIn">
+              <MonitorSmartphone className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+              <div className="leading-relaxed font-medium">{sessionNotice}</div>
+            </div>
+          )}
+
           {errorMessage && (
-            <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-900 text-xs flex items-start gap-2.5 animate-fadeIn">
-              <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
-              <div className="leading-relaxed">{errorMessage}</div>
+            <div className="mb-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-900 text-xs space-y-2.5 animate-fadeIn">
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
+                <div className="leading-relaxed">
+                  {deviceConflict && (
+                    <div className="font-bold text-red-950 mb-0.5">
+                      Single-Device Limit Reached
+                    </div>
+                  )}
+                  <div>{errorMessage}</div>
+                </div>
+              </div>
+
+              {deviceConflict && (
+                <div className="pt-2 border-t border-red-200/80 space-y-2">
+                  <div className="text-[11px] text-red-800">
+                    Active session: <strong>{deviceConflict.deviceLabel}</strong>. Sign out on the other device first, or transfer your session here (which immediately signs out the other device).
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isLoading}
+                    onClick={() => executeLogin(true)}
+                    className="w-full py-2 px-3 rounded-lg bg-red-700 hover:bg-red-800 disabled:opacity-60 text-white font-bold text-[11px] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>
+                      {isLoading
+                        ? "Transferring Session..."
+                        : "Sign Out Other Device & Sign In Here"}
+                    </span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

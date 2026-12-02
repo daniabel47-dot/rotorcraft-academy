@@ -13,6 +13,7 @@ import { SidebarManager } from "@/lib/sidebarManager";
 import { ContactAtoModal } from "@/components/student/ContactAtoModal";
 import { UserProfile } from "@/types";
 import { RevokedAccessLockout } from "@/components/auth/RevokedAccessLockout";
+import { SingleDeviceSessionGuard } from "@/components/auth/SingleDeviceSessionGuard";
 import { NewUserTour } from "@/components/tour/NewUserTour";
 import { LiveSupportChatWidget } from "@/components/support/LiveSupportChatWidget";
 import { MessageNotificationCenter } from "@/components/support/MessageNotificationCenter";
@@ -309,6 +310,9 @@ export default function StudentLayout({
 
       {/* Global Device Notification, Audible Chime & High-Visibility Message Pop-Up Center */}
       <MessageNotificationCenter />
+
+      {/* Single-Device Sign-In Enforcement */}
+      <SingleDeviceSessionGuard />
     </div>
   );
 }

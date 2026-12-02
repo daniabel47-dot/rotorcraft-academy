@@ -14,6 +14,7 @@ import { SupportChatManager } from "@/lib/supportChatManager";
 import { NewUserTour } from "@/components/tour/NewUserTour";
 import { LiveSupportChatWidget } from "@/components/support/LiveSupportChatWidget";
 import { MessageNotificationCenter } from "@/components/support/MessageNotificationCenter";
+import { SingleDeviceSessionGuard } from "@/components/auth/SingleDeviceSessionGuard";
 import { Menu, AlertTriangle, Database } from "lucide-react";
 
 interface StorageHealthStatus {
@@ -175,6 +176,9 @@ export default function AdminLayout({
 
       {/* Global Device Notification, Audible Chime & High-Visibility Message Pop-Up Center */}
       <MessageNotificationCenter />
+
+      {/* Single-Device Sign-In Enforcement */}
+      <SingleDeviceSessionGuard />
     </div>
   );
 }
