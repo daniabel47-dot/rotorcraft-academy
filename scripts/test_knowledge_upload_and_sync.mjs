@@ -26,8 +26,8 @@ const catalogServerSrc = fs.readFileSync(
   "utf8"
 );
 
-// 1. Assert 40 MB web upload limit & 3 MiB Vercel-safe proxy chunking
-assert.ok(classifierSrc.includes("export const MAX_WEB_UPLOAD_MB = 40"), "MAX_WEB_UPLOAD_MB must be 40");
+// 1. Assert 100 MB web upload limit & 3 MiB Vercel-safe proxy chunking
+assert.ok(classifierSrc.includes("export const MAX_WEB_UPLOAD_MB = 100"), "MAX_WEB_UPLOAD_MB must be 100");
 assert.ok(classifierSrc.includes("MAX_PROXY_CHUNK_BYTES = 3 * 1024 * 1024"), "Proxy chunk size must be 3 MiB");
 assert.ok(!kbPageSrc.includes("4.2 * 1024 * 1024"), "Old 4.2 MB limit must be removed from UI");
 assert.ok(kbPageSrc.includes("/api/knowledge-base/upload"), "UI must use chunked resumable upload endpoint");

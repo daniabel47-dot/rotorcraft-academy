@@ -1,7 +1,7 @@
 import { MandatorySubjectCode } from "@/types";
 
-export const MAX_WEB_UPLOAD_MB = 40;
-export const MAX_WEB_UPLOAD_BYTES = MAX_WEB_UPLOAD_MB * 1024 * 1024; // 40 MiB (~41.94 MB)
+export const MAX_WEB_UPLOAD_MB = 100;
+export const MAX_WEB_UPLOAD_BYTES = MAX_WEB_UPLOAD_MB * 1024 * 1024; // 100 MiB (Gemini File Search per-file limit)
 export const MAX_PROXY_CHUNK_BYTES = 3 * 1024 * 1024; // 3 MiB (12 x 256 KiB, safely under Vercel's 4.5 MB limit)
 export const DEFAULT_CHUNK_GRANULARITY = 256 * 1024; // 256 KiB (standard Google Scotty granularity)
 
