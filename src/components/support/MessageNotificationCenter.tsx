@@ -32,6 +32,8 @@ import {
   AtSign,
   Clock,
   Smartphone,
+  Ticket,
+  CheckCircle2,
 } from "lucide-react";
 
 interface ActivePopupItem {
@@ -141,15 +143,25 @@ export function MessageNotificationCenter() {
       if (detail.isTest) {
         return;
       }
+      const actor = currentUserRef.current;
+      if (actor?.id && detail.alertId && !detail.alertId.startsWith("thread_")) {
+        SupportChatManager.markNotificationsRead(actor.id, [detail.alertId], {
+          userScoped: !SupportChatManager.canAccessLiveChat(actor),
+          userEmail: actor.email,
+        }).catch(() => {});
+      }
       if (detail.openWidget) {
         window.dispatchEvent(new CustomEvent(OPEN_SUPPORT_WIDGET_EVENT));
         return;
       }
+      if (detail.targetUrl === "#ticket-update") {
+        return;
+      }
       if (detail.targetUrl && detail.targetUrl.startsWith("/")) {
         router.push(detail.targetUrl);
-      } else if (detail.chatId) {
+      } else if (detail.chatId && actor && SupportChatManager.canAccessLiveChat(actor)) {
         router.push(`/admin/support-chat?chatId=${encodeURIComponent(detail.chatId)}`);
-      } else {
+      } else if (actor && SupportChatManager.canAccessLiveChat(actor)) {
         router.push("/admin/support-chat");
       }
     },
@@ -277,10 +289,13 @@ export function MessageNotificationCenter() {
   );
 
   // Active live polling + cross-tab storage synchronization
+  // Runs for all authenticated users (using redacted user-scoped polling for non-admins)
+  // so ticket creation & resolution notifications reach every associated user.
   const pollUserId = currentUser?.id || "";
   const pollUserEmail = currentUser?.email || "";
+  const hasAuthenticatedUser = Boolean(pollUserId && pollUserEmail);
   useEffect(() => {
-    if (!isMessagingEligible || !pollUserId || !pollUserEmail) {
+    if (!hasAuthenticatedUser) {
       setUnreadCount(0);
       return;
     }
@@ -304,7 +319,7 @@ export function MessageNotificationCenter() {
     syncFromCache();
     pollServer();
 
-    const interval = setInterval(pollServer, 4000);
+    const interval = setInterval(pollServer, isMessagingEligible ? 4000 : 8000);
     const onStorage = (e: StorageEvent) => {
       if (
         !e.key ||
@@ -332,7 +347,7 @@ export function MessageNotificationCenter() {
       window.removeEventListener("focus", onFocusOrVisible);
       document.removeEventListener("visibilitychange", onFocusOrVisible);
     };
-  }, [isMessagingEligible, isChatAdmin, pollUserId, pollUserEmail, processChatState]);
+  }, [hasAuthenticatedUser, isMessagingEligible, isChatAdmin, pollUserId, pollUserEmail, processChatState]);
 
   // Flash browser tab title when unread messages exist
   useEffect(() => {
@@ -418,15 +433,27 @@ export function MessageNotificationCenter() {
     scheduleAutoDismiss(id, 10000);
   };
 
-  if (!mounted || !isMessagingEligible) return null;
+  if (!mounted || !hasAuthenticatedUser) return null;
 
   const showPermissionPrompt =
-    permission === "default" && !promptDismissed && activePopups.length === 0;
+    isMessagingEligible &&
+    permission === "default" &&
+    !promptDismissed &&
+    activePopups.length === 0;
 
   if (!showPermissionPrompt && activePopups.length === 0) return null;
 
   const getAccentClasses = (accent: IncomingMessageAlert["accent"]) => {
     switch (accent) {
+      case "emerald":
+        return {
+          border: "border-emerald-400",
+          glow: "shadow-[0_20px_55px_-10px_rgba(16,185,129,0.58)]",
+          badge: "bg-emerald-400 text-indigo-950",
+          bar: "bg-emerald-400",
+          iconBg: "bg-emerald-500/20 border-emerald-400/50 text-emerald-300",
+          cta: "bg-emerald-400 hover:bg-emerald-300 text-indigo-950",
+        };
       case "rose":
         return {
           border: "border-rose-500",
@@ -468,6 +495,12 @@ export function MessageNotificationCenter() {
   };
 
   const renderTypeIcon = (type: IncomingMessageAlert["type"]) => {
+    if (type === "USER_TICKET_RESOLVED") {
+      return <CheckCircle2 className="w-5 h-5" />;
+    }
+    if (type === "USER_TICKET_CREATED") {
+      return <Ticket className="w-5 h-5" />;
+    }
     if (type === "SYSTEM_ISSUE_CREATED" || type === "SYSTEM_ISSUE_DAILY_REMINDER") {
       return <ShieldAlert className="w-5 h-5" />;
     }
@@ -489,6 +522,15 @@ export function MessageNotificationCenter() {
       {/* Active High-Visibility Incoming Message Pop-Ups */}
       {activePopups.map(({ alert, paused }) => {
         const theme = getAccentClasses(alert.accent);
+        const isTicketAlert =
+          alert.type === "USER_TICKET_CREATED" || alert.type === "USER_TICKET_RESOLVED";
+        const ctaLabel = alert.isTest
+          ? "Got It"
+          : isTicketAlert
+          ? alert.openWidget
+            ? "View Ticket"
+            : "Acknowledge"
+          : "Open & Reply";
         return (
           <div
             key={alert.id}
@@ -599,7 +641,7 @@ export function MessageNotificationCenter() {
                   }
                   className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl font-black text-xs shadow-lg transition-all cursor-pointer ${theme.cta}`}
                 >
-                  <span>{alert.isTest ? "Got It" : "Open & Reply"}</span>
+                  <span>{ctaLabel}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>

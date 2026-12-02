@@ -6,6 +6,43 @@ import {
   SystemIssueCard,
 } from "@/types";
 
+export const DANI_ABEL_CANONICAL_EMAIL = "daniabel47@gmail.com";
+
+export function isIssueAssociatedWithThread(
+  issue: SystemIssueCard,
+  thread: Pick<SupportChatThread, "id" | "userId" | "userEmail">
+): boolean {
+  if (!issue || !thread) return false;
+  if (issue.chatId && issue.chatId === thread.id) return true;
+  if (issue.submittedByUserId && thread.userId && issue.submittedByUserId === thread.userId) {
+    return true;
+  }
+  const issueEmail = (issue.submittedByUserEmail || "").trim().toLowerCase();
+  const threadEmail = (thread.userEmail || "").trim().toLowerCase();
+  if (issueEmail && threadEmail && issueEmail === threadEmail) {
+    return true;
+  }
+  return false;
+}
+
+export function isIssueResolvedByDani(issue: SystemIssueCard): boolean {
+  if (!issue || issue.status !== "RESOLVED") return false;
+  if (issue.resolvedByEmail) {
+    return issue.resolvedByEmail.trim().toLowerCase() === DANI_ABEL_CANONICAL_EMAIL;
+  }
+  return true;
+}
+
+export function getUnresolvedIssuesForThread(
+  thread: Pick<SupportChatThread, "id" | "userId" | "userEmail"> | null | undefined,
+  issues: SystemIssueCard[] | null | undefined
+): SystemIssueCard[] {
+  if (!thread || !Array.isArray(issues)) return [];
+  return issues.filter(
+    (iss) => isIssueAssociatedWithThread(iss, thread) && !isIssueResolvedByDani(iss)
+  );
+}
+
 function parseTimeMs(iso?: string): number {
   if (!iso) return 0;
   const ms = new Date(iso).getTime();

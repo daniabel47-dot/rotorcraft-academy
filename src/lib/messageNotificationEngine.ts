@@ -25,7 +25,7 @@ export interface IncomingMessageAlert {
   targetUrl: string;
   openWidget: boolean;
   soundVariant: AlertSoundVariant;
-  accent: "cyan" | "rose" | "amber" | "purple";
+  accent: "cyan" | "rose" | "amber" | "purple" | "emerald";
   isTest?: boolean;
 }
 
@@ -56,6 +56,10 @@ function getBadgeAndMetaForType(
       return { badgeLabel: "NEW SYSTEM ISSUE", soundVariant: "URGENT", accent: "rose" };
     case "SYSTEM_ISSUE_DAILY_REMINDER":
       return { badgeLabel: "DAILY ISSUE REMINDER", soundVariant: "URGENT", accent: "rose" };
+    case "USER_TICKET_CREATED":
+      return { badgeLabel: "SUPPORT TICKET CREATED", soundVariant: "MESSAGE", accent: "amber" };
+    case "USER_TICKET_RESOLVED":
+      return { badgeLabel: "SUPPORT TICKET RESOLVED", soundVariant: "MESSAGE", accent: "emerald" };
     case "ADMIN_REPLY":
       return { badgeLabel: "CUSTOMER SUPPORT REPLY", soundVariant: "MESSAGE", accent: "cyan" };
     case "NEW_USER_MESSAGE":
@@ -66,7 +70,7 @@ function getBadgeAndMetaForType(
 
 /**
  * Pure helper that inspects the live support chat state for a given actor and returns
- * all currently unread incoming message/support alerts that should notify the user.
+ * all currently unread incoming message/support/ticket alerts that should notify the user.
  */
 export function extractIncomingMessageAlerts(
   state: SupportChatState,
@@ -76,7 +80,6 @@ export function extractIncomingMessageAlerts(
 
   const isChatAdmin = SupportChatManager.canAccessLiveChat(actor);
   const canUseWidget = !isChatAdmin && UserManager.canUseLiveSupportChat(actor);
-  if (!isChatAdmin && !canUseWidget) return [];
 
   const threadsById = new Map<string, SupportChatThread>();
   for (const t of state.threads || []) {
@@ -96,6 +99,16 @@ export function extractIncomingMessageAlerts(
     if (!notif || !notif.id) continue;
     const isUnread = !(notif.readByIds || []).includes(actor.id);
     if (!isUnread) continue;
+
+    const isUserTicketNotif =
+      notif.type === "USER_TICKET_CREATED" || notif.type === "USER_TICKET_RESOLVED";
+
+    // Users without live chat widget permission still receive ticket creation & resolution notifications
+    // addressed directly to them, while regular chat notifications remain restricted to eligible users.
+    if (!isChatAdmin && !canUseWidget && !isUserTicketNotif) {
+      continue;
+    }
+
     if (seenIds.has(notif.id)) continue;
     seenIds.add(notif.id);
 
@@ -106,22 +119,28 @@ export function extractIncomingMessageAlerts(
       notif.type === "SYSTEM_ISSUE_CREATED" || notif.type === "SYSTEM_ISSUE_DAILY_REMINDER";
     const meta = getBadgeAndMetaForType(notif.type);
 
-    const openWidget = !isChatAdmin;
+    const openWidget = isChatAdmin ? false : canUseWidget;
     const targetUrl = isChatAdmin
       ? isIssue
         ? "/admin/support-chat?tab=issues"
         : notif.chatId
         ? `/admin/support-chat?chatId=${encodeURIComponent(notif.chatId)}`
         : "/admin/support-chat"
-      : "#support-chat";
+      : canUseWidget
+      ? "#support-chat"
+      : "#ticket-update";
 
     // Users must NEVER see support team member names; always present as Customer Support.
-    const senderName = openWidget || notif.type === "ADMIN_REPLY"
+    const senderName = isUserTicketNotif
+      ? "Customer Support"
+      : openWidget || notif.type === "ADMIN_REPLY"
       ? "Customer Support"
       : thread?.userName ||
         (isIssue ? "Support Team Escalation" : "Live Support Alert");
 
-    const senderMeta = openWidget || notif.type === "ADMIN_REPLY"
+    const senderMeta = isUserTicketNotif
+      ? `${notif.issueId ? `Ticket ${notif.issueId} • ` : ""}Rotorcraft Academy Support Team`
+      : openWidget || notif.type === "ADMIN_REPLY"
       ? "Rotorcraft Academy Support Team"
       : thread
       ? `${thread.userEmail}${thread.flightSchool ? ` • ${thread.flightSchool}` : ""}`

@@ -433,8 +433,57 @@ assert.equal(studentAlerts[0].openWidget, true);
 assert.equal(studentAlerts[0].soundVariant, "MESSAGE");
 
 const blockedAlerts = extractIncomingMessageAlerts(sampleState, atoStudentBlocked);
-assert.equal(blockedAlerts.length, 0, "ATO-created student without Live Chat permission must receive 0 alerts");
-console.log("[PASS] Step 3: Alert extraction verified across Dani, Support Admin, Student, fallback thread, and blocked ATO student");
+assert.equal(blockedAlerts.length, 0, "ATO-created student without Live Chat permission must receive 0 chat alerts");
+
+// Verify ticket creation & resolution notifications reach ANY associated user (even ATO-created users without chat widget!)
+const ticketState = {
+  ...sampleState,
+  notifications: [
+    ...sampleState.notifications,
+    {
+      id: "snotif_user_ticket_created_1",
+      type: "USER_TICKET_CREATED",
+      title: "Support Ticket Created (ISS-00105): Timer Bug",
+      message: "Our support team logged ticket ISS-00105 for your issue.",
+      createdAt: "2026-12-01T10:10:00.000Z",
+      targetRole: "SPECIFIC_USER",
+      targetUserId: eligibleStudent.id,
+      targetEmail: eligibleStudent.email,
+      chatId: "chat_usr_student_direct_01",
+      issueId: "ISS-00105",
+      readByIds: [],
+    },
+    {
+      id: "snotif_user_ticket_resolved_ato",
+      type: "USER_TICKET_RESOLVED",
+      title: "Support Ticket Resolved (ISS-00106): Login Sync",
+      message: "Your support ticket ISS-00106 has been resolved.",
+      createdAt: "2026-12-01T10:12:00.000Z",
+      targetRole: "SPECIFIC_USER",
+      targetUserId: atoStudentBlocked.id,
+      targetEmail: atoStudentBlocked.email,
+      issueId: "ISS-00106",
+      readByIds: [],
+    },
+  ],
+};
+const studentTicketAlerts = extractIncomingMessageAlerts(ticketState, eligibleStudent);
+assert.ok(
+  studentTicketAlerts.some(
+    (a) =>
+      a.id === "snotif_user_ticket_created_1" &&
+      a.accent === "amber" &&
+      a.badgeLabel === "SUPPORT TICKET CREATED" &&
+      a.openWidget === true
+  ),
+  "Widget-enabled user must receive USER_TICKET_CREATED alert"
+);
+const atoTicketAlerts = extractIncomingMessageAlerts(ticketState, atoStudentBlocked);
+assert.equal(atoTicketAlerts.length, 1, "ATO-created user MUST still receive their own USER_TICKET_RESOLVED notification");
+assert.equal(atoTicketAlerts[0].accent, "emerald");
+assert.equal(atoTicketAlerts[0].badgeLabel, "SUPPORT TICKET RESOLVED");
+assert.equal(atoTicketAlerts[0].openWidget, false);
+console.log("[PASS] Step 3: Alert extraction verified across Dani, Support Admin, Student, fallback thread, blocked ATO student, and user ticket notifications");
 
 // 5. Verify Web Audio chime + vibration + mute toggle
 const played = MessageNotificationEngine.playAlertSound("MESSAGE");

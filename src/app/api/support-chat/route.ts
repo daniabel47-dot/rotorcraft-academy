@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { readUniversalStore, writeUniversalStore } from "@/lib/universalStore";
-import { mergeSupportChatStates, serverNeedsHeal } from "@/lib/supportChatMerge";
+import {
+  mergeSupportChatStates,
+  serverNeedsHeal,
+  getUnresolvedIssuesForThread,
+  isIssueAssociatedWithThread,
+} from "@/lib/supportChatMerge";
 import {
   canAdminAccessLiveSupportTeam,
   canUserUseLiveSupportChat,
@@ -396,6 +401,12 @@ export async function POST(request: Request) {
         if (body?.issueSnapshot && typeof body.issueSnapshot === "object" && body.issueSnapshot.id) {
           clientSnapshot.issues = [...(clientSnapshot.issues || []), body.issueSnapshot];
         }
+        if (Array.isArray(body?.issueSnapshots) && body.issueSnapshots.length > 0) {
+          clientSnapshot.issues = [
+            ...(clientSnapshot.issues || []),
+            ...body.issueSnapshots.filter((i: any) => i && typeof i === "object" && i.id),
+          ];
+        }
         if (Array.isArray(body?.notificationSnapshots) && body.notificationSnapshots.length > 0) {
           clientSnapshot.notifications = [
             ...(clientSnapshot.notifications || []),
@@ -631,13 +642,14 @@ export async function POST(request: Request) {
           thread.lastOpenedByUserAt = openIso;
           thread.lastUserReminder24hAt = undefined;
           mutated = true;
+          const threadEmailLower = (thread.userEmail || "").trim().toLowerCase();
           for (const n of state.notifications) {
-            if (
-              n.chatId === thread.id &&
+            const matchesUserTarget =
               n.targetRole === "SPECIFIC_USER" &&
-              userId &&
-              !n.readByIds.includes(userId)
-            ) {
+              (n.chatId === thread.id ||
+                (userId && n.targetUserId === userId) ||
+                (threadEmailLower && n.targetEmail?.toLowerCase() === threadEmailLower));
+            if (matchesUserTarget && userId && !n.readByIds.includes(userId)) {
               n.readByIds.push(userId);
             }
           }
@@ -791,6 +803,27 @@ export async function POST(request: Request) {
         if (!thread) {
           return jsonResponse({ error: "Chat thread not found." }, 404);
         }
+
+        // Strict governance rule: a user support chat CANNOT be marked RESOLVED until
+        // every associated System Issue Card has been marked RESOLVED by Dani Abel.
+        if (status === "RESOLVED") {
+          const blockingIssues = getUnresolvedIssuesForThread(thread, state.issues);
+          if (blockingIssues.length > 0) {
+            const issueIds = blockingIssues.map((i) => i.id).join(", ");
+            return jsonResponse(
+              {
+                error: `Cannot mark this support chat as resolved while ${blockingIssues.length} associated System Issue Card${
+                  blockingIssues.length === 1 ? "" : "s"
+                } (${issueIds}) ${
+                  blockingIssues.length === 1 ? "is" : "are"
+                } still open. All associated issue cards must be marked as resolved by Dani Abel first.`,
+                blockingIssueIds: blockingIssues.map((i) => i.id),
+              },
+              409
+            );
+          }
+        }
+
         const statusIso = nextMonotonicIso([thread.updatedAt]);
         thread.status = status;
         thread.updatedAt = statusIso;
@@ -814,7 +847,7 @@ export async function POST(request: Request) {
         const createdByAdminId = String(body.createdByAdminId || "").trim();
         const createdByAdminName = String(body.createdByAdminName || "").trim();
         const createdByAdminEmail = String(body.createdByAdminEmail || "").trim().toLowerCase();
-        const chatId = body.chatId ? String(body.chatId).trim() : undefined;
+        const rawChatId = body.chatId ? String(body.chatId).trim() : undefined;
 
         // Mandatory field enforcement
         if (!title || !description) {
@@ -841,6 +874,15 @@ export async function POST(request: Request) {
           return jsonResponse({ error: adminCheck.error }, 403);
         }
 
+        // Resolve associated user support chat thread by explicit chatId, userId, or email
+        const linkedThread = state.threads.find(
+          (t) =>
+            (rawChatId && (t.id === rawChatId || t.userId === rawChatId)) ||
+            (submittedByUserId && t.userId === submittedByUserId) ||
+            (submittedByUserEmail && t.userEmail.trim().toLowerCase() === submittedByUserEmail)
+        );
+        const resolvedChatId = linkedThread?.id || rawChatId;
+
         const issueId = nextIssueId(state.issues);
         const issue: SystemIssueCard = {
           id: issueId,
@@ -848,7 +890,7 @@ export async function POST(request: Request) {
           description,
           priority,
           status: "OPEN",
-          submittedByUserId,
+          submittedByUserId: submittedByUserId || linkedThread?.userId,
           submittedByUserName,
           submittedByUserEmail,
           createdByAdminId,
@@ -857,34 +899,62 @@ export async function POST(request: Request) {
           assignedToUserId: DANI_USER_ID,
           assignedToUserName: DANI_NAME,
           assignedToUserEmail: DANI_EMAIL,
-          chatId,
+          chatId: resolvedChatId,
           createdAt: nowIso,
           reminderCount: 0,
         };
 
         state.issues.unshift(issue);
 
-        // If created from a live support chat, record an internal-only card note in the thread
-        if (chatId) {
-          const thread = state.threads.find((t) => t.id === chatId);
-          if (thread) {
-            thread.messages.push({
-              id: makeId("siss"),
-              chatId,
-              senderId: createdByAdminId,
-              senderName: createdByAdminName || "Support Admin",
-              senderEmail: createdByAdminEmail,
-              senderRole: "INTERNAL_PING",
-              body: `Created System Issue Ticket ${issueId} for Dani Abel (${priority}): "${title}" — Reported by ${submittedByUserName} (${submittedByUserEmail}).`,
-              createdAt: nowIso,
-              internalOnly: true,
-              linkedIssueId: issueId,
-            });
-            thread.updatedAt = nowIso;
+        // Record an internal-only card note AND a user-visible ticket creation notice in the associated support thread
+        if (linkedThread) {
+          const issueThreadIso = nextMonotonicIso([
+            linkedThread.updatedAt,
+            linkedThread.lastMessageAt,
+            linkedThread.lastOpenedByUserAt,
+          ]);
+          const userNoticeIso = nextMonotonicIso([issueThreadIso]);
+          const userTicketBody = `Support Ticket ${issueId} Created — "${title}" (${priority} Priority). Our team has logged your issue and will notify you as soon as it is resolved.`;
+
+          linkedThread.messages.push({
+            id: makeId("siss"),
+            chatId: linkedThread.id,
+            senderId: createdByAdminId,
+            senderName: createdByAdminName || "Support Admin",
+            senderEmail: createdByAdminEmail,
+            senderRole: "INTERNAL_PING",
+            body: `Created System Issue Ticket ${issueId} for Dani Abel (${priority}): "${title}" — Reported by ${submittedByUserName} (${submittedByUserEmail}). This chat cannot be marked resolved until Dani resolves ${issueId}.`,
+            createdAt: issueThreadIso,
+            internalOnly: true,
+            linkedIssueId: issueId,
+          });
+
+          linkedThread.messages.push({
+            id: makeId("stkt"),
+            chatId: linkedThread.id,
+            senderId: createdByAdminId,
+            senderName: createdByAdminName || "Customer Support",
+            senderEmail: createdByAdminEmail,
+            senderRole: "ADMIN",
+            body: userTicketBody,
+            createdAt: userNoticeIso,
+            internalOnly: false,
+            linkedIssueId: issueId,
+          });
+
+          if (linkedThread.status === "RESOLVED") {
+            linkedThread.status = "OPEN";
           }
+          linkedThread.updatedAt = userNoticeIso;
+          linkedThread.lastMessageAt = userNoticeIso;
+          linkedThread.lastMessagePreview = userTicketBody.slice(0, 140);
+          linkedThread.lastMessageBy = "ADMIN";
+          linkedThread.unreadForUser = true;
+          linkedThread.unreadUserCount = (linkedThread.unreadUserCount || 0) + 1;
+          linkedThread.lastUserReminder24hAt = undefined;
         }
 
-        // Immediately notify Dani Abel ONLY
+        // Immediately notify Dani Abel ONLY (Admin System Issue notification)
         state.notifications.unshift({
           id: makeId("snotif"),
           type: "SYSTEM_ISSUE_CREATED",
@@ -895,7 +965,22 @@ export async function POST(request: Request) {
           targetUserId: DANI_USER_ID,
           targetEmail: DANI_EMAIL,
           issueId,
-          chatId,
+          chatId: resolvedChatId,
+          readByIds: [],
+        });
+
+        // Also notify the associated user immediately that their support ticket was created
+        state.notifications.unshift({
+          id: makeId("snotif"),
+          type: "USER_TICKET_CREATED",
+          title: `Support Ticket Created (${issueId}): ${title}`,
+          message: `Our support team logged ticket ${issueId} for your issue ("${title}") and escalated it to our technical team. You will be notified as soon as it is resolved.`,
+          createdAt: nowIso,
+          targetRole: "SPECIFIC_USER",
+          targetUserId: issue.submittedByUserId,
+          targetEmail: submittedByUserEmail,
+          issueId,
+          chatId: resolvedChatId,
           readByIds: [],
         });
 
@@ -924,14 +1009,93 @@ export async function POST(request: Request) {
         issue.status = "RESOLVED";
         issue.resolvedAt = nowIso;
         issue.resolvedByName = resolvedByName || DANI_NAME;
+        issue.resolvedByEmail = DANI_EMAIL;
         issue.resolutionNote = resolutionNote || "Resolved by Dani Abel.";
+
+        // Append internal team note AND user-visible ticket resolution notice on associated support chat
+        const associatedThread = state.threads.find((t) => isIssueAssociatedWithThread(issue, t));
+        if (associatedThread) {
+          const remainingOpen = getUnresolvedIssuesForThread(associatedThread, state.issues);
+          const noteIso = nextMonotonicIso([
+            associatedThread.updatedAt,
+            associatedThread.lastMessageAt,
+            associatedThread.lastOpenedByUserAt,
+          ]);
+          const userResolvedIso = nextMonotonicIso([noteIso]);
+          const suffix =
+            remainingOpen.length === 0
+              ? "All associated issue cards are now resolved — this support chat can now be marked resolved."
+              : `${remainingOpen.length} associated issue card${remainingOpen.length === 1 ? "" : "s"} (${remainingOpen
+                  .map((i) => i.id)
+                  .join(", ")}) still awaiting Dani's resolution.`;
+          const userResolvedBody = `Support Ticket ${issue.id} Resolved — "${issue.title}".${
+            resolutionNote ? ` Resolution note: ${resolutionNote}` : " Your issue has been resolved by our technical team."
+          }`;
+
+          associatedThread.messages.push({
+            id: makeId("sissres"),
+            chatId: associatedThread.id,
+            senderId: DANI_USER_ID,
+            senderName: resolvedByName || DANI_NAME,
+            senderEmail: DANI_EMAIL,
+            senderRole: "INTERNAL_PING",
+            body: `Marked System Issue Card ${issue.id} ("${issue.title}") as RESOLVED${
+              resolutionNote ? ` — Note: "${resolutionNote}"` : ""
+            }. ${suffix}`,
+            createdAt: noteIso,
+            internalOnly: true,
+            linkedIssueId: issue.id,
+          });
+
+          associatedThread.messages.push({
+            id: makeId("stktres"),
+            chatId: associatedThread.id,
+            senderId: DANI_USER_ID,
+            senderName: "Customer Support",
+            senderEmail: DANI_EMAIL,
+            senderRole: "ADMIN",
+            body: userResolvedBody,
+            createdAt: userResolvedIso,
+            internalOnly: false,
+            linkedIssueId: issue.id,
+          });
+
+          associatedThread.updatedAt = userResolvedIso;
+          associatedThread.lastMessageAt = userResolvedIso;
+          associatedThread.lastMessagePreview = userResolvedBody.slice(0, 140);
+          associatedThread.lastMessageBy = "ADMIN";
+          associatedThread.unreadForUser = true;
+          associatedThread.unreadUserCount = (associatedThread.unreadUserCount || 0) + 1;
+          associatedThread.lastUserReminder24hAt = undefined;
+        }
 
         // Mark Dani's notifications for this issue read so reminders stop cleanly
         for (const n of state.notifications) {
-          if (n.issueId === issueId && !n.readByIds.includes(DANI_USER_ID)) {
+          if (
+            n.issueId === issueId &&
+            n.targetRole === "DANI_ONLY" &&
+            !n.readByIds.includes(DANI_USER_ID)
+          ) {
             n.readByIds.push(DANI_USER_ID);
           }
         }
+
+        // Notify the associated user that their support ticket has been resolved
+        state.notifications.unshift({
+          id: makeId("snotif"),
+          type: "USER_TICKET_RESOLVED",
+          title: `Support Ticket Resolved (${issue.id}): ${issue.title}`,
+          message: `Your support ticket ${issue.id} ("${issue.title}") has been resolved.${
+            resolutionNote ? ` Resolution note: ${resolutionNote}` : ""
+          }`,
+          createdAt: nowIso,
+          targetRole: "SPECIFIC_USER",
+          targetUserId: issue.submittedByUserId || associatedThread?.userId,
+          targetEmail: (issue.submittedByUserEmail || associatedThread?.userEmail || "").trim().toLowerCase() || undefined,
+          issueId: issue.id,
+          chatId: issue.chatId || associatedThread?.id,
+          readByIds: [],
+        });
 
         await writeState(state);
         return jsonResponse({ success: true, issue, ...state, serverTime: nowIso });
@@ -939,6 +1103,7 @@ export async function POST(request: Request) {
 
       if (action === "MARK_NOTIFICATIONS_READ") {
         const actorId = String(body.actorId || "").trim();
+        const actorEmail = String(body.actorEmail || body.userEmail || "").trim().toLowerCase();
         const ids: string[] = Array.isArray(body.notificationIds) ? body.notificationIds : [];
         let mutated = mergedFromClient;
         if (actorId) {
@@ -953,6 +1118,10 @@ export async function POST(request: Request) {
         }
         if (mutated) {
           await writeState(state);
+        }
+        if (body?.scope === "user") {
+          const sanitized = sanitizeStateForUser(state, actorId, actorEmail || undefined);
+          return jsonResponse({ success: true, ...sanitized, serverTime: nowIso });
         }
         return jsonResponse({ success: true, ...state, serverTime: nowIso });
       }

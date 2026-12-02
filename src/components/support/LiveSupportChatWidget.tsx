@@ -1,7 +1,12 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { UserProfile, SupportChatState, SupportChatThread, SupportMessage } from "@/types";
+import {
+  UserProfile,
+  SupportChatState,
+  SupportChatThread,
+  SupportMessage,
+} from "@/types";
 import {
   SupportChatManager,
   SUPPORT_CHAT_USER_CACHE_KEY,
@@ -25,6 +30,7 @@ import {
   Minimize2,
   Volume2,
   VolumeX,
+  Ticket,
 } from "lucide-react";
 
 interface LiveSupportChatWidgetProps {
@@ -165,6 +171,60 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
     (m) => !m.internalOnly && m.senderRole !== "INTERNAL_PING"
   );
 
+  // Derive user-visible Support Tickets cleanly from public ticket notifications & thread updates
+  // (works seamlessly under user-scoped redaction where internal Dani tickets are never exposed).
+  const userTickets: Array<{
+    id: string;
+    title: string;
+    status: "OPEN" | "RESOLVED";
+    resolutionNote?: string;
+  }> = (() => {
+    if (!currentUser) return [];
+    const map = new Map<
+      string,
+      { id: string; title: string; status: "OPEN" | "RESOLVED"; resolutionNote?: string }
+    >();
+
+    // First collect from public messages in the thread (chronological order)
+    for (const msg of visibleMessages) {
+      if (!msg.linkedIssueId) continue;
+      const id = msg.linkedIssueId;
+      const isResolvedMsg = msg.id.startsWith("stktres") || /resolved/i.test(msg.body);
+      const titleMatch = /—\s*"([^"]+)"/.exec(msg.body);
+      const title = titleMatch?.[1] || map.get(id)?.title || "Support Ticket";
+      const noteMatch = /Resolution note:\s*(.+)$/i.exec(msg.body);
+      map.set(id, {
+        id,
+        title,
+        status: isResolvedMsg ? "RESOLVED" : map.get(id)?.status || "OPEN",
+        resolutionNote: noteMatch?.[1] || map.get(id)?.resolutionNote,
+      });
+    }
+
+    // Also include any USER_TICKET_CREATED / USER_TICKET_RESOLVED notifications targeting this user
+    const actorNotifs = SupportChatManager.getNotificationsForActor(chatState, currentUser);
+    for (const n of [...actorNotifs].reverse()) {
+      if (
+        (n.type !== "USER_TICKET_CREATED" && n.type !== "USER_TICKET_RESOLVED") ||
+        !n.issueId
+      ) {
+        continue;
+      }
+      const id = n.issueId;
+      const titleMatch = /:\s*(.+)$/.exec(n.title || "");
+      const title = titleMatch?.[1]?.trim() || map.get(id)?.title || "Support Ticket";
+      const noteMatch = /Resolution note:\s*(.+)$/i.exec(n.message || "");
+      map.set(id, {
+        id,
+        title,
+        status: n.type === "USER_TICKET_RESOLVED" ? "RESOLVED" : map.get(id)?.status || "OPEN",
+        resolutionNote: noteMatch?.[1] || map.get(id)?.resolutionNote,
+      });
+    }
+
+    return Array.from(map.values()).reverse();
+  })();
+
   const unreadUserNotifs = currentUser
     ? SupportChatManager.getUnreadNotificationCount(chatState, currentUser)
     : 0;
@@ -173,19 +233,39 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
     ? SupportChatManager.isThreadOverdue24h(userThread, "USER")
     : false;
 
-  // Mark opened by user whenever chat drawer opens and has unread replies
+  // Mark opened by user whenever chat drawer opens and has unread replies or ticket updates
   useEffect(() => {
-    if (!isOpen || !currentUser || !userThread) return;
-    if (!userThread.unreadForUser && unreadUserNotifs === 0) return;
-    const markKey = `${userThread.id}|${userThread.lastMessageAt}|${unreadUserNotifs}`;
+    if (!isOpen || !currentUser) return;
+    if (!userThread && unreadUserNotifs === 0) return;
+    if (userThread && !userThread.unreadForUser && unreadUserNotifs === 0) return;
+    const markKey = `${userThread?.id || "notifs"}|${userThread?.lastMessageAt || ""}|${unreadUserNotifs}`;
     if (lastUserMarkKeyRef.current === markKey) return;
     lastUserMarkKeyRef.current = markKey;
-    SupportChatManager.markOpenedByUser(userThread.id, currentUser.id, currentUser.email).catch(() => {
-      if (lastUserMarkKeyRef.current === markKey) {
-        lastUserMarkKeyRef.current = "";
+
+    if (userThread) {
+      SupportChatManager.markOpenedByUser(userThread.id, currentUser.id, currentUser.email).catch(
+        () => {
+          if (lastUserMarkKeyRef.current === markKey) {
+            lastUserMarkKeyRef.current = "";
+          }
+        }
+      );
+    } else if (unreadUserNotifs > 0) {
+      const unreadIds = SupportChatManager.getNotificationsForActor(chatState, currentUser)
+        .filter((n) => !n.readByIds.includes(currentUser.id))
+        .map((n) => n.id);
+      if (unreadIds.length > 0) {
+        SupportChatManager.markNotificationsRead(currentUser.id, unreadIds, {
+          userScoped: true,
+          userEmail: currentUser.email,
+        }).catch(() => {
+          if (lastUserMarkKeyRef.current === markKey) {
+            lastUserMarkKeyRef.current = "";
+          }
+        });
       }
-    });
-  }, [isOpen, currentUser, userThread?.id, userThread?.unreadForUser, userThread?.lastMessageAt, unreadUserNotifs]);
+    }
+  }, [isOpen, currentUser, userThread?.id, userThread?.unreadForUser, userThread?.lastMessageAt, unreadUserNotifs, chatState]);
 
   // Auto-scroll to newest message
   useEffect(() => {
@@ -356,6 +436,52 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
             </div>
           )}
 
+          {/* User's Associated Support Tickets Status Strip */}
+          {userTickets.length > 0 && (
+            <div className="bg-slate-100/90 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 px-3.5 py-2 space-y-1.5 max-h-28 overflow-y-auto flex-shrink-0">
+              <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                <Ticket className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
+                <span>Your Support Tickets ({userTickets.length})</span>
+              </div>
+              <div className="space-y-1">
+                {userTickets.slice(0, 4).map((tkt) => {
+                  const isResolved = tkt.status === "RESOLVED";
+                  return (
+                    <div
+                      key={tkt.id}
+                      className={`px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center justify-between gap-2 ${
+                        isResolved
+                          ? "bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200"
+                          : "bg-amber-50/80 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-950 dark:text-amber-200"
+                      }`}
+                      title={
+                        isResolved && tkt.resolutionNote
+                          ? `Resolved: ${tkt.resolutionNote}`
+                          : tkt.title
+                      }
+                    >
+                      <div className="min-w-0 flex items-center gap-1.5">
+                        <span className="font-mono font-bold text-[10px] flex-shrink-0">
+                          {tkt.id}
+                        </span>
+                        <span className="truncate font-semibold">{tkt.title}</span>
+                      </div>
+                      <span
+                        className={`text-[9px] font-mono font-black px-1.5 py-0.5 rounded flex-shrink-0 ${
+                          isResolved
+                            ? "bg-emerald-600 text-white"
+                            : "bg-amber-500 text-indigo-950"
+                        }`}
+                      >
+                        {isResolved ? "RESOLVED" : "IN PROGRESS"}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Message Feed */}
           <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/70 dark:bg-slate-950/50">
             {visibleMessages.length === 0 ? (
@@ -375,6 +501,49 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
             ) : (
               visibleMessages.map((msg) => {
                 const isUser = msg.senderRole === "USER";
+                const isTicketUpdate = Boolean(!isUser && msg.linkedIssueId);
+                const isTicketResolvedMsg =
+                  isTicketUpdate &&
+                  (msg.id.startsWith("stktres") || /resolved/i.test(msg.body));
+
+                if (isTicketUpdate) {
+                  return (
+                    <div key={msg.id} className="flex flex-col items-stretch">
+                      <div
+                        className={`rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed border shadow-xs ${
+                          isTicketResolvedMsg
+                            ? "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-700 text-emerald-950 dark:text-emerald-100"
+                            : "bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-100"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span
+                            className={`inline-flex items-center gap-1 text-[10px] font-mono font-black uppercase ${
+                              isTicketResolvedMsg
+                                ? "text-emerald-700 dark:text-emerald-300"
+                                : "text-amber-700 dark:text-amber-300"
+                            }`}
+                          >
+                            {isTicketResolvedMsg ? (
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                            ) : (
+                              <Ticket className="w-3.5 h-3.5" />
+                            )}
+                            <span>
+                              {isTicketResolvedMsg ? "Ticket Resolved" : "Ticket Created"} •{" "}
+                              {msg.linkedIssueId}
+                            </span>
+                          </span>
+                          <span className="text-[10px] font-mono opacity-75">
+                            {formatTime(msg.createdAt)}
+                          </span>
+                        </div>
+                        <p className="whitespace-pre-wrap break-words font-medium">{msg.body}</p>
+                      </div>
+                    </div>
+                  );
+                }
+
                 return (
                   <div
                     key={msg.id}

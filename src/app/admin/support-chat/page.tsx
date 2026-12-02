@@ -452,8 +452,28 @@ function SupportChatConsoleContent() {
     }
   };
 
+  const selectedThreadOpenIssues = SupportChatManager.getUnresolvedIssuesForThread(
+    selectedThread,
+    chatState.issues
+  );
+
   const handleToggleChatStatus = async (thread: SupportChatThread) => {
     const nextStatus = thread.status === "OPEN" ? "RESOLVED" : "OPEN";
+    if (nextStatus === "RESOLVED") {
+      const blockingIssues = SupportChatManager.getUnresolvedIssuesForThread(
+        thread,
+        chatState.issues
+      );
+      if (blockingIssues.length > 0) {
+        const ids = blockingIssues.map((i) => i.id).join(", ");
+        showToast(
+          `Cannot mark chat resolved: ${blockingIssues.length} associated issue card${
+            blockingIssues.length === 1 ? "" : "s"
+          } (${ids}) must be marked resolved by Dani Abel first.`
+        );
+        return;
+      }
+    }
     try {
       const next = await SupportChatManager.setChatStatus(thread.id, nextStatus, activeAdmin);
       setChatState(next);
@@ -551,7 +571,7 @@ function SupportChatConsoleContent() {
       setChatState(res);
       setIsIssueModalOpen(false);
       showToast(
-        `Issue Card ${res.issue?.id || ""} created for Dani Abel. Dani has been notified immediately and will be reminded daily until resolved.`
+        `Ticket ${res.issue?.id || ""} created for Dani Abel. Both Dani and ${issueSubmitterName.trim()} have been notified immediately.`
       );
     } catch (err: any) {
       setIssueError(err?.message || "Failed to create system issue card.");
@@ -573,7 +593,9 @@ function SupportChatConsoleContent() {
       setChatState(next);
       setResolvingIssue(null);
       setResolutionNote("");
-      showToast(`Issue ${resolvingIssue.id} marked RESOLVED. Daily reminders stopped.`);
+      showToast(
+        `Ticket ${resolvingIssue.id} marked RESOLVED. Daily reminders stopped and ${resolvingIssue.submittedByUserName} has been notified.`
+      );
     } catch (err: any) {
       showToast(err?.message || "Failed to resolve issue.");
     } finally {
@@ -835,6 +857,10 @@ function SupportChatConsoleContent() {
                           .reverse()
                           .find((m) => m.senderRole === "ADMIN" && !m.internalOnly)
                       : undefined;
+                  const threadOpenIssues = SupportChatManager.getUnresolvedIssuesForThread(
+                    t,
+                    chatState.issues
+                  );
                   return (
                     <button
                       key={t.id}
@@ -888,6 +914,11 @@ function SupportChatConsoleContent() {
                         {t.unreadAdminCount > 0 && (
                           <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-rose-600 text-white">
                             {t.unreadAdminCount} UNREAD
+                          </span>
+                        )}
+                        {threadOpenIssues.length > 0 && (
+                          <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800">
+                            {threadOpenIssues.length} OPEN ISSUE{threadOpenIssues.length === 1 ? "" : "S"}
                           </span>
                         )}
                         {overdue && (
@@ -968,29 +999,106 @@ function SupportChatConsoleContent() {
                       <span>Create Issue</span>
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => handleToggleChatStatus(selectedThread)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-bold text-xs cursor-pointer ${
-                        selectedThread.status === "RESOLVED"
-                          ? "border-cyan-300 bg-cyan-50 text-cyan-800 hover:bg-cyan-100"
-                          : "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                      }`}
-                    >
-                      {selectedThread.status === "RESOLVED" ? (
-                        <>
-                          <RotateCcw className="w-3.5 h-3.5" />
-                          <span>Reopen</span>
-                        </>
-                      ) : (
-                        <>
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Resolve Chat</span>
-                        </>
-                      )}
-                    </button>
+                    {(() => {
+                      const resolveBlocked =
+                        selectedThread.status !== "RESOLVED" &&
+                        selectedThreadOpenIssues.length > 0;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleChatStatus(selectedThread)}
+                          disabled={resolveBlocked}
+                          title={
+                            resolveBlocked
+                              ? `Locked: ${selectedThreadOpenIssues.length} associated System Issue Card${
+                                  selectedThreadOpenIssues.length === 1 ? "" : "s"
+                                } (${selectedThreadOpenIssues
+                                  .map((i) => i.id)
+                                  .join(", ")}) must be marked resolved by Dani Abel before this chat can be resolved.`
+                              : selectedThread.status === "RESOLVED"
+                              ? "Reopen this support chat"
+                              : "Mark this support chat as resolved"
+                          }
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-bold text-xs ${
+                            resolveBlocked
+                              ? "border-rose-300 dark:border-rose-800 bg-rose-50/80 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 opacity-75 cursor-not-allowed"
+                              : selectedThread.status === "RESOLVED"
+                              ? "border-cyan-300 bg-cyan-50 text-cyan-800 hover:bg-cyan-100 cursor-pointer"
+                              : "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                          }`}
+                        >
+                          {selectedThread.status === "RESOLVED" ? (
+                            <>
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>Reopen</span>
+                            </>
+                          ) : resolveBlocked ? (
+                            <>
+                              <Lock className="w-3.5 h-3.5" />
+                              <span>Resolve Locked ({selectedThreadOpenIssues.length} Open Issue{selectedThreadOpenIssues.length === 1 ? "" : "s"})</span>
+                            </>
+                          ) : (
+                            <>
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>Resolve Chat</span>
+                            </>
+                          )}
+                        </button>
+                      );
+                    })()}
                   </div>
                 </div>
+
+                {/* Blocking Open Issue Cards Notice */}
+                {selectedThreadOpenIssues.length > 0 && (
+                  <div className="px-4 py-2.5 bg-rose-50 dark:bg-rose-950/40 border-b border-rose-200 dark:border-rose-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-rose-950 dark:text-rose-200">
+                    <div className="flex items-start gap-2 min-w-0">
+                      <Lock className="w-4 h-4 text-rose-600 dark:text-rose-400 flex-shrink-0 mt-0.5" />
+                      <div className="min-w-0 space-y-1">
+                        <p className="font-bold leading-snug">
+                          Chat cannot be marked resolved until Dani Abel resolves{" "}
+                          {selectedThreadOpenIssues.length === 1
+                            ? "the associated issue card"
+                            : `all ${selectedThreadOpenIssues.length} associated issue cards`}
+                          :
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {selectedThreadOpenIssues.map((iss) => (
+                            <span
+                              key={iss.id}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/80 dark:bg-slate-900/70 border border-rose-300 dark:border-rose-700 text-[10px] font-mono font-bold text-rose-800 dark:text-rose-200"
+                            >
+                              <span>{iss.id}</span>
+                              <span className="font-sans font-semibold truncate max-w-[180px]">
+                                • {iss.title}
+                              </span>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isDani && selectedThreadOpenIssues.length === 1) {
+                          setResolutionNote("");
+                          setResolvingIssue(selectedThreadOpenIssues[0]);
+                        } else {
+                          setIssueFilter("OPEN");
+                          setActiveTab("ISSUES");
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] cursor-pointer flex-shrink-0 self-start sm:self-center"
+                    >
+                      {isDani
+                        ? selectedThreadOpenIssues.length === 1
+                          ? `Resolve ${selectedThreadOpenIssues[0].id}`
+                          : `Review & Resolve (${selectedThreadOpenIssues.length})`
+                        : `View Open Issue${selectedThreadOpenIssues.length === 1 ? "" : "s"}`}
+                    </button>
+                  </div>
+                )}
 
                 {/* Messages Stream */}
                 <div className="flex-1 overflow-y-auto p-5 space-y-3.5 bg-slate-50/40 dark:bg-slate-950/40 max-h-[430px]">

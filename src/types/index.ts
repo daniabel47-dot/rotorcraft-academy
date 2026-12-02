@@ -360,6 +360,7 @@ export interface SystemIssueCard {
   reminderCount: number;
   resolvedAt?: string;
   resolvedByName?: string;
+  resolvedByEmail?: string;
   resolutionNote?: string;
 }
 
@@ -369,7 +370,9 @@ export type SupportNotificationType =
   | 'ADMIN_PING'
   | 'UNOPENED_24H_REMINDER'
   | 'SYSTEM_ISSUE_CREATED'
-  | 'SYSTEM_ISSUE_DAILY_REMINDER';
+  | 'SYSTEM_ISSUE_DAILY_REMINDER'
+  | 'USER_TICKET_CREATED'
+  | 'USER_TICKET_RESOLVED';
 
 export interface SupportNotificationItem {
   id: string;

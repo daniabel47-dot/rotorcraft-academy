@@ -6,7 +6,12 @@ import {
   SystemIssuePriority,
   UserProfile,
 } from "@/types";
-import { mergeSupportChatStates, serverNeedsHeal } from "@/lib/supportChatMerge";
+import {
+  mergeSupportChatStates,
+  serverNeedsHeal,
+  getUnresolvedIssuesForThread,
+  isIssueAssociatedWithThread,
+} from "@/lib/supportChatMerge";
 
 export const SUPPORT_CHAT_CACHE_KEY = "rotorcraft_support_chat_state_v1";
 export const SUPPORT_CHAT_USER_CACHE_KEY = "rotorcraft_support_chat_user_state_v1";
@@ -235,6 +240,14 @@ export class SupportChatManager {
             enrichedPayload.notificationSnapshots = relatedNotifs;
           }
         }
+        if (matchedThread && !enrichedPayload.issueSnapshots) {
+          const relatedIssues = cached.issues.filter((iss) =>
+            isIssueAssociatedWithThread(iss, matchedThread)
+          );
+          if (relatedIssues.length > 0) {
+            enrichedPayload.issueSnapshots = relatedIssues;
+          }
+        }
       }
 
       if (payload.issueId && !enrichedPayload.issueSnapshot) {
@@ -420,13 +433,18 @@ export class SupportChatManager {
 
   public static async markNotificationsRead(
     actorId: string,
-    notificationIds: string[]
+    notificationIds: string[],
+    options?: { userScoped?: boolean; userEmail?: string }
   ): Promise<SupportChatState> {
-    return this.postAction({
-      action: "MARK_NOTIFICATIONS_READ",
-      actorId,
-      notificationIds,
-    });
+    return this.postAction(
+      {
+        action: "MARK_NOTIFICATIONS_READ",
+        actorId,
+        actorEmail: options?.userEmail,
+        notificationIds,
+      },
+      { userScoped: Boolean(options?.userScoped) }
+    );
   }
 
   public static isThreadOverdue24h(thread: SupportChatThread, perspective: "ADMIN" | "USER"): boolean {
@@ -478,5 +496,12 @@ export class SupportChatManager {
     if (!actor || !actor.id) return 0;
     const relevant = this.getNotificationsForActor(state, actor);
     return relevant.filter((n) => !n.readByIds.includes(actor.id)).length;
+  }
+
+  public static getUnresolvedIssuesForThread(
+    thread: Pick<SupportChatThread, "id" | "userId" | "userEmail"> | null | undefined,
+    issues: SystemIssueCard[] | null | undefined
+  ): SystemIssueCard[] {
+    return getUnresolvedIssuesForThread(thread, issues);
   }
 }
