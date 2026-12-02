@@ -201,8 +201,13 @@ export class QuestionBankManager {
     const clean = (Array.isArray(questions) ? questions : []).filter(
       (q) => q && q.question_id && !LEGACY_DEMO_QUESTION_IDS.has(q.question_id)
     );
+    const hasChanged =
+      broadcast ||
+      this.questionsCache.length !== clean.length ||
+      JSON.stringify(this.questionsCache) !== JSON.stringify(clean);
+
     this.questionsCache = clean;
-    if (this.isBrowser()) {
+    if (this.isBrowser() && hasChanged) {
       if (broadcast) {
         this.notifyTabsAndListeners();
       } else {

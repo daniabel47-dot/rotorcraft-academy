@@ -104,11 +104,13 @@ function PracticeModeContent() {
 
   const [profile, setProfile] = useState<UserProfile>(() => ProfileManager.getProfile());
 
+  const assignedSubjectsKey = (profile.assignedSubjects || []).join(",");
   const assignedSubjectCodes = useMemo(() => {
     return profile.assignedSubjects && profile.assignedSubjects.length > 0
       ? new Set(profile.assignedSubjects)
       : null;
-  }, [profile.assignedSubjects]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assignedSubjectsKey]);
 
   const visibleSubjects = useMemo(() => {
     if (!assignedSubjectCodes) return SUBJECTS;
@@ -117,6 +119,8 @@ function PracticeModeContent() {
 
   const sessionStartTimeRef = React.useRef<number>(Date.now());
   const initializedTierKeyRef = React.useRef<string>("");
+  const activeSessionKeyRef = React.useRef<string>("");
+  const sessionHasQuestionsRef = React.useRef<boolean>(false);
 
   // Sync ALL approved questions (Standard, Exam Standard, and SACAA Level / Advanced)
   useEffect(() => {
@@ -181,7 +185,7 @@ function PracticeModeContent() {
     const isNewContext = initializedTierKeyRef.current !== contextKey;
     const activeTierEmpty = tierCounts[activeTier] === 0;
 
-    if (isNewContext || activeTierEmpty) {
+    if (isNewContext || (!sessionHasQuestionsRef.current && activeTierEmpty)) {
       initializedTierKeyRef.current = contextKey;
       const start = getStartingPracticeTier(subjectSubtopicQuestions);
       if (start.tier !== activeTier) {
@@ -206,8 +210,32 @@ function PracticeModeContent() {
   // Questions with randomized options for the current tier session
   const [shuffledQuestions, setShuffledQuestions] = useState<Question[]>([]);
 
-  // Randomize question order & options whenever the tier/subject/subtopic base pool changes
+  // Randomize question order & options ONLY when the student changes subject, sub-topic,
+  // or difficulty tier (or when an initially empty session receives its first hydrated questions).
+  // Background 30s server syncs, window focus refreshes, and profile updates must NEVER reshuffle
+  // or wipe an active practice session.
   useEffect(() => {
+    if (!selectedSubject) {
+      activeSessionKeyRef.current = "";
+      sessionHasQuestionsRef.current = false;
+      setShuffledQuestions([]);
+      return;
+    }
+
+    const sessionKey = `${selectedSubject}::${selectedSubTopic}::${activeTier}`;
+    const isSameSession = activeSessionKeyRef.current === sessionKey;
+
+    if (isSameSession && sessionHasQuestionsRef.current) {
+      return;
+    }
+
+    if (isSameSession && baseQuestions.length === 0) {
+      return;
+    }
+
+    activeSessionKeyRef.current = sessionKey;
+    sessionHasQuestionsRef.current = baseQuestions.length > 0;
+
     setShuffledQuestions(shuffleQuestionsWithOptions(baseQuestions));
     setCurrentIndex(0);
     setAnswers({});
@@ -219,7 +247,7 @@ function PracticeModeContent() {
     setIsReviewMode(false);
     setIsPracticeSubmitted(false);
     setPracticeResults(null);
-  }, [baseQuestions]);
+  }, [selectedSubject, selectedSubTopic, activeTier, baseQuestions]);
 
   const filteredQuestions = shuffledQuestions.length > 0 ? shuffledQuestions : baseQuestions;
   const currentQuestion: Question | undefined = filteredQuestions[currentIndex] || filteredQuestions[0];

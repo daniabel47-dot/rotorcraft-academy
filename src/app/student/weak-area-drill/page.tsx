@@ -66,13 +66,22 @@ export default function WeakAreaDrillPage() {
     return () => window.removeEventListener("rotorcraft_telemetry_updated", loadTelemetry);
   }, []);
 
-  const weakTopicIds = useMemo(() => new Set(weakTopics.map((w) => w.sub_topic_id)), [weakTopics]);
+  const weakTopicIdsKey = weakTopics.map((w) => w.sub_topic_id).sort().join(",");
+  const weakTopicIds = useMemo(
+    () => new Set(weakTopics.map((w) => w.sub_topic_id)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [weakTopicIdsKey]
+  );
 
   // Questions matching weak subtopics with randomized option choices
   const [drillQuestions, setDrillQuestions] = useState<Question[]>([]);
+  const drillActiveRef = React.useRef(drillActive);
+  drillActiveRef.current = drillActive;
 
   useEffect(() => {
     const syncDrill = () => {
+      // Never reshuffle or replace questions while the student is actively taking or reviewing a drill
+      if (drillActiveRef.current) return;
       const all = QuestionBankManager.getAllQuestions();
       const matched = all.filter((q) => weakTopicIds.has(q.sub_topic_id));
       const list = matched.length > 0 ? matched : all.slice(0, 5);
@@ -82,7 +91,7 @@ export default function WeakAreaDrillPage() {
     syncDrill();
     window.addEventListener("rotorcraft_questions_updated", syncDrill);
     return () => window.removeEventListener("rotorcraft_questions_updated", syncDrill);
-  }, [weakTopicIds]);
+  }, [weakTopicIds, drillActive]);
 
   const currentQuestion = drillQuestions[currentIndex] || drillQuestions[0];
 

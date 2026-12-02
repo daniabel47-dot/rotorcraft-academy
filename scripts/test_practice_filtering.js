@@ -109,4 +109,98 @@ assert.strictEqual(subTopicBase.length, 1, "ST2 must only return 1 question");
 assert.strictEqual(subTopicBase[0].question_id, "POF-3");
 console.log("✓ Specific sub-topic filtering functions correctly");
 
+// 5. Regression test: active Practice & Weak-Area Drill sessions must NEVER reshuffle mid-session
+const fs = require("fs");
+const path = require("path");
+
+const practiceSource = fs.readFileSync(
+  path.join(process.cwd(), "src/app/student/practice/page.tsx"),
+  "utf8"
+);
+assert(
+  practiceSource.includes("activeSessionKeyRef") && practiceSource.includes("sessionHasQuestionsRef"),
+  "Practice page must guard active sessions with activeSessionKeyRef & sessionHasQuestionsRef"
+);
+
+const drillSource = fs.readFileSync(
+  path.join(process.cwd(), "src/app/student/weak-area-drill/page.tsx"),
+  "utf8"
+);
+assert(
+  drillSource.includes("drillActiveRef") && drillSource.includes("if (drillActiveRef.current) return;"),
+  "Weak Area Drill page must freeze drillQuestions while drillActive is true"
+);
+
+const questionBankSource = fs.readFileSync(
+  path.join(process.cwd(), "src/lib/questionBank.ts"),
+  "utf8"
+);
+assert(
+  questionBankSource.includes("JSON.stringify(this.questionsCache) !== JSON.stringify(clean)"),
+  "QuestionBankManager.setCache must avoid redundant rotorcraft_questions_updated events on unchanged polls"
+);
+
+// Simulate Practice session lock across cold load -> hydrate -> 30s background poll -> tier switch
+let activeSessionKey = "";
+let sessionHasQuestions = false;
+let shuffleCount = 0;
+let activeList = [];
+
+function runPracticeEffect(selectedSubject, selectedSubTopic, activeTier, baseQuestions) {
+  if (!selectedSubject) {
+    activeSessionKey = "";
+    sessionHasQuestions = false;
+    activeList = [];
+    return;
+  }
+  const sessionKey = `${selectedSubject}::${selectedSubTopic}::${activeTier}`;
+  const isSameSession = activeSessionKey === sessionKey;
+  if (isSameSession && sessionHasQuestions) return;
+  if (isSameSession && baseQuestions.length === 0) return;
+
+  activeSessionKey = sessionKey;
+  sessionHasQuestions = baseQuestions.length > 0;
+  shuffleCount += 1;
+  activeList = shuffleQuestionsWithOptions(baseQuestions);
+}
+
+// Cold load before server fetch returns
+runPracticeEffect("POF_H", "ALL", "STANDARD", []);
+assert.strictEqual(shuffleCount, 1);
+assert.strictEqual(activeList.length, 0);
+
+// Initial server hydration arrives
+runPracticeEffect("POF_H", "ALL", "STANDARD", pofBase);
+assert.strictEqual(shuffleCount, 2, "Hydration into empty session should shuffle once");
+const snapshotIds = activeList.map((q) => q.question_id).join(",");
+
+// Background 30s server poll / window focus / profile update produces new array reference
+runPracticeEffect("POF_H", "ALL", "STANDARD", [...pofBase]);
+runPracticeEffect("POF_H", "ALL", "STANDARD", [...pofBase, mockQuestions[3]]);
+assert.strictEqual(shuffleCount, 2, "Background syncs MUST NOT reshuffle an active practice session");
+assert.strictEqual(activeList.map((q) => q.question_id).join(","), snapshotIds, "Question order must stay frozen");
+
+// Student explicitly switches tier -> SHOULD shuffle new tier
+runPracticeEffect("POF_H", "ALL", "EXAM_STANDARD", pofBase);
+assert.strictEqual(shuffleCount, 3, "Switching difficulty tier should shuffle the new tier once");
+
+// Student explicitly switches sub-topic -> SHOULD shuffle new sub-topic
+runPracticeEffect("POF_H", "ST2", "EXAM_STANDARD", subTopicBase);
+assert.strictEqual(shuffleCount, 4, "Switching sub-topic should shuffle the new sub-topic once");
+
+// 6. Regression test: ExamTimer must have no skip, fast-forward, expire, pause, or edit controls
+const examTimerSource = fs.readFileSync(
+  path.join(process.cwd(), "src/components/exam/ExamTimer.tsx"),
+  "utf8"
+);
+assert(
+  !examTimerSource.includes("<button") &&
+    !examTimerSource.includes("FastForward") &&
+    !examTimerSource.includes("handleExpireNow") &&
+    !examTimerSource.includes("isPaused"),
+  "ExamTimer.tsx must not expose any button or control to skip, pause, fast-forward, or edit the timer"
+);
+console.log("✓ ExamTimer strictly forbids skipping, pausing, or editing once started");
+
+console.log("✓ Active Practice & Weak-Area Drill sessions remain locked during background polls & telemetry updates");
 console.log("=== ALL PRACTICE FILTERING TESTS PASSED! ===");
