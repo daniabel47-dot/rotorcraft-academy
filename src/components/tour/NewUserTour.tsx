@@ -13,6 +13,7 @@ import {
   Building2,
   CheckCircle2,
   Compass,
+  Flag,
   Info,
   MapPin,
   MessageSquare,
@@ -322,12 +323,21 @@ export function NewUserTour({ portalRole, user: propUser }: NewUserTourProps) {
               </p>
             </div>
 
-            {/* Reporting Channels */}
+            {/* Ways to Help */}
             <div className="rounded-xl bg-indigo-900/60 border border-indigo-800/80 p-3.5 space-y-2">
               <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-300">
-                How to Report Issues or Suggestions
+                Ways to Help
               </div>
               <ul className="space-y-2">
+                <li className="flex items-start gap-2.5 text-[11px] text-slate-200 leading-relaxed">
+                  <Flag className="w-3.5 h-3.5 text-amber-400 flex-shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-white">Flagging Questions:</strong> If you notice
+                    any question, answer, or explanation that seems unclear, inaccurate, or
+                    needs review, use the <strong className="text-amber-300">Flag Question</strong>{" "}
+                    button so our aviation team can inspect and refine it promptly.
+                  </span>
+                </li>
                 <li className="flex items-start gap-2.5 text-[11px] text-slate-200 leading-relaxed">
                   <MessageSquare className="w-3.5 h-3.5 text-cyan-400 flex-shrink-0 mt-0.5" />
                   <span>
