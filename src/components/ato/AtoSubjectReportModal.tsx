@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { ModalPortal } from "@/components/ui/ModalPortal";
 import { SubjectCode, AtoStudentSummary } from "@/types";
 import { SUBJECTS } from "@/lib/data/subjects";
+import { triggerOfficialPrint } from "@/lib/contentSecurity";
 import { 
   X, 
   Printer, 
@@ -72,7 +73,7 @@ export function AtoSubjectReportModal({
   const passRate = totalCadets > 0 ? Math.round((passingCadets.length / totalCadets) * 100) : 0;
 
   const handlePrint = () => {
-    window.print();
+    triggerOfficialPrint();
   };
 
   return (

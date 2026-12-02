@@ -10,6 +10,7 @@ import { AtoStudentSummary } from "@/types";
 import { FileCheck, ShieldCheck, Printer, ArrowLeft, CheckCircle2, X } from "lucide-react";
 import Link from "next/link";
 import { TelemetryManager } from "@/lib/telemetry";
+import { triggerOfficialPrint } from "@/lib/contentSecurity";
 
 function AtoReportsContent() {
   const searchParams = useSearchParams();
@@ -108,7 +109,7 @@ function AtoReportsContent() {
     students.find((s) => s.id === selectedStudentId) || students[0];
 
   const handlePrint = () => {
-    window.print();
+    triggerOfficialPrint();
   };
 
   return (

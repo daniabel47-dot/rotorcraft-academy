@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { ContentSecurityGuard } from "@/components/security/ContentSecurityGuard";
 
 export const metadata: Metadata = {
   title: "Rotorcraft Academy | SACAA PPL(H) Ground School Exam Prep",
@@ -33,6 +34,7 @@ export default function RootLayout({
       </head>
       <body className="bg-canvas text-slate-900 min-h-screen">
         {children}
+        <ContentSecurityGuard />
       </body>
     </html>
   );
