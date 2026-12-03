@@ -10,6 +10,11 @@ const ACTIVE_TOUR_STEP_KEY = "rotorcraft_active_tour_step";
 const ACTIVE_BETA_NOTICE_USER_KEY = "rotorcraft_active_beta_notice_user_id";
 const ACTIVE_BETA_NOTICE_ROLE_KEY = "rotorcraft_active_beta_notice_role";
 
+// ATO first-login / new-account "Add More Users" onboarding prompt tracking
+const SEEN_ATO_ADD_USERS_PROMPT_USERS_KEY = "rotorcraft_seen_ato_add_users_prompt_users";
+const SEEN_ATO_ADD_USERS_PROMPT_EMAILS_KEY = "rotorcraft_seen_ato_add_users_prompt_emails";
+const ACTIVE_ATO_ADD_USERS_PROMPT_USER_KEY = "rotorcraft_active_ato_add_users_prompt_user_id";
+
 // Returning-student "New Feature Alert" (Study Overview + Interactive Modules) tracking
 export const STUDY_OVERVIEW_FEATURE_ALERT_VERSION = "study_overview_interactive_v1";
 const SEEN_FEATURE_ALERT_USERS_KEY = `rotorcraft_seen_feature_alert_users_${STUDY_OVERVIEW_FEATURE_ALERT_VERSION}`;
@@ -683,9 +688,95 @@ export class NewUserTourManager {
     }
   }
 
+  private static clearAtoAddUsersPromptSession(): void {
+    if (!this.isBrowser()) return;
+    try {
+      sessionStorage.removeItem(ACTIVE_ATO_ADD_USERS_PROMPT_USER_KEY);
+    } catch {
+      // Ignore
+    }
+  }
+
+  /**
+   * Returns true if this ATO user has already logged in before or already been shown the
+   * first-login / new-account "Add More Users" offer.
+   */
+  public static hasAtoSeenAddUsersPrompt(user: UserProfile | null | undefined): boolean {
+    if (!user || !user.id || user.role !== "ATO_MANAGER") return true;
+    if (user.lastLoginAt && user.lastLoginAt !== "Never") return true;
+    if (!this.isBrowser()) return true;
+
+    const byId = this.readRecord(SEEN_ATO_ADD_USERS_PROMPT_USERS_KEY);
+    if (byId[user.id]) return true;
+
+    const cleanEmail = (user.email || "").trim().toLowerCase();
+    if (cleanEmail) {
+      const byEmail = this.readRecord(SEEN_ATO_ADD_USERS_PROMPT_EMAILS_KEY);
+      if (byEmail[cleanEmail]) return true;
+    }
+
+    try {
+      const latestRecord = UserManager.getUserById(user.id);
+      if (latestRecord && latestRecord.lastLoginAt && latestRecord.lastLoginAt !== "Never") {
+        return true;
+      }
+    } catch {
+      // Ignore directory read errors
+    }
+
+    return false;
+  }
+
+  public static markAtoAddUsersPromptSeenPermanently(user: UserProfile | null | undefined): void {
+    if (!user || !user.id || !this.isBrowser()) return;
+    const now = new Date().toISOString();
+    const byId = this.readRecord(SEEN_ATO_ADD_USERS_PROMPT_USERS_KEY);
+    byId[user.id] = now;
+    this.writeRecord(SEEN_ATO_ADD_USERS_PROMPT_USERS_KEY, byId);
+
+    const cleanEmail = (user.email || "").trim().toLowerCase();
+    if (cleanEmail) {
+      const byEmail = this.readRecord(SEEN_ATO_ADD_USERS_PROMPT_EMAILS_KEY);
+      byEmail[cleanEmail] = now;
+      this.writeRecord(SEEN_ATO_ADD_USERS_PROMPT_EMAILS_KEY, byEmail);
+    }
+  }
+
+  /**
+   * Returns true when an ATO who has just created an account or signed in for the first time
+   * should immediately see the "Add More Users" onboarding modal.
+   */
+  public static isAtoAddUsersPromptActive(
+    user: UserProfile | null | undefined,
+    portalRole?: UserRole
+  ): boolean {
+    if (!this.isBrowser() || !user || !user.id) return false;
+    if (user.role !== "ATO_MANAGER") return false;
+    if (portalRole && portalRole !== "ATO_MANAGER") return false;
+    if (user.status === "REVOKED" || user.status === "SUSPENDED") return false;
+    if (!UserManager.canUserAddUsers(user)) return false;
+    try {
+      return sessionStorage.getItem(ACTIVE_ATO_ADD_USERS_PROMPT_USER_KEY) === user.id;
+    } catch {
+      return false;
+    }
+  }
+
+  public static dismissAtoAddUsersPrompt(user: UserProfile | null | undefined): void {
+    if (user) {
+      this.markAtoAddUsersPromptSeenPermanently(user);
+    }
+    this.clearAtoAddUsersPromptSession();
+    if (this.isBrowser()) {
+      window.dispatchEvent(new Event("rotorcraft_tour_state_changed"));
+    }
+  }
+
   /**
    * Called on login / signup.
    * - Queues the per-login Beta Notification for every active user when SHOW_BETA_NOTIFICATION_ON_LOGIN is enabled.
+   * - If this is an ATO's very first sign-in or newly created account (and they have permission to add users):
+   *   immediately queues the "Add More Users" onboarding modal for this session.
    * - If this is the user's very first access ever: activates the tour for THIS session and immediately persists
    *   permanent completion so any subsequent login or return visit will NEVER show the tour again.
    * - If the user has accessed the system before: clears any active tour session so the tour does not appear,
@@ -708,6 +799,22 @@ export class NewUserTourManager {
       }
     } else {
       this.clearBetaNotificationSession();
+    }
+
+    // Immediately offer newly created / first-time ATOs the chance to add more users
+    if (
+      user.role === "ATO_MANAGER" &&
+      UserManager.canUserAddUsers(user) &&
+      !this.hasAtoSeenAddUsersPrompt(user)
+    ) {
+      try {
+        sessionStorage.setItem(ACTIVE_ATO_ADD_USERS_PROMPT_USER_KEY, user.id);
+      } catch {
+        // Ignore sessionStorage errors
+      }
+      this.markAtoAddUsersPromptSeenPermanently(user);
+    } else {
+      this.clearAtoAddUsersPromptSession();
     }
 
     if (this.hasUserSeenTour(user)) {
@@ -738,13 +845,14 @@ export class NewUserTourManager {
   }
 
   /**
-   * Clears any in-flight login session state (tour, beta notification, and feature tour).
+   * Clears any in-flight login session state (tour, beta notification, feature tour, and ATO add-users prompt).
    */
   public static clearSessionTour(): void {
     if (!this.isBrowser()) return;
     this.clearTourOnlySession();
     this.clearBetaNotificationSession();
     this.clearFeatureTourOnlySession();
+    this.clearAtoAddUsersPromptSession();
     window.dispatchEvent(new Event("rotorcraft_tour_state_changed"));
   }
 

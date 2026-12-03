@@ -55,6 +55,7 @@ export function NewUserTour({ portalRole, user: propUser }: NewUserTourProps) {
   const [isFeatureTourVisible, setIsFeatureTourVisible] = useState(false);
   const [showBetaNotice, setShowBetaNotice] = useState(false);
   const [showFeatureAlert, setShowFeatureAlert] = useState(false);
+  const [isAtoAddUsersPending, setIsAtoAddUsersPending] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
   const [dockTop, setDockTop] = useState(false);
   const highlightedElRef = useRef<HTMLElement | null>(null);
@@ -89,11 +90,14 @@ export function NewUserTour({ portalRole, user: propUser }: NewUserTourProps) {
       setIsFeatureTourVisible(false);
       setShowBetaNotice(false);
       setShowFeatureAlert(false);
+      setIsAtoAddUsersPending(false);
       return;
     }
 
     // Onboarding Tour shows ONLY on first-login sessions; Beta Notification shows on every login;
     // New Feature Alert shows once for returning STUDENT users who have already logged in before.
+    // For first-time / newly created ATOs, the Add Users onboarding modal takes immediate priority.
+    const atoAddUsersPending = NewUserTourManager.isAtoAddUsersPromptActive(resolved, portalRole);
     const tourActive = NewUserTourManager.isTourActiveForUser(resolved, portalRole);
     const featureTourActive =
       !tourActive && NewUserTourManager.isFeatureTourActiveForUser(resolved, portalRole);
@@ -113,6 +117,7 @@ export function NewUserTour({ portalRole, user: propUser }: NewUserTourProps) {
       setStepIndex(boundedIdx);
     }
 
+    setIsAtoAddUsersPending(atoAddUsersPending);
     setIsTourVisible(tourActive);
     setIsFeatureTourVisible(featureTourActive);
     setShowBetaNotice(betaPending);
@@ -134,7 +139,7 @@ export function NewUserTour({ portalRole, user: propUser }: NewUserTourProps) {
   }, [syncTourState]);
 
   const anyGuidedTourVisible = isTourVisible || isFeatureTourVisible;
-  const isModalBlocking = showBetaNotice || showFeatureAlert;
+  const isModalBlocking = isAtoAddUsersPending || showBetaNotice || showFeatureAlert;
 
   // Keep user on the exact page corresponding to the active tour step (after modals are closed)
   useEffect(() => {
@@ -279,7 +284,12 @@ export function NewUserTour({ portalRole, user: propUser }: NewUserTourProps) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [mounted, anyGuidedTourVisible, isModalBlocking, stepIndex, goToStep, handleSkipOrFinish]);
 
-  if (!mounted || !activeUser || (!showBetaNotice && !showFeatureAlert && !anyGuidedTourVisible)) {
+  if (
+    !mounted ||
+    !activeUser ||
+    isAtoAddUsersPending ||
+    (!showBetaNotice && !showFeatureAlert && !anyGuidedTourVisible)
+  ) {
     return null;
   }
 

@@ -551,6 +551,13 @@ export function SignUpModal({
     router.push(createdSummary.destinationUrl);
   };
 
+  const handleSkipAddUsersToDashboard = () => {
+    if (!createdSummary) return;
+    NewUserTourManager.dismissAtoAddUsersPrompt(UserManager.getActiveAtoUser());
+    handleClose();
+    router.push(createdSummary.destinationUrl);
+  };
+
   if (!isOpen) return null;
 
   return (
@@ -1187,6 +1194,22 @@ export function SignUpModal({
                 )}
               </div>
 
+              {createdSummary.accountType === "FLIGHT_SCHOOL" && (
+                <div className="max-w-md mx-auto p-4 rounded-xl bg-cyan-50/80 dark:bg-cyan-950/30 border border-cyan-300 dark:border-cyan-800 text-left flex items-start gap-3">
+                  <div className="p-2 rounded-lg bg-indigo-900 text-cyan-400 flex-shrink-0">
+                    <Users className="w-4 h-4" />
+                  </div>
+                  <div className="text-xs">
+                    <div className="font-extrabold text-indigo-950 dark:text-cyan-200">
+                      Would you like to add your students &amp; instructors now?
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
+                      Your seat pool is ready. Add student pilots or ATO staff right away so they can sign in and begin SACAA PPL(H) study immediately.
+                    </p>
+                  </div>
+                </div>
+              )}
+
               {/* Action Buttons */}
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
                 <button
@@ -1207,18 +1230,36 @@ export function SignUpModal({
                   )}
                 </button>
 
-                <button
-                  type="button"
-                  onClick={handleLaunchPortal}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold text-xs shadow-md transition-all cursor-pointer"
-                >
-                  <span>
-                    {createdSummary.accountType === "STUDENT" 
-                      ? "Launch Student Exam Engine" 
-                      : "Launch Super Admin Console"}
-                  </span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+                {createdSummary.accountType === "FLIGHT_SCHOOL" ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleSkipAddUsersToDashboard}
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
+                    >
+                      <span>Skip to Dashboard</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleLaunchPortal}
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold text-xs shadow-md transition-all cursor-pointer"
+                    >
+                      <Users className="w-4 h-4" />
+                      <span>Add Students &amp; Staff Now</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleLaunchPortal}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold text-xs shadow-md transition-all cursor-pointer"
+                  >
+                    <span>Launch Student Exam Engine</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                )}
               </div>
 
             </div>

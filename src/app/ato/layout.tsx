@@ -15,6 +15,7 @@ import { AdminNotificationBell } from "@/components/navigation/AdminNotification
 import { RevokedAccessLockout } from "@/components/auth/RevokedAccessLockout";
 import { SingleDeviceSessionGuard } from "@/components/auth/SingleDeviceSessionGuard";
 import { NewUserTour } from "@/components/tour/NewUserTour";
+import { AtoFirstLoginAddUsersModal } from "@/components/ato/AtoFirstLoginAddUsersModal";
 import { LiveSupportChatWidget } from "@/components/support/LiveSupportChatWidget";
 import { MessageNotificationCenter } from "@/components/support/MessageNotificationCenter";
 import { Menu, Ban } from "lucide-react";
@@ -155,6 +156,9 @@ export default function AtoLayout({
           </div>
         </main>
       </div>
+
+      {/* Immediate Add-Users Offer for First-Time / Newly Created ATO Accounts */}
+      <AtoFirstLoginAddUsersModal user={activeAto} />
 
       {/* First-Login Interactive New-User Tour */}
       <NewUserTour portalRole="ATO_MANAGER" user={activeAto} />
