@@ -14,6 +14,7 @@ import {
   Sparkles, 
   BookMarked, 
   Users, 
+  Building2,
   DollarSign, 
   CheckCircle2, 
   ArrowRight, 
@@ -127,7 +128,14 @@ export default function AdminDashboardPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href="/admin/schools"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition-colors shadow-sm"
+          >
+            <Building2 className="w-4 h-4" />
+            <span>Registered Schools</span>
+          </Link>
           <Link
             href="/admin/questions/generator"
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold text-xs transition-colors shadow-glow"

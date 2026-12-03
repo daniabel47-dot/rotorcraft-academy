@@ -7,6 +7,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { SidebarManager } from "@/lib/sidebarManager";
 import { QuestionBankManager } from "@/lib/questionBank";
 import { UserManager } from "@/lib/userManager";
+import { SchoolManager, SCHOOLS_UPDATED_EVENT } from "@/lib/schoolManager";
 import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
 import { SupportChatManager, SUPPORT_CHAT_CACHE_KEY } from "@/lib/supportChatManager";
 import { INITIAL_QUESTIONS } from "@/lib/data/initialQuestions";
@@ -16,6 +17,7 @@ import {
   Sparkles, 
   BookMarked, 
   Users, 
+  Building2,
   PanelLeftClose,
   PanelLeftOpen,
   X,
@@ -31,6 +33,7 @@ export function AdminSidebar() {
   const [booksCount, setBooksCount] = useState(6);
   const [questionsCount, setQuestionsCount] = useState(INITIAL_QUESTIONS.length);
   const [usersCount, setUsersCount] = useState(1);
+  const [schoolsCount, setSchoolsCount] = useState(0);
   const [pendingFlagsCount, setPendingFlagsCount] = useState(0);
   const [supportAlertCount, setSupportAlertCount] = useState(0);
   const [activeAdmin, setActiveAdmin] = useState(() => UserManager.getActiveAdminUser());
@@ -49,6 +52,9 @@ export function AdminSidebar() {
     };
     const syncQuestions = () => {
       setQuestionsCount(QuestionBankManager.getAllQuestions({ includeDeactivated: true }).length);
+    };
+    const syncSchools = () => {
+      setSchoolsCount(SchoolManager.getAllSchools().length);
     };
     const syncUsers = () => {
       const current = UserManager.getCurrentUser() || UserManager.getActiveAdminUser();
@@ -87,8 +93,10 @@ export function AdminSidebar() {
 
     syncKnowledge();
     QuestionBankManager.fetchQuestionsFromServer().then(syncQuestions);
+    SchoolManager.fetchSchoolsFromServer().then(syncSchools);
     SupportChatManager.fetchState().then(syncSupport);
     syncQuestions();
+    syncSchools();
     syncUsers();
     syncFlags();
     syncSupport();
@@ -99,6 +107,7 @@ export function AdminSidebar() {
 
     window.addEventListener("rotorcraft_knowledge_updated", syncKnowledge);
     window.addEventListener("rotorcraft_questions_updated", syncQuestions);
+    window.addEventListener(SCHOOLS_UPDATED_EVENT, syncSchools);
     window.addEventListener("rotorcraft_users_updated", syncUsers);
     window.addEventListener("rotorcraft_profile_updated", syncUsers);
     window.addEventListener("rotorcraft_flagged_questions_updated", syncFlags);
@@ -110,6 +119,7 @@ export function AdminSidebar() {
       clearInterval(supportPoll);
       window.removeEventListener("rotorcraft_knowledge_updated", syncKnowledge);
       window.removeEventListener("rotorcraft_questions_updated", syncQuestions);
+      window.removeEventListener(SCHOOLS_UPDATED_EVENT, syncSchools);
       window.removeEventListener("rotorcraft_users_updated", syncUsers);
       window.removeEventListener("rotorcraft_profile_updated", syncUsers);
       window.removeEventListener("rotorcraft_flagged_questions_updated", syncFlags);
@@ -133,6 +143,7 @@ export function AdminSidebar() {
 
   const navItems = [
     { name: "Admin Dashboard", href: "/admin/dashboard", icon: ShieldCheck },
+    { name: "Registered Schools", href: "/admin/schools", icon: Building2, badge: `${schoolsCount} ATOs` },
     { name: "User Management", href: "/admin/users", icon: Users, badge: `${usersCount} Users` },
     {
       name: "Live Support Chat",

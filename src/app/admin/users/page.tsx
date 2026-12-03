@@ -3,7 +3,8 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { UserManager } from "@/lib/userManager";
-import { UserProfile, UserAccessStatus, UserRole, SubjectCode } from "@/types";
+import { SchoolManager, SCHOOLS_UPDATED_EVENT } from "@/lib/schoolManager";
+import { UserProfile, UserAccessStatus, UserRole, SubjectCode, RegisteredSchool } from "@/types";
 import { ModalPortal } from "@/components/ui/ModalPortal";
 import { StudentPerformanceDossierModal } from "@/components/dossier/StudentPerformanceDossierModal";
 import { AddUsersPermissionRequestsBanner } from "@/components/ato/AddUsersPermissionRequestsBanner";
@@ -194,24 +195,35 @@ export default function AdminUsersPage() {
     loadUsers();
   };
 
+  const [registeredSchools, setRegisteredSchools] = useState<RegisteredSchool[]>([]);
+
   useEffect(() => {
     loadUsers();
+    setRegisteredSchools(SchoolManager.getAllSchools());
     setActiveAdmin(UserManager.getActiveAdminUser());
     UserManager.fetchUsersFromServer().then(() => {
       loadUsers();
       setActiveAdmin(UserManager.getActiveAdminUser());
     });
+    SchoolManager.fetchSchoolsFromServer().then((list) => {
+      setRegisteredSchools(list);
+    });
     const handleUpdate = () => {
       loadUsers();
       setActiveAdmin(UserManager.getActiveAdminUser());
     };
+    const handleSchoolsUpdate = () => {
+      setRegisteredSchools(SchoolManager.getAllSchools());
+    };
     window.addEventListener("rotorcraft_users_updated", handleUpdate);
     window.addEventListener("rotorcraft_profile_updated", handleUpdate);
     window.addEventListener("rotorcraft_admin_notifications_updated", handleUpdate);
+    window.addEventListener(SCHOOLS_UPDATED_EVENT, handleSchoolsUpdate);
     return () => {
       window.removeEventListener("rotorcraft_users_updated", handleUpdate);
       window.removeEventListener("rotorcraft_profile_updated", handleUpdate);
       window.removeEventListener("rotorcraft_admin_notifications_updated", handleUpdate);
+      window.removeEventListener(SCHOOLS_UPDATED_EVENT, handleSchoolsUpdate);
     };
   }, []);
 
@@ -219,13 +231,39 @@ export default function AdminUsersPage() {
     return (s || "")
       .trim()
       .toLowerCase()
-      .replace(/\s*\[ato\s*\d+\]/gi, "")
+      .replace(/\s*\[ato\s*[\w\d-]+\]/gi, "")
       .replace(/\s+/g, " ")
       .trim();
   };
 
+  const dynamicAtoOptions = React.useMemo(() => {
+    const map = new Map<string, string>();
+    registeredSchools.forEach((s) => {
+      const norm = normalizeSchool(s.displayName);
+      if (norm) map.set(norm, s.displayName);
+    });
+    users.forEach((u) => {
+      const raw = (u.flightSchool || u.ato_name || "").trim();
+      if (!raw) return;
+      const norm = normalizeSchool(raw);
+      if (norm && !map.has(norm)) map.set(norm, raw);
+    });
+    ATO_OPTIONS.forEach((opt) => {
+      const norm = normalizeSchool(opt);
+      if (norm && !map.has(norm)) map.set(norm, opt);
+    });
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+  }, [registeredSchools, users]);
+
   const schoolOptions = React.useMemo(() => {
     const map = new Map<string, { label: string; count: number; norm: string }>();
+
+    registeredSchools.forEach((s) => {
+      const norm = normalizeSchool(s.displayName);
+      if (norm && !map.has(norm)) {
+        map.set(norm, { label: s.displayName, count: 0, norm });
+      }
+    });
 
     users.forEach((u) => {
       const raw = (u.flightSchool || u.ato_name || "").trim();
@@ -250,7 +288,7 @@ export default function AdminUsersPage() {
     });
 
     return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
-  }, [users]);
+  }, [users, registeredSchools]);
 
   const userByIdMap = React.useMemo(() => {
     const map = new Map<string, UserProfile>();
@@ -2059,16 +2097,25 @@ export default function AdminUsersPage() {
                 <>
                   <div className="grid sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                        Flight School (ATO) <span className="text-rose-500">*</span>
-                      </label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                          Flight School (ATO) <span className="text-rose-500">*</span>
+                        </label>
+                        <Link
+                          href="/admin/schools"
+                          className="text-[11px] font-bold text-cyan-600 dark:text-cyan-400 hover:underline flex items-center gap-1"
+                        >
+                          <Building2 className="w-3 h-3" />
+                          <span>Manage Schools</span>
+                        </Link>
+                      </div>
                       <select
                         required
-                        value={editingUser.flightSchool || ATO_OPTIONS[0]}
+                        value={editingUser.flightSchool || dynamicAtoOptions[0] || ATO_OPTIONS[0]}
                         onChange={(e) => setEditingUser({ ...editingUser, flightSchool: e.target.value, ato_name: e.target.value })}
                         className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs font-medium cursor-pointer"
                       >
-                        {ATO_OPTIONS.map((ato) => (
+                        {dynamicAtoOptions.map((ato) => (
                           <option key={ato} value={ato}>{ato}</option>
                         ))}
                       </select>

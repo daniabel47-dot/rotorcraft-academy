@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { ModalPortal } from "@/components/ui/ModalPortal";
 import { UserManager } from "@/lib/userManager";
+import { SchoolManager } from "@/lib/schoolManager";
 import { ProfileManager } from "@/lib/profileManager";
 import { NewUserTourManager } from "@/lib/newUserTour";
 import { 
@@ -208,7 +209,10 @@ export function SignUpModal({
   useEffect(() => {
     if (!isOpen) return;
     setRegisteredSchoolsList(UserManager.getRegisteredSchools());
-    UserManager.fetchUsersFromServer().then(() => {
+    Promise.all([
+      UserManager.fetchUsersFromServer(),
+      SchoolManager.fetchSchoolsFromServer(),
+    ]).then(() => {
       setRegisteredSchoolsList(UserManager.getRegisteredSchools());
     });
   }, [isOpen]);

@@ -6,6 +6,7 @@ import { AdminSidebar } from "@/components/navigation/AdminSidebar";
 import { AdminNotificationBell } from "@/components/navigation/AdminNotificationBell";
 import { SidebarManager } from "@/lib/sidebarManager";
 import { UserManager } from "@/lib/userManager";
+import { SchoolManager } from "@/lib/schoolManager";
 import { ProfileManager } from "@/lib/profileManager";
 import { QuestionBankManager } from "@/lib/questionBank";
 import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
@@ -66,6 +67,7 @@ export default function AdminLayout({
     // Universal server hydration across all devices
     const refreshFromServer = () => {
       UserManager.fetchUsersFromServer();
+      SchoolManager.fetchSchoolsFromServer();
       QuestionBankManager.fetchQuestionsFromServer({ force: true });
       FlaggedQuestionManager.fetchFlagsFromServer();
       AdminNotificationManager.fetchNotificationsFromServer();

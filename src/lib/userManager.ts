@@ -1,6 +1,7 @@
-import { UserProfile, UserAccessStatus, UserRole, SubjectCode } from "@/types";
+import { UserProfile, UserAccessStatus, UserRole, SubjectCode, RegisteredSchool } from "@/types";
 import { ProfileManager } from "./profileManager";
 import { TelemetryManager } from "./telemetry";
+import { SchoolManager } from "./schoolManager";
 
 const USERS_STORAGE_KEY = "rotorcraft_all_users";
 const ACTIVE_ATO_ID_KEY = "rotorcraft_active_ato_id";
@@ -436,10 +437,30 @@ export class UserManager {
    * Retrieves all flight schools registered by an administrator or ATO manager
    * (Strictly ignores schools that were only entered by independent student candidates).
    */
-  public static getRegisteredSchools(): { name: string; manager: UserProfile }[] {
+  public static getRegisteredSchools(): { name: string; manager?: UserProfile; school?: RegisteredSchool }[] {
     const allUsers = this.getAllStoredUsers();
-    const map = new Map<string, { name: string; manager: UserProfile }>();
+    const map = new Map<string, { name: string; manager?: UserProfile; school?: RegisteredSchool }>();
 
+    // 1. Authoritative admin-registered schools from SchoolManager
+    const activeRegistered = SchoolManager.getActiveSchools();
+    for (const s of activeRegistered) {
+      const display = (s.displayName || s.name || "").trim();
+      if (!display) continue;
+      const norm = this.normalizeSchoolName(display);
+      const matchedManager = allUsers.find(
+        (u) =>
+          u.role === "ATO_MANAGER" &&
+          u.status !== "REVOKED" &&
+          u.status !== "SUSPENDED" &&
+          (this.isSchoolMatch(u.flightSchool || u.ato_name, display) ||
+            (s.atoNumber && u.ato_id && u.ato_id.trim().toLowerCase() === s.atoNumber.trim().toLowerCase()))
+      );
+      if (norm && !map.has(norm)) {
+        map.set(norm, { name: display, manager: matchedManager, school: s });
+      }
+    }
+
+    // 2. Active ATO_MANAGER / ADMIN institution profiles (backwards compatibility)
     for (const u of allUsers) {
       // Must be an active admin or ATO manager to register an institution
       if (
@@ -456,14 +477,14 @@ export class UserManager {
           !school.toLowerCase().includes("operations hq") &&
           !school.toLowerCase().includes("sacaa regulatory")
         ) {
-          const norm = school.toLowerCase();
-          if (!map.has(norm)) {
+          const norm = this.normalizeSchoolName(school);
+          if (norm && !map.has(norm)) {
             map.set(norm, { name: school, manager: u });
           }
         }
       }
     }
-    return Array.from(map.values());
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
   }
 
   /**

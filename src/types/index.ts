@@ -159,6 +159,26 @@ export interface AiTutorQueryResponse {
 
 export type UserRole = 'STUDENT' | 'ATO_MANAGER' | 'ADMIN';
 export type UserAccessStatus = 'ACTIVE' | 'PAUSED' | 'SUSPENDED' | 'REVOKED';
+export type SchoolStatus = 'ACTIVE' | 'PAUSED' | 'SUSPENDED';
+
+export interface RegisteredSchool {
+  id: string;
+  name: string;
+  atoNumber?: string;
+  displayName: string;
+  operatingAirfield?: string;
+  location?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  status: SchoolStatus;
+  studentSeatLimit: number;
+  atoSeatLimit: number;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+  createdBy?: string;
+  createdByName?: string;
+}
 
 export interface UserProfile {
   id: string;
