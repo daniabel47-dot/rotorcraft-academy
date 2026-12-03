@@ -47,13 +47,7 @@ import {
 } from "lucide-react";
 
 const ATO_OPTIONS = [
-  "Pretoria Helicopter Training Academy [ATO 0184]",
-  "Cape Town Helicopters Flight Academy [ATO 0192]",
-  "Hover Dynamics Flight Training [ATO 0140]",
-  "Starlite Aviation Academy [ATO 0014]",
-  "Durban Helicopter Flight School [ATO 0210]",
-  "Base 4 Aviation Academy [ATO 0098]",
-  "Rotorcraft Academy Operations HQ",
+  "Henley Air Flight Training",
 ];
 
 const HELICOPTER_OPTIONS = [
@@ -242,18 +236,12 @@ export default function AdminUsersPage() {
       const norm = normalizeSchool(s.displayName);
       if (norm) map.set(norm, s.displayName);
     });
-    users.forEach((u) => {
-      const raw = (u.flightSchool || u.ato_name || "").trim();
-      if (!raw) return;
-      const norm = normalizeSchool(raw);
-      if (norm && !map.has(norm)) map.set(norm, raw);
-    });
     ATO_OPTIONS.forEach((opt) => {
       const norm = normalizeSchool(opt);
       if (norm && !map.has(norm)) map.set(norm, opt);
     });
     return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
-  }, [registeredSchools, users]);
+  }, [registeredSchools]);
 
   const schoolOptions = React.useMemo(() => {
     const map = new Map<string, { label: string; count: number; norm: string }>();

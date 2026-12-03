@@ -40,12 +40,7 @@ import {
 } from "lucide-react";
 
 const ATO_OPTIONS = [
-  "Pretoria Helicopter Training Academy [ATO 0184]",
-  "Cape Town Helicopters Flight Academy [ATO 0192]",
-  "Hover Dynamics Flight Training [ATO 0140]",
-  "Starlite Aviation Academy [ATO 0014]",
-  "Durban Helicopter Flight School [ATO 0210]",
-  "Base 4 Aviation Academy [ATO 0098]",
+  "Henley Air Flight Training",
 ];
 
 const HELICOPTER_TYPES = [

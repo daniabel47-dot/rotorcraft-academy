@@ -6,12 +6,7 @@ export const SCHOOLS_STORAGE_KEY = "rotorcraft_registered_schools";
 export const SCHOOLS_UPDATED_EVENT = "rotorcraft_schools_updated";
 
 export const DEFAULT_FALLBACK_SCHOOL_OPTIONS = [
-  "Pretoria Helicopter Training Academy [ATO 0184]",
-  "Cape Town Helicopters Flight Academy [ATO 0192]",
-  "Hover Dynamics Flight Training [ATO 0140]",
-  "Starlite Aviation Academy [ATO 0014]",
-  "Durban Helicopter Flight School [ATO 0210]",
-  "Base 4 Aviation Academy [ATO 0098]",
+  "Henley Air Flight Training",
 ];
 
 const RESERVED_SCHOOL_KEYWORDS = [

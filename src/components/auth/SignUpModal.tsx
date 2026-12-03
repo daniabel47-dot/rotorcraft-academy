@@ -916,17 +916,8 @@ export function SignUpModal({
                             {rs.name}
                           </option>
                         ))}
-                        {!registeredSchoolsList.some((s) => s.name.toLowerCase().includes("pretoria helicopter")) && (
-                          <option value="Pretoria Helicopter Training Academy [ATO 0184]">Pretoria Helicopter Training Academy [ATO 0184]</option>
-                        )}
                         {!registeredSchoolsList.some((s) => s.name.toLowerCase().includes("henley air")) && (
-                          <option value="Henley Air Flight Training">Henley Air Flight Training [ATO 0122]</option>
-                        )}
-                        {!registeredSchoolsList.some((s) => s.name.toLowerCase().includes("cape town helicopters")) && (
-                          <option value="Cape Town Helicopters Flight Academy [ATO 0192]">Cape Town Helicopters Flight Academy [ATO 0192]</option>
-                        )}
-                        {!registeredSchoolsList.some((s) => s.name.toLowerCase().includes("starlite")) && (
-                          <option value="Starlite Aviation Training Academy [ATO 0056]">Starlite Aviation Training Academy [ATO 0056]</option>
+                          <option value="Henley Air Flight Training">Henley Air Flight Training</option>
                         )}
                         <option value="Independent / Self-Study">Independent / Self-Study (Not Enrolled at a Flight School)</option>
                         <option value="OTHER">Other Flight Academy (Enter Custom Name Below)</option>
