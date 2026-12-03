@@ -1,14 +1,13 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { LOGIN_ONLY_PUBLIC_MODE, isPublicWebsitePath } from "@/lib/siteMode";
+import { isSignupOnlyPath } from "@/lib/siteMode";
 
 export function middleware(request: NextRequest) {
-  if (!LOGIN_ONLY_PUBLIC_MODE) {
-    return NextResponse.next();
-  }
-
   const { pathname } = request.nextUrl;
-  if (isPublicWebsitePath(pathname)) {
+
+  // Keep the public information website reachable. Only the checkout/registration
+  // route is unavailable while self-service sign-up is disabled.
+  if (isSignupOnlyPath(pathname)) {
     return NextResponse.redirect(new URL("/login", request.url), 307);
   }
 

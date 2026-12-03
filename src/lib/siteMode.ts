@@ -1,9 +1,8 @@
 /**
- * Public-site launch settings.
- *
- * The marketing pages remain available, but self-service registration is disabled.
- * Keep LOGIN_ONLY_PUBLIC_MODE enabled to hide registration entry points and show
- * existing users the sign-in flow only.
+ * Temporary sign-up mode switch.
+ * When true, hide self-service registration controls and only offer login.
+ * Public information pages remain accessible; checkout routes are redirected
+ * to /login by middleware.
  */
 export const LOGIN_ONLY_PUBLIC_MODE = true;
 
