@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AtoSidebar } from "@/components/navigation/AtoSidebar";
 import { SidebarManager } from "@/lib/sidebarManager";
 import { UserManager } from "@/lib/userManager";
+import { SchoolManager, SCHOOLS_UPDATED_EVENT } from "@/lib/schoolManager";
 import { ProfileManager } from "@/lib/profileManager";
 import { QuestionBankManager } from "@/lib/questionBank";
 import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
@@ -53,6 +54,7 @@ export default function AtoLayout({
     // Universal server hydration across devices for ATO session
     const refreshFromServer = () => {
       UserManager.fetchUsersFromServer().then(checkAuthAndSync);
+      SchoolManager.fetchSchoolsFromServer().then(checkAuthAndSync);
       QuestionBankManager.fetchQuestionsFromServer({ force: true });
       FlaggedQuestionManager.fetchFlagsFromServer();
       AdminNotificationManager.fetchNotificationsFromServer();
@@ -67,12 +69,14 @@ export default function AtoLayout({
 
     window.addEventListener("rotorcraft_users_updated", checkAuthAndSync);
     window.addEventListener("rotorcraft_profile_updated", checkAuthAndSync);
+    window.addEventListener(SCHOOLS_UPDATED_EVENT, checkAuthAndSync);
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       clearInterval(syncInterval);
       window.removeEventListener("rotorcraft_users_updated", checkAuthAndSync);
       window.removeEventListener("rotorcraft_profile_updated", checkAuthAndSync);
+      window.removeEventListener(SCHOOLS_UPDATED_EVENT, checkAuthAndSync);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);
     };

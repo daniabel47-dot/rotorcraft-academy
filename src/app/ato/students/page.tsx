@@ -351,76 +351,85 @@ export default function AtoStudentsPage() {
     }
 
     const enrolledDateStr = new Date().toISOString().split("T")[0];
+    const resolvedAtoSchool = (activeAto.flightSchool || activeAto.ato_name || "").trim();
 
     // 1. Create user in UserManager so credentials work across system and admin console
-    if (inviteRole === "ATO_MANAGER") {
-      UserManager.createUser({
-        name: cleanName,
-        email: cleanEmail,
-        password: cleanPassword,
-        initialPassword: cleanPassword,
-        role: "ATO_MANAGER",
-        status: "ACTIVE",
-        phone: "+27 82 000 0000",
-        flightSchool: activeAto.flightSchool || activeAto.ato_name || "Pretoria Helicopter Training Academy [ATO 0184]",
-        ato_id: activeAto.ato_id || "ATO_0184",
-        ato_name: activeAto.ato_name || activeAto.flightSchool || "Pretoria Helicopter Training Academy",
-        primaryHelicopter: "Robinson R44 Raven II",
-        access_expires_at: new Date(Date.now() + 365 * 86400000).toISOString(),
-        access_until_revoked: true,
-        active_pass_type: "ATO_BUNDLE",
-        canAddUsers: inviteAtoCanAddUsers,
-        canAccessLiveChat: false,
-        canUseLiveSupportChat: true,
-      }, activeAto);
-      setInviteAtoCanAddUsers(false);
+    try {
+      if (inviteRole === "ATO_MANAGER") {
+        UserManager.createUser({
+          name: cleanName,
+          email: cleanEmail,
+          password: cleanPassword,
+          initialPassword: cleanPassword,
+          role: "ATO_MANAGER",
+          status: "ACTIVE",
+          phone: "+27 82 000 0000",
+          flightSchool: resolvedAtoSchool,
+          ato_id: activeAto.ato_id,
+          ato_name: resolvedAtoSchool,
+          operatingAirfield: activeAto.operatingAirfield,
+          primaryHelicopter: "Robinson R44 Raven II",
+          access_expires_at: new Date(Date.now() + 365 * 86400000).toISOString(),
+          access_until_revoked: true,
+          active_pass_type: "ATO_BUNDLE",
+          canAddUsers: inviteAtoCanAddUsers,
+          canAccessLiveChat: false,
+          canUseLiveSupportChat: true,
+        }, activeAto);
+        setInviteAtoCanAddUsers(false);
 
-      loadStudents();
+        loadStudents();
 
-      // 2. Set dispatched email preview with credentials included
-      setDispatchedEmail({
-        studentName: cleanName,
-        studentEmail: cleanEmail,
-        password: cleanPassword,
-        enrolledDate: enrolledDateStr,
-        passType: "ATO Flight Instructor & Staff Console Access (Until Revoked)",
-        atoName: activeAto.flightSchool || activeAto.ato_name || "Pretoria Helicopter Training Academy",
-      });
-    } else {
-      UserManager.createUser({
-        name: cleanName,
-        email: cleanEmail,
-        password: cleanPassword,
-        initialPassword: cleanPassword,
-        role: "STUDENT",
-        status: "ACTIVE",
-        phone: "+27 82 000 0000",
-        splNumber: "SACAA-SPL-PENDING",
-        flightSchool: activeAto.flightSchool || "Pretoria Helicopter Training Academy [ATO 0184]",
-        ato_id: activeAto.ato_id || "ATO_0184",
-        ato_name: activeAto.ato_name || "Pretoria Helicopter Training Academy",
-        primaryHelicopter: "Robinson R44 Raven II",
-        access_expires_at: "2099-12-31T23:59:59Z",
-        access_until_revoked: true,
-        active_pass_type: "ATO_BUNDLE",
-        student_flight_hours: 0,
-        readiness_status: "NOT_STARTED",
-        assignedSubjects: inviteSubjects,
-        canAccessLiveChat: false,
-        canUseLiveSupportChat: true,
-      }, activeAto);
+        // 2. Set dispatched email preview with credentials included
+        setDispatchedEmail({
+          studentName: cleanName,
+          studentEmail: cleanEmail,
+          password: cleanPassword,
+          enrolledDate: enrolledDateStr,
+          passType: "ATO Flight Instructor & Staff Console Access (Until Revoked)",
+          atoName: resolvedAtoSchool || activeAto.name,
+        });
+      } else {
+        UserManager.createUser({
+          name: cleanName,
+          email: cleanEmail,
+          password: cleanPassword,
+          initialPassword: cleanPassword,
+          role: "STUDENT",
+          status: "ACTIVE",
+          phone: "+27 82 000 0000",
+          splNumber: "SACAA-SPL-PENDING",
+          flightSchool: resolvedAtoSchool,
+          ato_id: activeAto.ato_id,
+          ato_name: resolvedAtoSchool,
+          primaryHelicopter: "Robinson R44 Raven II",
+          access_expires_at: "2099-12-31T23:59:59Z",
+          access_until_revoked: true,
+          active_pass_type: "ATO_BUNDLE",
+          isIndependentStudent: false,
+          ato_access_status: "APPROVED",
+          student_flight_hours: 0,
+          readiness_status: "NOT_STARTED",
+          assignedSubjects: inviteSubjects,
+          canAccessLiveChat: false,
+          canUseLiveSupportChat: true,
+        }, activeAto);
 
-      loadStudents();
+        loadStudents();
 
-      // 2. Set dispatched email preview with credentials included
-      setDispatchedEmail({
-        studentName: cleanName,
-        studentEmail: cleanEmail,
-        password: cleanPassword,
-        enrolledDate: enrolledDateStr,
-        passType: "SACAA PPL(H) Ground School Pass (180-Day Active Seat)",
-        atoName: activeAto.flightSchool || activeAto.ato_name || "Pretoria Helicopter Training Academy",
-      });
+        // 2. Set dispatched email preview with credentials included
+        setDispatchedEmail({
+          studentName: cleanName,
+          studentEmail: cleanEmail,
+          password: cleanPassword,
+          enrolledDate: enrolledDateStr,
+          passType: "SACAA PPL(H) Ground School Pass (180-Day Active Seat)",
+          atoName: resolvedAtoSchool || activeAto.name,
+        });
+      }
+    } catch (err: any) {
+      alert(err?.message || "Could not create user. Please check your school's available seats.");
+      return;
     }
 
     setInviteEmail("");
@@ -530,30 +539,41 @@ export default function AtoStudentsPage() {
             continue;
           }
 
-          UserManager.createUser({
-            name: cadetName,
-            email: cadetEmail,
-            password: cadetPassword,
-            initialPassword: cadetPassword,
-            role: "STUDENT",
-            status: "ACTIVE",
-            phone: cadetPhone,
-            splNumber: cadetSpl,
-            flightSchool: activeAto.flightSchool || "Pretoria Helicopter Training Academy [ATO 0184]",
-            ato_id: activeAto.ato_id || "ATO_0184",
-            ato_name: activeAto.ato_name || "Pretoria Helicopter Training Academy",
-            primaryHelicopter: cadetHeli,
-            access_expires_at: "2099-12-31T23:59:59Z",
-            access_until_revoked: true,
-            active_pass_type: "ATO_BUNDLE",
-            student_flight_hours: 0,
-            readiness_status: "NOT_STARTED",
-            assignedSubjects: cadetSubjects,
-            canAccessLiveChat: false,
-            canUseLiveSupportChat: true,
-          }, activeAto);
+          const csvSchool = (activeAto.flightSchool || activeAto.ato_name || "").trim();
+          try {
+            UserManager.createUser({
+              name: cadetName,
+              email: cadetEmail,
+              password: cadetPassword,
+              initialPassword: cadetPassword,
+              role: "STUDENT",
+              status: "ACTIVE",
+              phone: cadetPhone,
+              splNumber: cadetSpl,
+              flightSchool: csvSchool,
+              ato_id: activeAto.ato_id,
+              ato_name: csvSchool,
+              primaryHelicopter: cadetHeli,
+              access_expires_at: "2099-12-31T23:59:59Z",
+              access_until_revoked: true,
+              active_pass_type: "ATO_BUNDLE",
+              isIndependentStudent: false,
+              ato_access_status: "APPROVED",
+              student_flight_hours: 0,
+              readiness_status: "NOT_STARTED",
+              assignedSubjects: cadetSubjects,
+              canAccessLiveChat: false,
+              canUseLiveSupportChat: true,
+            }, activeAto);
 
-          createdCount++;
+            createdCount++;
+          } catch (rowErr: any) {
+            errorCount++;
+            if (String(rowErr?.message || "").toLowerCase().includes("seat limit")) {
+              alert(`CSV Upload stopped early: ${rowErr.message}`);
+              break;
+            }
+          }
         }
 
         loadStudents();

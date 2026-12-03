@@ -720,6 +720,19 @@ export class UserManager {
       if (actorUser && actorUser.role === "ATO_MANAGER" && userData.role === "ADMIN") {
         throw new Error("Access Denied: ATO accounts cannot create Super Admin users.");
       }
+      if (actorUser && actorUser.role === "ATO_MANAGER") {
+        const seatStats = this.getAtoSeatStats(actorUser);
+        if (userData.role === "STUDENT" && seatStats.isStudentSeatLimitReached) {
+          throw new Error(
+            `Student seat limit reached (${seatStats.studentSeatsUsed} / ${seatStats.studentSeatsTotal}). Request additional student seats from Rotorcraft Admin.`
+          );
+        }
+        if (userData.role === "ATO_MANAGER" && seatStats.isAtoSeatLimitReached) {
+          throw new Error(
+            `ATO / Instructor seat limit reached (${seatStats.atoSeatsUsed} / ${seatStats.atoSeatsTotal}). Request additional ATO seats from Rotorcraft Admin.`
+          );
+        }
+      }
     }
     if (this.isEmailTaken(userData.email)) {
       throw new Error("A user with this email address already exists. Emails must be strictly unique.");
@@ -737,6 +750,36 @@ export class UserManager {
     const nowIso = new Date().toISOString();
     const isAtoCreator = actorUser?.role === "ATO_MANAGER";
 
+    // When an ATO Manager creates a user (Student or ATO Staff), ALWAYS bind them to the ATO's school
+    // so they are automatically associated with the school and immediately consume their respective seat.
+    let resolvedFlightSchool = userData.flightSchool;
+    let resolvedAtoName = userData.ato_name;
+    let resolvedAtoId = userData.ato_id;
+    let resolvedOperatingAirfield = userData.operatingAirfield;
+    let resolvedStudentSeatLimit = userData.role === "ATO_MANAGER" ? (userData.student_seat_limit || 10) : undefined;
+    let resolvedAtoSeatLimit = userData.role === "ATO_MANAGER" ? (userData.ato_seat_limit || 20) : undefined;
+
+    if (isAtoCreator && actorUser) {
+      const actorRawSchool = (actorUser.flightSchool || actorUser.ato_name || "").trim();
+      const matchedRegSchool = actorRawSchool
+        ? SchoolManager.findSchoolByName(actorRawSchool)
+        : undefined;
+      const canonicalSchool = matchedRegSchool?.displayName || actorRawSchool || userData.flightSchool || "";
+      resolvedFlightSchool = canonicalSchool;
+      resolvedAtoName = canonicalSchool;
+      resolvedAtoId = matchedRegSchool?.atoNumber || actorUser.ato_id || userData.ato_id;
+      if (userData.role === "ATO_MANAGER") {
+        resolvedOperatingAirfield =
+          userData.operatingAirfield ||
+          matchedRegSchool?.operatingAirfield ||
+          actorUser.operatingAirfield;
+        resolvedStudentSeatLimit =
+          matchedRegSchool?.studentSeatLimit || actorUser.student_seat_limit || 10;
+        resolvedAtoSeatLimit =
+          matchedRegSchool?.atoSeatLimit || actorUser.ato_seat_limit || 20;
+      }
+    }
+
     // Only Super Admins can grant Customer Support Team (`canAccessLiveChat`) access to ADMIN users.
     // All Students & ATOs (including ATO-added users) always have access to the customer Support Chat widget.
     const resolvedCanAccessLiveChat =
@@ -747,6 +790,10 @@ export class UserManager {
       ...userData,
       id: (userData as any).id || `usr_${userData.role.toLowerCase()}_${Date.now().toString().slice(-6)}_${Math.random().toString(36).slice(2, 5)}`,
       status: userData.status || "ACTIVE",
+      flightSchool: resolvedFlightSchool,
+      ato_name: resolvedAtoName,
+      ato_id: resolvedAtoId,
+      operatingAirfield: resolvedOperatingAirfield,
       avatarInitials: userData.avatarInitials || initials,
       createdAt: userData.createdAt || nowIso,
       updatedAt: nowIso,
@@ -760,8 +807,10 @@ export class UserManager {
       canAccessLiveChat: resolvedCanAccessLiveChat,
       canUseLiveSupportChat: resolvedCanUseLiveSupportChat,
       isSuperAto: userData.role === "ADMIN" ? true : userData.isSuperAto,
-      student_seat_limit: userData.role === "ATO_MANAGER" ? (userData.student_seat_limit || 10) : undefined,
-      ato_seat_limit: userData.role === "ATO_MANAGER" ? (userData.ato_seat_limit || 20) : undefined,
+      student_seat_limit: resolvedStudentSeatLimit,
+      ato_seat_limit: resolvedAtoSeatLimit,
+      isIndependentStudent: isAtoCreator && userData.role === "STUDENT" ? false : userData.isIndependentStudent,
+      ato_access_status: isAtoCreator && userData.role === "STUDENT" ? "APPROVED" : userData.ato_access_status,
       assignedSubjects: userData.role === "ADMIN"
         ? undefined
         : (userData.assignedSubjects && userData.assignedSubjects.length > 0
@@ -1117,18 +1166,27 @@ export class UserManager {
     const ato = atoUser || this.getActiveAtoUser();
     const allUsers = this.getAllStoredUsers();
     const atoSchool = ato?.flightSchool || ato?.ato_name || "";
+    const registeredSchool = atoSchool ? SchoolManager.findSchoolByName(atoSchool) : undefined;
 
-    const studentSeatsTotal = ato?.student_seat_limit || 10;
-    const atoSeatsTotal = ato?.ato_seat_limit || 20;
+    const studentSeatsTotal = registeredSchool?.studentSeatLimit || ato?.student_seat_limit || 10;
+    const atoSeatsTotal = registeredSchool?.atoSeatLimit || ato?.ato_seat_limit || 20;
 
     // Enrolled students belonging strictly to this flight school account
     const enrolledStudents = this.getStudentsForAto(ato);
 
-    // Other ATO managers / instructors for this flight school
+    // Other ATO managers / instructors for this flight school (by school match, ATO number, or creator)
     const allAtoStaff = allUsers.filter((u) => {
       if (u.role !== "ATO_MANAGER") return false;
       if (ato && !this.isDemoUser(ato) && this.isDemoUser(u)) return false;
-      return this.isSchoolMatch(u.flightSchool || u.ato_name, atoSchool) || Boolean(ato?.ato_id && u.ato_id === ato.ato_id);
+      const isCreatorMatch = Boolean(ato?.id && u.createdBy && u.createdBy === ato.id);
+      const isNameMatch = Boolean(atoSchool && this.isSchoolMatch(u.flightSchool || u.ato_name, atoSchool));
+      const isAtoCodeMatch = Boolean(
+        (ato?.ato_id && u.ato_id && u.ato_id.trim().toLowerCase() === ato.ato_id.trim().toLowerCase()) ||
+          (registeredSchool?.atoNumber &&
+            u.ato_id &&
+            u.ato_id.trim().toLowerCase() === registeredSchool.atoNumber.trim().toLowerCase())
+      );
+      return isCreatorMatch || isNameMatch || isAtoCodeMatch;
     });
 
     // "Other" ATO staff count (excluding primary/current ATO manager)

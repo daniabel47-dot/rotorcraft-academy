@@ -562,6 +562,8 @@ export default function AdminSchoolsPage() {
     setNewUserForm(EMPTY_NEW_USER_FORM);
     setNewUserError(null);
     setAssignSearch("");
+    loadLocal();
+    UserManager.fetchUsersFromServer().then(loadLocal);
   };
 
   const handleCreateUserInSchool = (e: React.FormEvent) => {
@@ -778,7 +780,7 @@ export default function AdminSchoolsPage() {
           (u.flightSchool && u.flightSchool.toLowerCase().includes(q))
         );
       })
-      .slice(0, 20);
+      .slice(0, 100);
   }, [managingSchool, managingRoster.all, users, assignSearch]);
 
   const previewDisplayName = formatSchoolDisplayName(
@@ -1032,13 +1034,17 @@ export default function AdminSchoolsPage() {
                 {/* Top Card Header */}
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3 min-w-0">
-                      <div className="w-11 h-11 rounded-xl bg-indigo-950 dark:bg-indigo-900 text-cyan-400 flex items-center justify-center flex-shrink-0 font-black text-sm">
+                    <button
+                      type="button"
+                      onClick={() => openManageUsersModal(school)}
+                      className="flex items-start gap-3 min-w-0 text-left group cursor-pointer"
+                    >
+                      <div className="w-11 h-11 rounded-xl bg-indigo-950 dark:bg-indigo-900 text-cyan-400 flex items-center justify-center flex-shrink-0 font-black text-sm group-hover:scale-105 transition-transform">
                         <Building2 className="w-5 h-5" />
                       </div>
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-base font-black text-indigo-950 dark:text-white truncate">
+                          <h3 className="text-base font-black text-indigo-950 dark:text-white group-hover:text-cyan-600 dark:group-hover:text-cyan-400 transition-colors truncate">
                             {school.name}
                           </h3>
                           {school.atoNumber && (
@@ -1062,7 +1068,7 @@ export default function AdminSchoolsPage() {
                           )}
                         </div>
                       </div>
-                    </div>
+                    </button>
 
                     {/* Status Pill */}
                     <span
@@ -1245,9 +1251,12 @@ export default function AdminSchoolsPage() {
       {/* MODAL 1: ADD / EDIT REGISTERED SCHOOL                                 */}
       {/* ===================================================================== */}
       {isSchoolModalOpen && (
-        <ModalPortal>
-          <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-fadeIn">
+        <ModalPortal
+          isOpen={isSchoolModalOpen}
+          onClose={() => setIsSchoolModalOpen(false)}
+          maxWidth="max-w-2xl"
+          className="overflow-hidden flex flex-col"
+        >
               {/* Modal Header */}
               <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-indigo-950 text-white">
                 <div className="flex items-center gap-2.5">
@@ -1596,8 +1605,6 @@ export default function AdminSchoolsPage() {
                   </button>
                 </div>
               </form>
-            </div>
-          </div>
         </ModalPortal>
       )}
 
@@ -1605,9 +1612,12 @@ export default function AdminSchoolsPage() {
       {/* MODAL 2: MANAGE ASSOCIATED USERS FOR A SCHOOL                         */}
       {/* ===================================================================== */}
       {managingSchool && (
-        <ModalPortal>
-          <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden animate-fadeIn">
+        <ModalPortal
+          isOpen={Boolean(managingSchool)}
+          onClose={() => setManagingSchoolId(null)}
+          maxWidth="max-w-5xl"
+          className="overflow-hidden flex flex-col"
+        >
               {/* Header */}
               <div className="px-6 py-4 bg-indigo-950 text-white flex items-center justify-between gap-4 border-b border-indigo-900">
                 <div className="min-w-0">
@@ -2220,8 +2230,6 @@ export default function AdminSchoolsPage() {
                   Done
                 </button>
               </div>
-            </div>
-          </div>
         </ModalPortal>
       )}
 
@@ -2229,9 +2237,12 @@ export default function AdminSchoolsPage() {
       {/* MODAL 3: DELETE SCHOOL CONFIRMATION                                   */}
       {/* ===================================================================== */}
       {deleteModalSchool && (
-        <ModalPortal>
-          <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-rose-200 dark:border-rose-900 shadow-2xl w-full max-w-md p-6 space-y-4 animate-fadeIn">
+        <ModalPortal
+          isOpen={Boolean(deleteModalSchool)}
+          onClose={() => setDeleteModalSchool(null)}
+          maxWidth="max-w-md"
+          className="p-6 space-y-4 border-rose-200 dark:border-rose-900"
+        >
               <div className="flex items-start gap-3">
                 <div className="p-2.5 rounded-xl bg-rose-100 dark:bg-rose-950 text-rose-600 dark:text-rose-400 flex-shrink-0">
                   <AlertTriangle className="w-5 h-5" />
@@ -2280,8 +2291,6 @@ export default function AdminSchoolsPage() {
                   {isDeletingSchool ? "Removing..." : "Remove School"}
                 </button>
               </div>
-            </div>
-          </div>
         </ModalPortal>
       )}
     </div>

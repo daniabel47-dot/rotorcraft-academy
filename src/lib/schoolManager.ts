@@ -302,14 +302,14 @@ export class SchoolManager {
   }
 
   /**
-   * Matches users belonging to a registered school (by school name/displayName or SACAA ATO number).
+   * Matches users belonging to a registered school (by school name/displayName, SACAA ATO number,
+   * or created by one of the school's ATO managers unless explicitly reassigned elsewhere).
    */
   public static getUsersForSchool(
     school: Pick<RegisteredSchool, "name" | "displayName" | "atoNumber">,
     allUsers: UserProfile[]
   ): { atoManagers: UserProfile[]; students: UserProfile[]; all: UserProfile[] } {
-    const matched = allUsers.filter((u) => {
-      if (!u || u.role === "ADMIN") return false;
+    const matchesDirectly = (u: UserProfile): boolean => {
       const userSchool = (u.flightSchool || u.ato_name || "").trim();
       const nameMatch =
         Boolean(userSchool) &&
@@ -323,8 +323,40 @@ export class SchoolManager {
               userSchool.toLowerCase().includes(school.atoNumber.trim().toLowerCase())))
       );
       return nameMatch || atoCodeMatch;
+    };
+
+    // Pass 1: Direct school name or SACAA ATO number match
+    const matchedMap = new Map<string, UserProfile>();
+    for (const u of allUsers) {
+      if (!u || u.role === "ADMIN") continue;
+      if (matchesDirectly(u)) {
+        matchedMap.set(u.id, u);
+      }
+    }
+
+    // Pass 2: Any user created by one of this school's ATO managers
+    // (unless explicitly unlinked to Independent or reassigned to a different school)
+    const schoolAtoIds = new Set<string>();
+    matchedMap.forEach((u) => {
+      if (u.role === "ATO_MANAGER") {
+        schoolAtoIds.add(u.id);
+      }
     });
 
+    if (schoolAtoIds.size > 0) {
+      for (const u of allUsers) {
+        if (!u || u.role === "ADMIN" || matchedMap.has(u.id)) continue;
+        if (!u.createdBy || !schoolAtoIds.has(u.createdBy)) continue;
+        const userSchool = (u.flightSchool || u.ato_name || "").trim();
+        if (isReservedSchoolName(userSchool)) continue;
+        // If userSchool is empty or matches this school, associate them
+        if (!userSchool || matchesDirectly(u)) {
+          matchedMap.set(u.id, u);
+        }
+      }
+    }
+
+    const matched = Array.from(matchedMap.values());
     const atoManagers = matched.filter((u) => u.role === "ATO_MANAGER");
     const students = matched.filter((u) => u.role === "STUDENT");
     return { atoManagers, students, all: matched };
