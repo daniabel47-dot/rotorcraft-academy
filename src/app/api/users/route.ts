@@ -5,7 +5,14 @@ import {
   readPermanentUserDirectory,
   upsertPermanentUsers,
 } from "@/lib/userStoreServer";
-import { UserProfile, UserRole } from "@/types";
+import { readUniversalStore } from "@/lib/universalStore";
+import {
+  SCHOOLS_FILE_NAME,
+  SCHOOLS_STORE_KEY,
+  isSchoolNameMatch,
+  normalizeRegisteredSchool,
+} from "@/lib/schoolManager";
+import { RegisteredSchool, UserProfile, UserRole } from "@/types";
 
 export const dynamic = "force-dynamic";
 
@@ -101,6 +108,77 @@ export async function POST(request: Request) {
       if (DEMO_USER_IDS.has(targetUser.id) || targetUser.isDemo) {
         return jsonResponse({ error: "Demo profiles are disabled" }, 400);
       }
+
+      // Server-side ATO seat limit enforcement on new user creation
+      if (body.action === "create" && body.actorRole === "ATO_MANAGER" && body.actorId) {
+        const dir = await readPermanentUserDirectory({ throwOnCloudError: false });
+        const alreadyExists = dir.users.some((u) => u.id === targetUser.id);
+        const actor = dir.users.find((u) => u.id === String(body.actorId));
+        if (!alreadyExists && actor && actor.role === "ATO_MANAGER") {
+          const actorSchool = (actor.flightSchool || actor.ato_name || "").trim();
+          const rawSchools = await readUniversalStore<RegisteredSchool[]>(
+            SCHOOLS_STORE_KEY,
+            SCHOOLS_FILE_NAME,
+            []
+          ).catch(() => []);
+          const regSchool = (Array.isArray(rawSchools) ? rawSchools : [])
+            .map((s) => normalizeRegisteredSchool(s))
+            .find((s) => s && actorSchool && isSchoolNameMatch(s.displayName, actorSchool));
+
+          const schoolTs = regSchool?.updatedAt ? Date.parse(regSchool.updatedAt) || 0 : 0;
+          const atoTs = actor.updatedAt ? Date.parse(actor.updatedAt) || 0 : 0;
+          const preferAto = atoTs > schoolTs;
+
+          const studentLimit = preferAto
+            ? actor.student_seat_limit || regSchool?.studentSeatLimit || 10
+            : regSchool?.studentSeatLimit || actor.student_seat_limit || 10;
+          const atoLimit = preferAto
+            ? actor.ato_seat_limit || regSchool?.atoSeatLimit || 20
+            : regSchool?.atoSeatLimit || actor.ato_seat_limit || 20;
+
+          if (targetUser.role === "STUDENT") {
+            const currentStudents = dir.users.filter((u) => {
+              if (u.role !== "STUDENT" || u.isDemo) return false;
+              if (u.seat_request_status === "PENDING" || u.seat_request_status === "REJECTED") return false;
+              const isCreator = u.createdBy === actor.id;
+              const isSchool = Boolean(actorSchool && isSchoolNameMatch(u.flightSchool || u.ato_name, actorSchool));
+              const isAtoCode = Boolean(actor.ato_id && u.ato_id === actor.ato_id);
+              if (!isCreator && !isSchool && !isAtoCode) return false;
+              if (u.isIndependentStudent || (!u.createdBy && !u.isDemo)) {
+                return u.ato_access_status === "APPROVED";
+              }
+              return true;
+            });
+            if (currentStudents.length >= studentLimit) {
+              return jsonResponse(
+                {
+                  error: `Student seat limit reached (${currentStudents.length} / ${studentLimit}). Request additional student seats from Rotorcraft Admin.`,
+                  seatLimitReached: true,
+                },
+                403
+              );
+            }
+          } else if (targetUser.role === "ATO_MANAGER") {
+            const currentAtos = dir.users.filter((u) => {
+              if (u.role !== "ATO_MANAGER" || u.isDemo) return false;
+              const isCreator = u.createdBy === actor.id;
+              const isSchool = Boolean(actorSchool && isSchoolNameMatch(u.flightSchool || u.ato_name, actorSchool));
+              const isAtoCode = Boolean(actor.ato_id && u.ato_id === actor.ato_id);
+              return isCreator || isSchool || isAtoCode;
+            });
+            if (currentAtos.length >= atoLimit) {
+              return jsonResponse(
+                {
+                  error: `ATO / Instructor seat limit reached (${currentAtos.length} / ${atoLimit}). Request additional ATO seats from Rotorcraft Admin.`,
+                  seatLimitReached: true,
+                },
+                403
+              );
+            }
+          }
+        }
+      }
+
       const result = await upsertPermanentUsers([targetUser], {
         respectTimestamp: false,
         syncProfiles: true,

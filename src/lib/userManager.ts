@@ -567,6 +567,15 @@ export class UserManager {
     const student = this.getUserById(studentId);
     if (!student) return null;
 
+    if (actor.role === "ATO_MANAGER") {
+      const seatStats = this.getAtoSeatStats(actor);
+      if (seatStats.isStudentSeatLimitReached) {
+        throw new Error(
+          `Student seat limit reached (${seatStats.studentSeatsUsed} / ${seatStats.studentSeatsTotal}). Request additional student seats from Rotorcraft Admin before approving new students.`
+        );
+      }
+    }
+
     const school = actor.flightSchool || actor.ato_name || student.flightSchool || "Flight School";
     const expiresAt = new Date(Date.now() + 180 * 86400000).toISOString();
 
@@ -1257,7 +1266,7 @@ export class UserManager {
     const otherAtoStaff = allAtoStaff.filter((u) => u.id !== ato?.id);
 
     const studentSeatsUsed = enrolledStudents.length;
-    const atoSeatsUsed = otherAtoStaff.length;
+    const atoSeatsUsed = allAtoStaff.length;
 
     return {
       studentSeatsTotal,

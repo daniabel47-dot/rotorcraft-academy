@@ -221,8 +221,21 @@ export default function AtoStudentsPage() {
       alert("Access Denied: Your account does not have 'Can add users' permission.");
       return;
     }
-    UserManager.acceptSeatRequest(student.id, activeAto);
-    loadStudents();
+    const freshStats = UserManager.getAtoSeatStats(activeAto);
+    if (freshStats.isStudentSeatLimitReached) {
+      alert(
+        `Student Seat Limit Reached (${freshStats.studentSeatsUsed} / ${freshStats.studentSeatsTotal}). You cannot accept or add more students until additional seats are approved by Admin.`
+      );
+      setIsSeatIncreaseModalOpen(true);
+      return;
+    }
+    try {
+      UserManager.acceptSeatRequest(student.id, activeAto);
+      loadStudents();
+    } catch (err: any) {
+      alert(err?.message || "Cannot allocate seat: student seat limit reached.");
+      setIsSeatIncreaseModalOpen(true);
+    }
   };
 
   const handleRejectSeat = (student: UserProfile) => {
@@ -447,6 +460,16 @@ export default function AtoStudentsPage() {
     if (!canAddUsers) {
       alert("Access Denied: Your ATO account has 'Cant add users' permission and cannot upload or add students.");
       e.target.value = "";
+      return;
+    }
+
+    const freshSeatStats = UserManager.getAtoSeatStats(activeAto);
+    if (freshSeatStats.isStudentSeatLimitReached) {
+      alert(
+        `Student Seat Limit Reached (${freshSeatStats.studentSeatsUsed} / ${freshSeatStats.studentSeatsTotal}). You are blocked from uploading or adding more students until additional seats are approved by Admin.`
+      );
+      e.target.value = "";
+      setIsSeatIncreaseModalOpen(true);
       return;
     }
 
@@ -856,12 +879,28 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                 <Download className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
                 <span>Download Template</span>
               </button>
-              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-850 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer transition-colors shadow-2xs">
+              <label
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors shadow-2xs ${
+                  seatStats.isStudentSeatLimitReached
+                    ? "border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300 cursor-not-allowed opacity-75"
+                    : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-850 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 text-slate-700 dark:text-slate-200 cursor-pointer"
+                }`}
+                title={
+                  seatStats.isStudentSeatLimitReached
+                    ? "Student seat limit reached — request additional seats from Admin"
+                    : "Bulk upload students from CSV"
+                }
+              >
                 <UploadCloud className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-                <span>Upload Students (CSV)</span>
+                <span>
+                  {seatStats.isStudentSeatLimitReached
+                    ? "CSV Blocked (Seats Full)"
+                    : "Upload Students (CSV)"}
+                </span>
                 <input
                   type="file"
                   accept=".csv,text/csv"
+                  disabled={seatStats.isStudentSeatLimitReached}
                   className="hidden"
                   onChange={handleCsvUpload}
                 />
@@ -897,10 +936,40 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                 }`}
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
-                <span>Other ATO Staff / Instructor ({seatStats.atoSeatsUsed} / {seatStats.atoSeatsTotal} — Max 20)</span>
+                <span>Other ATO Staff / Instructor ({seatStats.atoSeatsUsed} / {seatStats.atoSeatsTotal})</span>
               </button>
             </div>
           </div>
+
+          {((inviteRole === "STUDENT" && seatStats.isStudentSeatLimitReached) ||
+            (inviteRole === "ATO_MANAGER" && seatStats.isAtoSeatLimitReached)) && (
+            <div className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/50 border-2 border-rose-300 dark:border-rose-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fadeIn">
+              <div className="flex items-start gap-3">
+                <div className="p-2 rounded-xl bg-rose-500/20 text-rose-600 dark:text-rose-400 flex-shrink-0">
+                  <Ban className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-xs font-black text-rose-900 dark:text-rose-200 uppercase tracking-wider">
+                    {inviteRole === "STUDENT"
+                      ? `Student Seat Limit Reached (${seatStats.studentSeatsUsed} / ${seatStats.studentSeatsTotal})`
+                      : `ATO Staff Seat Limit Reached (${seatStats.atoSeatsUsed} / ${seatStats.atoSeatsTotal})`}
+                  </h4>
+                  <p className="text-xs text-rose-800 dark:text-rose-300 mt-0.5">
+                    Your flight school has used all allocated{" "}
+                    {inviteRole === "STUDENT" ? "student" : "ATO staff"} seats. Adding new{" "}
+                    {inviteRole === "STUDENT" ? "students" : "ATO staff"} is blocked until additional seats are approved by Rotorcraft Admin.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsSeatIncreaseModalOpen(true)}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs flex-shrink-0 transition-colors cursor-pointer shadow-sm"
+              >
+                Request More Seats from Admin
+              </button>
+            </div>
+          )}
 
           {inviteSuccess && (
             <div className="mb-4 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-2 font-semibold animate-fadeIn">
@@ -918,7 +987,15 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
             </div>
           )}
 
-          <form onSubmit={handleInvite} className="space-y-4">
+          <form
+            onSubmit={handleInvite}
+            className={`space-y-4 ${
+              (inviteRole === "STUDENT" && seatStats.isStudentSeatLimitReached) ||
+              (inviteRole === "ATO_MANAGER" && seatStats.isAtoSeatLimitReached)
+                ? "opacity-50 pointer-events-none select-none"
+                : ""
+            }`}
+          >
             <div className="grid sm:grid-cols-3 gap-3">
               <div>
                 <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block mb-1">
@@ -1097,11 +1174,18 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
 
               <button
                 type="submit"
-                className="px-6 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs flex items-center justify-center gap-2 transition-colors shadow-sm self-start sm:self-auto cursor-pointer"
+                disabled={
+                  (inviteRole === "STUDENT" && seatStats.isStudentSeatLimitReached) ||
+                  (inviteRole === "ATO_MANAGER" && seatStats.isAtoSeatLimitReached)
+                }
+                className="px-6 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 disabled:bg-slate-300 dark:disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-cyan-400 font-bold text-xs flex items-center justify-center gap-2 transition-colors shadow-sm self-start sm:self-auto cursor-pointer"
               >
                 <Send className="w-4 h-4" />
                 <span>
-                  {inviteRole === "ATO_MANAGER"
+                  {(inviteRole === "STUDENT" && seatStats.isStudentSeatLimitReached) ||
+                  (inviteRole === "ATO_MANAGER" && seatStats.isAtoSeatLimitReached)
+                    ? "Seat Limit Reached — Blocked"
+                    : inviteRole === "ATO_MANAGER"
                     ? "Enroll ATO Staff & Send Credentials"
                     : "Enroll Student & Send Credentials"}
                 </span>
@@ -1347,12 +1431,25 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
 
                   <button
                     type="button"
+                    disabled={seatStats.isStudentSeatLimitReached}
                     onClick={() => handleAcceptSeat(req)}
-                    className="px-4 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-black text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
-                    title="Accept and allocate an active 180-day seat"
+                    className={`px-4 py-1.5 rounded-xl font-black text-xs flex items-center gap-1.5 transition-colors shadow-sm ${
+                      seatStats.isStudentSeatLimitReached
+                        ? "bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed"
+                        : "bg-cyan-500 hover:bg-cyan-400 text-indigo-950 cursor-pointer"
+                    }`}
+                    title={
+                      seatStats.isStudentSeatLimitReached
+                        ? "Student seat limit reached — request additional seats from Admin"
+                        : "Accept and allocate an active 180-day seat"
+                    }
                   >
                     <Check className="w-3.5 h-3.5 stroke-[3]" />
-                    <span>Accept &amp; Allocate Seat</span>
+                    <span>
+                      {seatStats.isStudentSeatLimitReached
+                        ? "No Seats Available"
+                        : "Accept & Allocate Seat"}
+                    </span>
                   </button>
                 </div>
               </div>
