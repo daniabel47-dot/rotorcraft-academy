@@ -8,6 +8,7 @@ const STORAGE_KEYS = {
   TEST_SESSIONS: "rotorcraft_test_sessions",
   STUDY_HOURS: "rotorcraft_total_study_hours",
   QUESTION_HISTORY: "rotorcraft_question_history",
+  OVERVIEW_STUDY_SECONDS: "rotorcraft_overview_study_seconds",
 };
 
 export interface QuestionAttemptRecord {
@@ -440,6 +441,33 @@ export class TelemetryManager {
           localStorage.setItem(hoursKey, Math.max(localHours, data.totalStudyHours).toFixed(2));
         }
 
+        // Sync Study Overview & Interactive Module study time (counts toward study time, NEVER affects scores)
+        const localOverview = this.getOverviewStudySecondsMap(uid);
+        if (data.overviewStudySeconds && typeof data.overviewStudySeconds === "object") {
+          const mergedOverview: Record<string, number> = { ...localOverview };
+          for (const [subjCode, serverSecsRaw] of Object.entries(
+            data.overviewStudySeconds as Record<string, unknown>
+          )) {
+            const serverSecs = Number(serverSecsRaw) || 0;
+            const localSecs = mergedOverview[subjCode] || 0;
+            if (serverSecs >= localSecs) {
+              mergedOverview[subjCode] = Math.round(serverSecs);
+            } else if (localSecs > serverSecs) {
+              localHadExtra = true;
+            }
+          }
+          for (const [subjCode, localSecs] of Object.entries(localOverview)) {
+            const serverSecs = Number((data.overviewStudySeconds as Record<string, unknown>)[subjCode]) || 0;
+            if (localSecs > serverSecs) localHadExtra = true;
+          }
+          localStorage.setItem(
+            this.getUserKey(STORAGE_KEYS.OVERVIEW_STUDY_SECONDS, uid),
+            JSON.stringify(mergedOverview)
+          );
+        } else if (Object.keys(localOverview).length > 0) {
+          localHadExtra = true;
+        }
+
         if (localHadExtra) {
           fetch("/api/telemetry", {
             method: "POST",
@@ -454,6 +482,7 @@ export class TelemetryManager {
               questionHistory: this.getQuestionHistory(uid),
               botInteractionCount: this.getBotInteractionCount(uid),
               totalStudyHours: parseFloat(localStorage.getItem(hoursKey) || "0") || 0,
+              overviewStudySeconds: this.getOverviewStudySecondsMap(uid),
             }),
           }).catch(() => {});
         }
@@ -463,11 +492,87 @@ export class TelemetryManager {
     } catch {}
   }
 
+  // --- Study Overview & Interactive Module Study Time (Counts toward Study Time, NEVER affects Scores) ---
+  public static getOverviewStudySecondsMap(userId?: string): Record<string, number> {
+    const uid = userId || this.getActiveUserId();
+    if (!this.isBrowser() || !uid) return {};
+    try {
+      const raw = localStorage.getItem(this.getUserKey(STORAGE_KEYS.OVERVIEW_STUDY_SECONDS, uid));
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return {};
+      const clean: Record<string, number> = {};
+      for (const [k, v] of Object.entries(parsed)) {
+        const num = Number(v);
+        if (Number.isFinite(num) && num > 0) {
+          clean[k] = Math.round(num);
+        }
+      }
+      return clean;
+    } catch {
+      return {};
+    }
+  }
+
+  public static getOverviewStudySecondsForSubject(subjectCode: SubjectCode, userId?: string): number {
+    const map = this.getOverviewStudySecondsMap(userId);
+    return map[subjectCode] || 0;
+  }
+
+  public static getTotalOverviewStudySeconds(userId?: string): number {
+    const map = this.getOverviewStudySecondsMap(userId);
+    return Object.values(map).reduce((acc, secs) => acc + (Number(secs) || 0), 0);
+  }
+
+  /**
+   * Logs active study time spent in a Subject Study Overview or its interactive modules
+   * (calculators, labs, scenario drills, quick checks, key terms, notes).
+   *
+   * IMPORTANT GOVERNANCE INVARIANT:
+   * This method ONLY updates study time (`overviewStudySeconds`). It NEVER touches
+   * `subjectScores`, `totalAnswered`, `subTopicPerformance`, `questionHistory`, or
+   * `sessions` — guaranteeing interactive overview modules NEVER affect overall or subject scores.
+   */
+  public static recordOverviewStudyTime(
+    subjectCode: SubjectCode,
+    secondsSpent: number,
+    userId?: string
+  ): void {
+    if (!this.isBrowser()) return;
+    const uid = userId || this.getActiveUserId();
+    if (!uid || !subjectCode) return;
+    const clampedSeconds = Math.round(Number(secondsSpent) || 0);
+    if (clampedSeconds <= 0 || clampedSeconds > 3600) return;
+
+    try {
+      const map = this.getOverviewStudySecondsMap(uid);
+      map[subjectCode] = (map[subjectCode] || 0) + clampedSeconds;
+      localStorage.setItem(
+        this.getUserKey(STORAGE_KEYS.OVERVIEW_STUDY_SECONDS, uid),
+        JSON.stringify(map)
+      );
+
+      fetch("/api/telemetry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        keepalive: true,
+        body: JSON.stringify({
+          userId: uid,
+          overviewStudySeconds: map,
+        }),
+      }).catch(() => {});
+
+      window.dispatchEvent(new Event("rotorcraft_telemetry_updated"));
+    } catch (err) {
+      console.error("Failed to record overview study time:", err);
+    }
+  }
+
   public static getActualStudyDurationForSubject(subjectCode: SubjectCode, userId?: string): number {
     const uid = userId || this.getActiveUserId();
     const sessions = this.getTestSessions(uid).filter((s) => s.subject_code === subjectCode);
-    if (sessions.length === 0) return 0;
-    let totalSeconds = 0;
+    let totalSeconds = this.getOverviewStudySecondsForSubject(subjectCode, uid);
     for (const s of sessions) {
       if (s.completed_at && s.started_at) {
         const diff = (new Date(s.completed_at).getTime() - new Date(s.started_at).getTime()) / 1000;
@@ -482,14 +587,14 @@ export class TelemetryManager {
         totalSeconds += 1200;
       }
     }
+    if (totalSeconds <= 0) return 0;
     return parseFloat((totalSeconds / 3600).toFixed(1));
   }
 
   public static getTotalActualStudyHours(userId?: string): number {
     const uid = userId || this.getActiveUserId();
     const sessions = this.getTestSessions(uid);
-    if (sessions.length === 0) return 0;
-    let totalSeconds = 0;
+    let totalSeconds = this.getTotalOverviewStudySeconds(uid);
     for (const s of sessions) {
       if (s.completed_at && s.started_at) {
         const diff = (new Date(s.completed_at).getTime() - new Date(s.started_at).getTime()) / 1000;
@@ -504,12 +609,14 @@ export class TelemetryManager {
         totalSeconds += 1200;
       }
     }
+    if (totalSeconds <= 0) return 0;
     return parseFloat((totalSeconds / 3600).toFixed(1));
   }
 
   public static getOverallAverage(userId?: string): number {
     const scores = this.getSubjectScores(userId);
-    // Strictly average ONLY the 8 mandatory SACAA PPL(H) subjects (optional subjects never affect Readiness % or Sign-Off)
+    // Strictly average ONLY the 8 mandatory SACAA PPL(H) subjects from graded exam/practice questions.
+    // Optional subjects and Study Overview interactive modules NEVER affect Readiness % or Sign-Off.
     const mandatoryVals = MANDATORY_SUBJECT_CODES.map(
       (code) => scores[code] || EMPTY_SUBJECT_SCORES[code]
     );
@@ -523,7 +630,9 @@ export class TelemetryManager {
 
   public static getTotalStudyHours(userId?: string): number {
     const scores = this.getSubjectScores(userId);
-    return Object.values(scores).reduce((acc, s) => acc + s.hours, 0);
+    const questionHours = Object.values(scores).reduce((acc, s) => acc + s.hours, 0);
+    const overviewHours = this.getTotalOverviewStudySeconds(userId) / 3600;
+    return parseFloat((questionHours + overviewHours).toFixed(2));
   }
 
   // --- RAG Ground Tutor Interaction Tracking ---

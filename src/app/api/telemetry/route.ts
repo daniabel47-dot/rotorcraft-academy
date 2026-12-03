@@ -29,6 +29,8 @@ interface StoredTelemetryPayload {
   questionHistory?: Record<string, { questionId: string; attempts: number; correctCount: number; lastAttemptedAt: string }>;
   botInteractionCount?: number;
   totalStudyHours?: number;
+  /** Active study seconds spent in Subject Study Overviews & interactive modules (counts toward study time, NEVER affects scores) */
+  overviewStudySeconds?: Record<string, number>;
 }
 
 function jsonResponse(payload: unknown, status = 200) {
@@ -56,6 +58,7 @@ export async function GET(request: Request) {
         questionHistory: {},
         botInteractionCount: 0,
         totalStudyHours: 0,
+        overviewStudySeconds: {},
       });
     }
 
@@ -74,6 +77,7 @@ export async function GET(request: Request) {
         questionHistory: {},
         botInteractionCount: 0,
         totalStudyHours: 0,
+        overviewStudySeconds: {},
       },
       { throwOnRedisError: true, skipSeedWrite: true }
     );
@@ -115,6 +119,7 @@ export async function POST(request: Request) {
           questionHistory: {},
           botInteractionCount: 0,
           totalStudyHours: 0,
+          overviewStudySeconds: {},
         },
         { throwOnRedisError: true, skipSeedWrite: true }
       );
@@ -196,6 +201,20 @@ export async function POST(request: Request) {
         existingData.totalStudyHours || 0,
         body.totalStudyHours
       );
+    }
+
+    // Monotonic merge of Study Overview & Interactive Module study time (NEVER affects exam/overall scores)
+    if (body.overviewStudySeconds && typeof body.overviewStudySeconds === "object") {
+      const mergedOverview: Record<string, number> = {
+        ...(existingData.overviewStudySeconds || {}),
+      };
+      for (const [subjCode, secs] of Object.entries(body.overviewStudySeconds as Record<string, unknown>)) {
+        const num = Number(secs);
+        if (Number.isFinite(num) && num >= 0) {
+          mergedOverview[subjCode] = Math.max(mergedOverview[subjCode] || 0, Math.round(num));
+        }
+      }
+      existingData.overviewStudySeconds = mergedOverview;
     }
 
     await writeUniversalStore(key, file, existingData);

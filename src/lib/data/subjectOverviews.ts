@@ -1,5 +1,6 @@
 import { MandatorySubjectCode, Subject, SubjectCode } from "@/types";
 import { SUBJECTS } from "@/lib/data/subjects";
+import { POF_OVERVIEW } from "@/lib/data/overviews/pofOverview";
 import { ALW_OVERVIEW } from "@/lib/data/overviews/alwOverview";
 import { FPP_OVERVIEW } from "@/lib/data/overviews/fppOverview";
 import { HP_OVERVIEW } from "@/lib/data/overviews/hpOverview";
@@ -109,7 +110,9 @@ export interface SubjectOverviewSection {
     | "FPP_DENSITY_ALT"
     | "FPP_RUNWAY_WIND"
     | "ALW_LICENSING"
-    | "ALW_MEDICAL";
+    | "ALW_MEDICAL"
+    | "POF_AIRFLOW_AOA"
+    | "POF_POWER_CURVE";
   subItems?: OverviewSubItem[];
   subItemsLayout?: "stack" | "grid-2";
   table?: OverviewTable;
@@ -173,33 +176,7 @@ export const STUDY_PHASES = [
 ];
 
 export const SUBJECT_OVERVIEWS: Record<MandatorySubjectCode, SubjectOverviewContent> = {
-  POF_H: {
-    sequenceNumber: 1,
-    code: "POF_H",
-    displayTitle: "Helicopter Principles of Flight",
-    phaseNumber: 1,
-    phaseLabel: "Phase 1 · Pre-Solo Foundations",
-    flightExerciseAlignment: "Aligns with Ex. 4–12: Effects of Controls, Hovering, Transitions & Autorotations",
-    whyThisOrder:
-      "Start here first. Understanding how the rotor disc generates lift, reacts to cyclic/collective/pedal inputs, and behaves in hover and forward flight accelerates every early dual lesson.",
-    contentStatus: "CONTENT_PENDING",
-    leadSummary:
-      "Builds your aerodynamic foundation for rotary-wing flight — from total rotor thrust, gyroscopic precession, and dissymmetry of lift through to translational lift, vortex ring state, LTE, and autorotation.",
-    flightExerciseLinks: [
-      {
-        exercise: "Ex. 4–7 · Effects of Controls & Hovering",
-        connection: "Directly explains torque reaction, translating tendency, ground effect (HIGE vs HOGE), and control coupling.",
-      },
-      {
-        exercise: "Ex. 8–10 · Transitions, Climbs & Descents",
-        connection: "Connects transverse flow effect, effective translational lift (ETL), flapback, and the power-required curve.",
-      },
-      {
-        exercise: "Ex. 13–15 · Autorotations & Emergencies",
-        connection: "Underpins driven/driving rotor regions, RPM control, vortex ring state avoidance, and dynamic rollover limits.",
-      },
-    ],
-  },
+  POF_H: POF_OVERVIEW,
   ALW_H: ALW_OVERVIEW,
   COM_H: {
     sequenceNumber: 3,

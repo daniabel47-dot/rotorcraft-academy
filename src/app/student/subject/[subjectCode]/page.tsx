@@ -13,6 +13,7 @@ import {
   getSubjectOverviewMeta,
 } from "@/lib/data/subjectOverviews";
 import { ProfileManager } from "@/lib/profileManager";
+import { TelemetryManager } from "@/lib/telemetry";
 import { formatExamDate, getSubjectScheduleInfo } from "@/lib/studyReminders";
 import { AltimetryCalculator, IsaTempCalculator } from "@/components/student/InteractiveMetCalculators";
 import {
@@ -30,6 +31,7 @@ import {
   LicensingAndRecencyChecker,
   MedicalValidityCalculator,
 } from "@/components/student/InteractiveAlwTools";
+import { PofAirflowAoaLab, PofPowerCurveLab } from "@/components/student/InteractivePofTools";
 import { SubjectCode, UserProfile } from "@/types";
 import {
   ArrowLeft,
@@ -153,6 +155,63 @@ export default function SubjectOverviewPage() {
       window.removeEventListener("rotorcraft_overview_progress_updated", sync);
     };
   }, [currentSubject.code, sections, overviewMeta?.contentStatus]);
+
+  // Track active Study Overview & interactive module time into Study Time ONLY (never affects overall/exam scores)
+  useEffect(() => {
+    if (currentSubject.isComingSoon) return;
+    const uid = profile?.id;
+    if (!uid) return;
+
+    let lastTickMs = Date.now();
+    let pendingSeconds = 0;
+
+    const flush = () => {
+      const now = Date.now();
+      if (document.visibilityState === "visible") {
+        const deltaSec = Math.floor((now - lastTickMs) / 1000);
+        if (deltaSec > 0 && deltaSec <= 120) {
+          pendingSeconds += deltaSec;
+        }
+      }
+      lastTickMs = now;
+      if (pendingSeconds >= 5) {
+        TelemetryManager.recordOverviewStudyTime(currentSubject.code, pendingSeconds, uid);
+        pendingSeconds = 0;
+      }
+    };
+
+    const interval = setInterval(() => {
+      const now = Date.now();
+      if (document.visibilityState === "visible") {
+        const deltaSec = Math.floor((now - lastTickMs) / 1000);
+        if (deltaSec > 0 && deltaSec <= 120) {
+          pendingSeconds += deltaSec;
+        }
+      }
+      lastTickMs = now;
+      if (pendingSeconds >= 30) {
+        TelemetryManager.recordOverviewStudyTime(currentSubject.code, pendingSeconds, uid);
+        pendingSeconds = 0;
+      }
+    }, 10000);
+
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        flush();
+      } else {
+        lastTickMs = Date.now();
+      }
+    };
+
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("beforeunload", flush);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("beforeunload", flush);
+      flush();
+    };
+  }, [currentSubject.code, currentSubject.isComingSoon, profile?.id]);
 
   const reviewedSet = useMemo(() => new Set(reviewedIds), [reviewedIds]);
   const reviewedCount = sections.filter((sec) => reviewedSet.has(sec.id)).length;
@@ -427,6 +486,13 @@ export default function SubjectOverviewPage() {
                   {overviewMeta.phaseLabel}
                 </span>
               )}
+              <span
+                title="Active time in Study Overviews & interactive modules counts toward your Study Time, while Quick Checks and interactive tools never affect your overall or exam readiness scores."
+                className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300"
+              >
+                <Clock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>Counts Toward Study Time · Zero Impact on Overall Scores</span>
+              </span>
             </div>
 
             <h1 className="text-2xl sm:text-3xl font-black text-indigo-950 dark:text-white tracking-tight">
@@ -852,6 +918,8 @@ export default function SubjectOverviewPage() {
                             {sec.interactiveCalculator === "FPP_RUNWAY_WIND" && <RunwaySlopeAndWindLab />}
                             {sec.interactiveCalculator === "ALW_LICENSING" && <LicensingAndRecencyChecker />}
                             {sec.interactiveCalculator === "ALW_MEDICAL" && <MedicalValidityCalculator />}
+                            {sec.interactiveCalculator === "POF_AIRFLOW_AOA" && <PofAirflowAoaLab />}
+                            {sec.interactiveCalculator === "POF_POWER_CURVE" && <PofPowerCurveLab />}
 
                             {/* Step-by-Step Worked Examples */}
                             {sec.workedExamples && sec.workedExamples.length > 0 && (

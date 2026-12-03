@@ -15,13 +15,19 @@ for (const route of new Set(routeMatches)) {
   const dynamicHistoryPage = clean.startsWith("student/history/")
     ? path.join(appDir, "student/history/[subjectCode]/page.tsx")
     : null;
+  const dynamicSubjectPage = clean.startsWith("student/subject/")
+    ? path.join(appDir, "student/subject/[subjectCode]/page.tsx")
+    : null;
 
-  const exists = fs.existsSync(directPage) || (dynamicHistoryPage && fs.existsSync(dynamicHistoryPage));
+  const exists =
+    fs.existsSync(directPage) ||
+    (dynamicHistoryPage && fs.existsSync(dynamicHistoryPage)) ||
+    (dynamicSubjectPage && fs.existsSync(dynamicSubjectPage));
   assert(exists, `Tour route "${route}" does not map to a real page.tsx in src/app/`);
 }
 
 // 2. Verify all 3 roles have tour steps covering their core portals
-for (const prefix of ["/student/dashboard", "/student/practice", "/student/mock-exam", "/student/weak-area-drill", "/student/ai-tutor", "/student/analytics", "/student/history/POF_H", "/student/account"]) {
+for (const prefix of ["/student/dashboard", "/student/subject/POF_H", "/student/practice", "/student/mock-exam", "/student/weak-area-drill", "/student/ai-tutor", "/student/analytics", "/student/history/POF_H", "/student/account"]) {
   assert(routeMatches.includes(prefix), `Missing Student tour route: ${prefix}`);
 }
 for (const prefix of ["/ato/dashboard", "/ato/students", "/ato/reports", "/ato/account"]) {

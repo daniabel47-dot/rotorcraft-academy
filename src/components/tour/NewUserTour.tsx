@@ -10,14 +10,17 @@ import { ModalPortal } from "@/components/ui/ModalPortal";
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   Building2,
   CheckCircle2,
+  Clock,
   Compass,
   Flag,
   Info,
   MapPin,
   MessageSquare,
   ShieldCheck,
+  Sliders,
   Sparkles,
   X,
 } from "lucide-react";
@@ -49,12 +52,17 @@ export function NewUserTour({ portalRole, user: propUser }: NewUserTourProps) {
   const [mounted, setMounted] = useState(false);
   const [activeUser, setActiveUser] = useState<UserProfile | null>(null);
   const [isTourVisible, setIsTourVisible] = useState(false);
+  const [isFeatureTourVisible, setIsFeatureTourVisible] = useState(false);
   const [showBetaNotice, setShowBetaNotice] = useState(false);
+  const [showFeatureAlert, setShowFeatureAlert] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
   const [dockTop, setDockTop] = useState(false);
   const highlightedElRef = useRef<HTMLElement | null>(null);
 
-  const steps: TourStep[] = NewUserTourManager.getStepsForRole(portalRole);
+  const onboardingSteps: TourStep[] = NewUserTourManager.getStepsForRole(portalRole);
+  const featureSteps: TourStep[] = NewUserTourManager.getFeatureTourSteps();
+  const isRunningFeatureTour = !isTourVisible && isFeatureTourVisible;
+  const steps: TourStep[] = isRunningFeatureTour ? featureSteps : onboardingSteps;
   const currentStep = steps[Math.min(stepIndex, steps.length - 1)] || steps[0];
 
   const resolvePortalUser = useCallback((): UserProfile | null => {
@@ -78,23 +86,38 @@ export function NewUserTour({ portalRole, user: propUser }: NewUserTourProps) {
 
     if (!resolved || resolved.status === "REVOKED" || resolved.status === "SUSPENDED") {
       setIsTourVisible(false);
+      setIsFeatureTourVisible(false);
       setShowBetaNotice(false);
+      setShowFeatureAlert(false);
       return;
     }
 
-    // Tour strictly shows ONLY on first-login sessions; Beta Notification shows on every login.
+    // Onboarding Tour shows ONLY on first-login sessions; Beta Notification shows on every login;
+    // New Feature Alert shows once for returning STUDENT users who have already logged in before.
     const tourActive = NewUserTourManager.isTourActiveForUser(resolved, portalRole);
+    const featureTourActive =
+      !tourActive && NewUserTourManager.isFeatureTourActiveForUser(resolved, portalRole);
     const betaPending = NewUserTourManager.isBetaNotificationPending(resolved, portalRole);
+    const featureAlertPending =
+      !tourActive &&
+      !featureTourActive &&
+      NewUserTourManager.shouldShowFeatureAlert(resolved, portalRole);
 
     if (tourActive) {
       const savedIdx = NewUserTourManager.getSavedStepIndex(resolved.id);
-      const boundedIdx = Math.min(Math.max(0, savedIdx), steps.length - 1);
+      const boundedIdx = Math.min(Math.max(0, savedIdx), onboardingSteps.length - 1);
+      setStepIndex(boundedIdx);
+    } else if (featureTourActive) {
+      const savedIdx = NewUserTourManager.getFeatureTourStepIndex(resolved.id);
+      const boundedIdx = Math.min(Math.max(0, savedIdx), featureSteps.length - 1);
       setStepIndex(boundedIdx);
     }
 
     setIsTourVisible(tourActive);
+    setIsFeatureTourVisible(featureTourActive);
     setShowBetaNotice(betaPending);
-  }, [resolvePortalUser, steps.length]);
+    setShowFeatureAlert(featureAlertPending);
+  }, [resolvePortalUser, portalRole, onboardingSteps.length, featureSteps.length]);
 
   useEffect(() => {
     setMounted(true);
@@ -110,9 +133,12 @@ export function NewUserTour({ portalRole, user: propUser }: NewUserTourProps) {
     };
   }, [syncTourState]);
 
-  // Keep user on the exact page corresponding to the active tour step (after Beta Notification is closed)
+  const anyGuidedTourVisible = isTourVisible || isFeatureTourVisible;
+  const isModalBlocking = showBetaNotice || showFeatureAlert;
+
+  // Keep user on the exact page corresponding to the active tour step (after modals are closed)
   useEffect(() => {
-    if (!mounted || !isTourVisible || showBetaNotice || !currentStep) return;
+    if (!mounted || !anyGuidedTourVisible || isModalBlocking || !currentStep) return;
 
     const currentPath =
       typeof window !== "undefined" ? window.location.pathname : pathname;
@@ -127,7 +153,7 @@ export function NewUserTour({ portalRole, user: propUser }: NewUserTourProps) {
     }
     // Intentionally keyed on step transitions so we don't double-push mid-navigation
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mounted, isTourVisible, showBetaNotice, stepIndex, currentStep?.route, router]);
+  }, [mounted, anyGuidedTourVisible, isModalBlocking, stepIndex, currentStep?.route, router]);
 
   // Subtle pulsing highlight on the matching sidebar navigation item
   useEffect(() => {
@@ -146,7 +172,7 @@ export function NewUserTour({ portalRole, user: propUser }: NewUserTourProps) {
 
     clearHighlight();
 
-    if (!mounted || !isTourVisible || showBetaNotice || !currentStep?.sidebarHref) {
+    if (!mounted || !anyGuidedTourVisible || isModalBlocking || !currentStep?.sidebarHref) {
       return clearHighlight;
     }
 
@@ -166,19 +192,40 @@ export function NewUserTour({ portalRole, user: propUser }: NewUserTourProps) {
     }
 
     return clearHighlight;
-  }, [mounted, isTourVisible, showBetaNotice, currentStep, pathname]);
+  }, [mounted, anyGuidedTourVisible, isModalBlocking, currentStep, pathname]);
 
   const handleSkipOrFinish = useCallback(() => {
+    if (isRunningFeatureTour) {
+      NewUserTourManager.dismissFeatureTour(activeUser);
+      setIsFeatureTourVisible(false);
+      return;
+    }
     NewUserTourManager.dismissTour(activeUser);
     setShowBetaNotice(false);
     setIsTourVisible(false);
-  }, [activeUser]);
+  }, [activeUser, isRunningFeatureTour]);
 
   const handleCloseBetaNotice = useCallback(() => {
     if (!activeUser) return;
     NewUserTourManager.acknowledgeBetaNotification(activeUser.id);
     setShowBetaNotice(false);
   }, [activeUser]);
+
+  const handleDismissFeatureAlert = useCallback(() => {
+    NewUserTourManager.dismissFeatureAlert(activeUser);
+    setShowFeatureAlert(false);
+  }, [activeUser]);
+
+  const handleStartFeatureTour = useCallback(() => {
+    if (!activeUser) return;
+    setShowFeatureAlert(false);
+    setStepIndex(0);
+    NewUserTourManager.startFeatureTour(activeUser);
+    const firstStep = featureSteps[0];
+    if (firstStep && pathname !== firstStep.route) {
+      router.push(firstStep.route);
+    }
+  }, [activeUser, featureSteps, pathname, router]);
 
   const goToStep = useCallback(
     (nextIdx: number) => {
@@ -189,19 +236,23 @@ export function NewUserTour({ portalRole, user: propUser }: NewUserTourProps) {
       }
       const bounded = Math.max(0, Math.min(nextIdx, steps.length - 1));
       setStepIndex(bounded);
-      NewUserTourManager.setSavedStepIndex(activeUser.id, bounded);
+      if (isRunningFeatureTour) {
+        NewUserTourManager.setFeatureTourStepIndex(activeUser.id, bounded);
+      } else {
+        NewUserTourManager.setSavedStepIndex(activeUser.id, bounded);
+      }
 
       const targetStep = steps[bounded];
       if (targetStep && pathname !== targetStep.route) {
         router.push(targetStep.route);
       }
     },
-    [activeUser, steps, handleSkipOrFinish, pathname, router]
+    [activeUser, steps, handleSkipOrFinish, isRunningFeatureTour, pathname, router]
   );
 
-  // Keyboard navigation for the guided tour (ModalPortal handles Escape for Beta Notification)
+  // Keyboard navigation for the guided tour (ModalPortal handles Escape for Beta/Feature Alerts)
   useEffect(() => {
-    if (!mounted || !isTourVisible || showBetaNotice) return;
+    if (!mounted || !anyGuidedTourVisible || isModalBlocking) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -226,13 +277,18 @@ export function NewUserTour({ portalRole, user: propUser }: NewUserTourProps) {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [mounted, isTourVisible, showBetaNotice, stepIndex, goToStep, handleSkipOrFinish]);
+  }, [mounted, anyGuidedTourVisible, isModalBlocking, stepIndex, goToStep, handleSkipOrFinish]);
 
-  if (!mounted || !activeUser || (!showBetaNotice && !isTourVisible)) {
+  if (!mounted || !activeUser || (!showBetaNotice && !showFeatureAlert && !anyGuidedTourVisible)) {
     return null;
   }
 
-  const roleMeta = ROLE_META[portalRole];
+  const roleMeta = isRunningFeatureTour
+    ? {
+        badge: "New Feature Tour · Study Overview",
+        accent: "text-emerald-300 bg-emerald-500/15 border-emerald-400/35",
+      }
+    : ROLE_META[portalRole];
 
   if (showBetaNotice) {
     return (
@@ -401,7 +457,110 @@ export function NewUserTour({ portalRole, user: propUser }: NewUserTourProps) {
     );
   }
 
-  if (!isTourVisible || !currentStep) {
+  if (showFeatureAlert) {
+    return (
+      <ModalPortal
+        isOpen={true}
+        onClose={handleDismissFeatureAlert}
+        maxWidth="max-w-lg"
+        overlayClassName="cursor-pointer !bg-slate-950/75"
+        className="cursor-default !bg-indigo-950 !border-cyan-400/50 !shadow-[0_20px_60px_-15px_rgba(6,182,212,0.4)] text-white"
+      >
+        <div aria-label="New Feature Alert">
+          {/* Top Accent Bar */}
+          <div className="h-1.5 w-full rounded-t-2xl bg-gradient-to-r from-cyan-400 via-emerald-400 to-amber-400" />
+
+          {/* Header Bar */}
+          <div className="px-5 pt-4 pb-3 border-b border-indigo-800/70 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider border text-cyan-300 bg-cyan-500/15 border-cyan-400/40">
+                <Sparkles className="w-3 h-3 flex-shrink-0" />
+                New Feature Alert
+              </span>
+              <span className="text-[11px] font-mono text-emerald-300 font-semibold whitespace-nowrap">
+                Study Overview + POF(H)
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleDismissFeatureAlert}
+              title="Dismiss New Feature Alert (Esc)"
+              aria-label="Dismiss New Feature Alert"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-900/90 hover:bg-indigo-800 border border-indigo-700/80 text-slate-200 hover:text-white text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Close</span>
+            </button>
+          </div>
+
+          {/* Content */}
+          <div className="px-5 py-4 space-y-3.5">
+            <div>
+              <h3 className="text-base sm:text-lg font-black text-white tracking-tight leading-snug flex items-center gap-2">
+                <BookOpen className="w-5 h-5 text-cyan-400 flex-shrink-0" />
+                <span>Interactive Study Overviews Are Now Live!</span>
+              </h3>
+              <p className="text-[11px] font-semibold text-cyan-300/95 mt-0.5">
+                Now including Helicopter Principles of Flight (POF_H) + ALW, ATG, HP, MET, FPP &amp; NAV
+              </p>
+            </div>
+
+            <p className="text-xs text-slate-200 leading-relaxed">
+              We&apos;ve added curated, semi-interactive <strong className="text-white">Study Overviews</strong> across your 1–8 recommended flight-training sequence — complete with live aerodynamic labs, aviation calculators, scenario drills, key-term flashcards, and unit Quick Checks.
+            </p>
+
+            {/* Highlights Box */}
+            <div className="rounded-xl bg-indigo-900/60 border border-indigo-800/80 p-3.5 space-y-2.5">
+              <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-cyan-300">
+                What&apos;s Included
+              </div>
+              <ul className="space-y-2">
+                <li className="flex items-start gap-2.5 text-[11px] text-slate-200 leading-relaxed">
+                  <Sliders className="w-3.5 h-3.5 text-cyan-400 flex-shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-white">Interactive Modules &amp; Labs:</strong> Explore the new{" "}
+                    <strong className="text-cyan-300">POF(H) Airflow/AOA &amp; Power Curve Labs</strong>, Cyclic Disc Tilt drills, MET/NAV/FPP calculators, and HP/ALW simulators right inside each subject.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5 text-[11px] text-slate-200 leading-relaxed">
+                  <Clock className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-white">Counts Toward Study Time · Zero Impact on Overall Scores:</strong>{" "}
+                    Active time spent in Study Overviews and interactive modules{" "}
+                    <strong className="text-emerald-300">is calculated into your Study Time</strong>, while Quick Checks and interactive exercises{" "}
+                    <strong className="text-white">do NOT affect your Overall Score or 75% SACAA Readiness average</strong>.
+                  </span>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          {/* Footer Controls */}
+          <div className="px-5 py-3.5 bg-indigo-900/50 border-t border-indigo-800/70 rounded-b-2xl flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={handleDismissFeatureAlert}
+              className="text-xs font-semibold text-slate-300 hover:text-white underline underline-offset-2 transition-colors cursor-pointer"
+            >
+              Maybe Later
+            </button>
+
+            <button
+              type="button"
+              onClick={handleStartFeatureTour}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-black text-xs shadow-sm transition-all cursor-pointer"
+            >
+              <span>Take Interactive Modules Tour</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      </ModalPortal>
+    );
+  }
+
+  if (!anyGuidedTourVisible || !currentStep) {
     return null;
   }
 

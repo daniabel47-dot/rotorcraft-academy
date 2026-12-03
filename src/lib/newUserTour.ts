@@ -10,6 +10,13 @@ const ACTIVE_TOUR_STEP_KEY = "rotorcraft_active_tour_step";
 const ACTIVE_BETA_NOTICE_USER_KEY = "rotorcraft_active_beta_notice_user_id";
 const ACTIVE_BETA_NOTICE_ROLE_KEY = "rotorcraft_active_beta_notice_role";
 
+// Returning-student "New Feature Alert" (Study Overview + Interactive Modules) tracking
+export const STUDY_OVERVIEW_FEATURE_ALERT_VERSION = "study_overview_interactive_v1";
+const SEEN_FEATURE_ALERT_USERS_KEY = `rotorcraft_seen_feature_alert_users_${STUDY_OVERVIEW_FEATURE_ALERT_VERSION}`;
+const SEEN_FEATURE_ALERT_EMAILS_KEY = `rotorcraft_seen_feature_alert_emails_${STUDY_OVERVIEW_FEATURE_ALERT_VERSION}`;
+const ACTIVE_FEATURE_TOUR_USER_KEY = "rotorcraft_active_feature_tour_user_id";
+const ACTIVE_FEATURE_TOUR_STEP_KEY = "rotorcraft_active_feature_tour_step";
+
 /**
  * Beta-phase toggle: when true, every active user sees a "Beta Notification"
  * popup each time they log in (and before the interactive New-User Tour for first-time users).
@@ -29,6 +36,88 @@ export interface TourStep {
   tip?: string;
 }
 
+/**
+ * Detailed interactive tour launched from the "New Feature Alert" for returning students
+ * who have already logged in before.
+ */
+export const STUDENT_NEW_FEATURE_TOUR_STEPS: TourStep[] = [
+  {
+    id: "feature-study-overview-hub",
+    route: "/student/dashboard",
+    sidebarHref: "/student/dashboard",
+    pageLabel: "Study Overview",
+    title: "New: Curated Study Overview Roadmap",
+    subtitle: "Step-by-step ground school guides aligned with your flight training",
+    description:
+      "Your Study Overview home page organizes all 8 SACAA PPL(H) subjects in the recommended 1-to-8 flight-training sequence — now featuring full curated guides and interactive modules for POF(H), ALW(H), ATG(H), HP(H), MET(H), FPP(H), and NAV(H).",
+    howToUse: [
+      "Click any subject card (starting with Step 01 · Helicopter Principles of Flight) to open its full interactive Study Overview.",
+      "Track your unit completion percentage across every subject alongside your target SACAA exam dates.",
+      "Click Next to step straight inside POF(H) and see how to navigate the interactive modules.",
+    ],
+  },
+  {
+    id: "feature-pof-navigation",
+    route: "/student/subject/POF_H",
+    sidebarHref: "/student/dashboard",
+    pageLabel: "POF(H) Study Overview",
+    title: "Navigating Subject Study Overviews (POF(H) Live!)",
+    subtitle: "Sequence switcher, section filters, search & unit checklists",
+    description:
+      "Each subject overview breaks complex helicopter theory into structured parts with flight-exercise links, comparison tables, and operational cockpit examples.",
+    howToUse: [
+      "Use the 01–08 Sequence Switcher Strip at the top to jump effortlessly between POF(H), ALW(H), ATG(H), HP(H), MET(H), FPP(H), and NAV(H).",
+      "Click any section header to expand or collapse units, or use Search & 'Unreviewed Only' to focus on remaining topics.",
+      "Click 'Mark Reviewed' on each section to save your reading progress automatically.",
+    ],
+  },
+  {
+    id: "feature-interactive-modules",
+    route: "/student/subject/POF_H",
+    sidebarHref: "/student/dashboard",
+    pageLabel: "Interactive Modules",
+    title: "Interactive Labs, Calculators & Scenario Drills",
+    subtitle: "Hands-on rotary-wing tools built right into every subject",
+    description:
+      "Inside each unit you'll find live interactive modules — including POF(H) Airflow/AOA & Power Curve Labs, Cyclic Disc Tilt Scenario Drills, MET ISA & Altimetry Calculators, NAV Wind Triangle & Chart Tools, HP Hypoxia/Illusion Simulators, FPP Density Altitude Labs, and ALW Licensing/Medical Checkers.",
+    howToUse: [
+      "Drag sliders or tap quick presets (like Hover, V_Y, Best Range, and V_max) to see live aerodynamic and performance readouts.",
+      "Click Scenario Drill cards to trace cockpit inputs and required pilot actions step by step.",
+      "Tap Key Term flashcards to reveal definitions and test your recall as you study.",
+    ],
+  },
+  {
+    id: "feature-study-time-vs-scores",
+    route: "/student/subject/POF_H",
+    sidebarHref: "/student/dashboard",
+    pageLabel: "Quick Checks & Scoring Rules",
+    title: "Counts Toward Study Time · Zero Impact on Overall Scores",
+    subtitle: "Experiment freely with Quick Checks and interactive labs",
+    description:
+      "Every unit includes built-in Quick Checks with instant explanations so you can verify understanding as you read — with zero pressure on your official exam average.",
+    howToUse: [
+      "Active time spent reading Study Overviews and using interactive modules IS automatically calculated into your logged Study Time.",
+      "Quick Checks, interactive labs, calculators, and scenario drills do NOT affect your Overall Score, subject mastery bars, or 75% SACAA clearance average.",
+      "Only graded Practice Mode, Weak Area Drill, and SACAA Timed Mock questions count toward your exam scores.",
+    ],
+  },
+  {
+    id: "feature-notes-and-next-steps",
+    route: "/student/subject/POF_H",
+    sidebarHref: "/student/dashboard",
+    pageLabel: "Notes & Practice Launch",
+    title: "Personal Study Notes & Next-Step Shortcuts",
+    subtitle: "Keep per-subject notes and transition smoothly into exam practice",
+    description:
+      "At the bottom of every Subject Study Overview you can save your own personal study notes, step to the next subject in sequence, or launch straight into Practice Mode or the RAG Ground Tutor.",
+    howToUse: [
+      "Jot down mnemonics, instructor briefings, or tricky formulas in the Personal Study Notes scratchpad — saved per subject.",
+      "Use the Previous / Next Subject buttons to progress smoothly through Steps 1 to 8.",
+      "Once a subject overview clicks, jump straight into Practice Mode or ask the RAG Ground Tutor any follow-up question.",
+    ],
+  },
+];
+
 export const ROLE_TOUR_STEPS: Record<UserRole, TourStep[]> = {
   STUDENT: [
     {
@@ -39,7 +128,7 @@ export const ROLE_TOUR_STEPS: Record<UserRole, TourStep[]> = {
       title: "Welcome to Rotorcraft Academy!",
       subtitle: "Your SACAA PPL(H) Ground School Study Roadmap",
       description:
-        "This quick guided tour will walk you through every page of your Student Portal so you know exactly how to follow the recommended study sequence, schedule target SACAA exam dates, and track your exam readiness.",
+        "This quick guided tour will walk you through every page of your Student Portal — including the new interactive Study Overviews, Practice Mode, Timed Mocks, and Readiness Analytics.",
       howToUse: [
         "Use the left sidebar at any time to switch between Study Overview, Practice Mode, Timed Mocks, Analytics, and your account.",
         "Monitor your remaining ground school pass days in the top-right badge and sidebar.",
@@ -56,9 +145,39 @@ export const ROLE_TOUR_STEPS: Record<UserRole, TourStep[]> = {
       description:
         "Your Study Overview lays out the recommended 1-to-8 SACAA PPL(H) syllabus order so each ground subject reinforces what you fly in the cockpit, alongside your target SACAA exam dates and study reminders.",
       howToUse: [
-        "Follow the numbered 1–8 syllabus path and click any subject to open its dedicated Subject Overview guide.",
+        "Follow the numbered 1–8 syllabus path and click any subject card (such as Step 01 · POF(H)) to open its interactive Subject Study Overview.",
         "Input your target SACAA exam dates (or let your ATO schedule them if you are enrolled through a flight school) to activate automatic 14-day study reminders.",
         "When you're ready to review past exam scores and attempt history, visit Readiness Analytics in the sidebar.",
+      ],
+    },
+    {
+      id: "student-subject-overview",
+      route: "/student/subject/POF_H",
+      sidebarHref: "/student/dashboard",
+      pageLabel: "Subject Study Overview",
+      title: "Curated Subject Study Overviews (POF(H) & More)",
+      subtitle: "Structured theory units, tables & flight-exercise links",
+      description:
+        "Inside each subject you'll find a curated ground school guide — starting with Helicopter Principles of Flight (POF_H) — organized into expandable units with operational flight examples, reference tables, and personal notes.",
+      howToUse: [
+        "Switch subjects anytime using the 01–08 Sequence Switcher Strip at the top of the page.",
+        "Expand or collapse units, search keywords, filter by 'Unreviewed Only', and click 'Mark Reviewed' to track your reading progress.",
+        "Use the Personal Study Notes scratchpad at the bottom to save your own per-subject revision notes.",
+      ],
+    },
+    {
+      id: "student-interactive-modules",
+      route: "/student/subject/POF_H",
+      sidebarHref: "/student/dashboard",
+      pageLabel: "Interactive Modules",
+      title: "Interactive Labs, Calculators & Quick Checks",
+      subtitle: "Counts toward Study Time · Zero impact on Overall Scores",
+      description:
+        "Study Overviews include hands-on interactive modules — Airflow/AOA & Power Curve Labs, Scenario Drills, Aviation Calculators, Key Term flashcards, and Quick Checks — so you can explore rotary-wing concepts risk-free.",
+      howToUse: [
+        "Adjust sliders, test presets (Hover, V_Y, Best Range, V_max), explore Scenario Drills, and answer unit Quick Checks for instant explanations.",
+        "Your active time in Study Overviews & interactive modules IS automatically calculated into your total Study Time.",
+        "Quick Checks and interactive module exercises do NOT affect your Overall Score or 75% SACAA exam readiness average.",
       ],
     },
     {
@@ -609,19 +728,148 @@ export class NewUserTourManager {
 
     // Immediately record permanently so closing the browser, navigating away, or signing in again never replays the tour.
     this.markTourSeenPermanently(user);
+    // Brand-new students already see the updated Study Overview & Interactive Modules in their onboarding tour
+    if (user.role === "STUDENT") {
+      this.markFeatureAlertSeenPermanently(user);
+    }
 
     window.dispatchEvent(new Event("rotorcraft_tour_state_changed"));
     return true;
   }
 
   /**
-   * Clears any in-flight login session state (both tour and beta notification, e.g. when signing out or dismissing).
+   * Clears any in-flight login session state (tour, beta notification, and feature tour).
    */
   public static clearSessionTour(): void {
     if (!this.isBrowser()) return;
     this.clearTourOnlySession();
     this.clearBetaNotificationSession();
+    this.clearFeatureTourOnlySession();
     window.dispatchEvent(new Event("rotorcraft_tour_state_changed"));
+  }
+
+  private static clearFeatureTourOnlySession(): void {
+    if (!this.isBrowser()) return;
+    try {
+      sessionStorage.removeItem(ACTIVE_FEATURE_TOUR_USER_KEY);
+      sessionStorage.removeItem(ACTIVE_FEATURE_TOUR_STEP_KEY);
+    } catch {
+      // Ignore
+    }
+  }
+
+  public static hasUserSeenFeatureAlert(user: UserProfile | null | undefined): boolean {
+    if (!user || !user.id) return true;
+    const byId = this.readRecord(SEEN_FEATURE_ALERT_USERS_KEY);
+    if (byId[user.id]) return true;
+    const cleanEmail = (user.email || "").trim().toLowerCase();
+    if (cleanEmail) {
+      const byEmail = this.readRecord(SEEN_FEATURE_ALERT_EMAILS_KEY);
+      if (byEmail[cleanEmail]) return true;
+    }
+    return false;
+  }
+
+  public static markFeatureAlertSeenPermanently(user: UserProfile | null | undefined): void {
+    if (!user || !user.id) return;
+    const now = new Date().toISOString();
+    const byId = this.readRecord(SEEN_FEATURE_ALERT_USERS_KEY);
+    byId[user.id] = now;
+    this.writeRecord(SEEN_FEATURE_ALERT_USERS_KEY, byId);
+    const cleanEmail = (user.email || "").trim().toLowerCase();
+    if (cleanEmail) {
+      const byEmail = this.readRecord(SEEN_FEATURE_ALERT_EMAILS_KEY);
+      byEmail[cleanEmail] = now;
+      this.writeRecord(SEEN_FEATURE_ALERT_EMAILS_KEY, byEmail);
+    }
+  }
+
+  /**
+   * Returns true for returning STUDENT users who have already logged in before
+   * (i.e. already completed/seen the onboarding tour, not currently in onboarding)
+   * and have not yet seen the Study Overview + Interactive Modules "New Feature Alert".
+   */
+  public static shouldShowFeatureAlert(
+    user: UserProfile | null | undefined,
+    portalRole?: UserRole
+  ): boolean {
+    if (!this.isBrowser() || !user || !user.id) return false;
+    if (user.role !== "STUDENT") return false;
+    if (portalRole && portalRole !== "STUDENT") return false;
+    if (user.status === "REVOKED" || user.status === "SUSPENDED") return false;
+    if (this.isTourActiveForUser(user, "STUDENT")) return false;
+    if (this.isFeatureTourActiveForUser(user, "STUDENT")) return false;
+    if (!this.hasUserSeenTour(user)) return false;
+    return !this.hasUserSeenFeatureAlert(user);
+  }
+
+  public static dismissFeatureAlert(user: UserProfile | null | undefined): void {
+    if (user) {
+      this.markFeatureAlertSeenPermanently(user);
+    }
+    window.dispatchEvent(new Event("rotorcraft_tour_state_changed"));
+  }
+
+  public static startFeatureTour(user: UserProfile | null | undefined): void {
+    if (!this.isBrowser() || !user || !user.id) return;
+    this.markFeatureAlertSeenPermanently(user);
+    try {
+      sessionStorage.setItem(ACTIVE_FEATURE_TOUR_USER_KEY, user.id);
+      sessionStorage.setItem(ACTIVE_FEATURE_TOUR_STEP_KEY, "0");
+    } catch {
+      // Ignore
+    }
+    window.dispatchEvent(new Event("rotorcraft_tour_state_changed"));
+  }
+
+  public static isFeatureTourActiveForUser(
+    user: UserProfile | null | undefined,
+    portalRole?: UserRole
+  ): boolean {
+    if (!this.isBrowser() || !user || !user.id) return false;
+    if (user.role !== "STUDENT") return false;
+    if (portalRole && portalRole !== "STUDENT") return false;
+    if (user.status === "REVOKED" || user.status === "SUSPENDED") return false;
+    try {
+      return sessionStorage.getItem(ACTIVE_FEATURE_TOUR_USER_KEY) === user.id;
+    } catch {
+      return false;
+    }
+  }
+
+  public static getFeatureTourStepIndex(userId: string): number {
+    if (!this.isBrowser()) return 0;
+    try {
+      if (sessionStorage.getItem(ACTIVE_FEATURE_TOUR_USER_KEY) !== userId) return 0;
+      const raw = sessionStorage.getItem(ACTIVE_FEATURE_TOUR_STEP_KEY);
+      const parsed = raw ? parseInt(raw, 10) : 0;
+      return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  public static setFeatureTourStepIndex(userId: string, stepIndex: number): void {
+    if (!this.isBrowser()) return;
+    try {
+      if (sessionStorage.getItem(ACTIVE_FEATURE_TOUR_USER_KEY) === userId) {
+        sessionStorage.setItem(ACTIVE_FEATURE_TOUR_STEP_KEY, String(Math.max(0, stepIndex)));
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  public static dismissFeatureTour(user: UserProfile | null | undefined): void {
+    if (user) {
+      this.markFeatureAlertSeenPermanently(user);
+    }
+    this.clearFeatureTourOnlySession();
+    window.dispatchEvent(new Event("rotorcraft_tour_state_changed"));
+  }
+
+  public static getFeatureTourSteps(): TourStep[] {
+    return STUDENT_NEW_FEATURE_TOUR_STEPS;
   }
 
   /**
