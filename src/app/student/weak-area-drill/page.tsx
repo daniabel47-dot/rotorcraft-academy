@@ -571,35 +571,33 @@ export default function WeakAreaDrillPage() {
             totalQuestions={drillQuestions.length}
           />
 
-          <div className="flex items-center justify-between pt-2">
+          <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 pt-2">
             <button
               onClick={() => setCurrentIndex((prev) => Math.max(0, prev - 1))}
               disabled={currentIndex === 0}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-xs font-bold text-slate-700 transition-colors shadow-xs"
+              className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 disabled:opacity-40 text-xs font-bold text-slate-700 dark:text-slate-200 transition-colors shadow-xs cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
               <span>Previous</span>
             </button>
 
-            <div className="flex items-center gap-2">
-              <button
-                onClick={handleRequestComplete}
-                title="Complete and grade this drill session"
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-sm bg-indigo-900 text-cyan-400 hover:bg-indigo-800 cursor-pointer shadow-glow ring-2 ring-cyan-400"
-              >
-                <Check className="w-4 h-4" />
-                <span>Submit & Grade Drill</span>
-              </button>
+            <button
+              onClick={handleNextQuestion}
+              disabled={currentIndex === drillQuestions.length - 1}
+              className="flex-1 sm:flex-none sm:order-3 flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 disabled:opacity-40 text-cyan-400 text-xs font-bold transition-colors shadow-xs cursor-pointer"
+            >
+              <span>Next</span>
+              <ChevronRight className="w-4 h-4" />
+            </button>
 
-              <button
-                onClick={handleNextQuestion}
-                disabled={currentIndex === drillQuestions.length - 1}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 disabled:opacity-40 text-cyan-400 text-xs font-bold transition-colors shadow-xs"
-              >
-                <span>Next</span>
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
+            <button
+              onClick={handleRequestComplete}
+              title="Complete and grade this drill session"
+              className="w-full sm:w-auto sm:order-2 flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm bg-indigo-900 text-cyan-400 hover:bg-indigo-800 cursor-pointer shadow-glow ring-2 ring-cyan-400"
+            >
+              <Check className="w-4 h-4" />
+              <span>Submit &amp; Grade Drill</span>
+            </button>
           </div>
         </div>
       )}

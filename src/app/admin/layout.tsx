@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { AdminSidebar } from "@/components/navigation/AdminSidebar";
 import { AdminNotificationBell } from "@/components/navigation/AdminNotificationBell";
 import { SidebarManager } from "@/lib/sidebarManager";
@@ -36,6 +36,8 @@ export default function AdminLayout({
   children: React.ReactNode;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const isFullBleedChat = pathname === "/admin/support-chat";
   const [isAuthorized, setIsAuthorized] = useState(false);
   const [storageHealth, setStorageHealth] = useState<StorageHealthStatus | null>(null);
 
@@ -106,13 +108,13 @@ export default function AdminLayout({
   }
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex bg-canvas">
+    <div className="h-[100dvh] w-screen overflow-hidden flex bg-canvas">
       {/* Pinned Left Navigation */}
       <AdminSidebar />
 
       {/* Main Admin Canvas with independent scroll */}
-      <div className="flex-1 flex flex-col min-w-0 h-screen max-h-screen overflow-hidden">
-        <header className="flex-shrink-0 h-14 border-b border-canvas-border dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm px-4 sm:px-6 flex items-center justify-between z-20">
+      <div className="flex-1 flex flex-col min-w-0 h-[100dvh] max-h-[100dvh] overflow-hidden">
+        <header className="flex-shrink-0 h-14 border-b border-canvas-border dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm px-4 sm:px-6 flex items-center justify-between gap-2 z-20">
           <div className="flex items-center gap-2.5 text-xs min-w-0">
             {/* Mobile Hamburger Menu Toggle Button */}
             <button
@@ -127,7 +129,7 @@ export default function AdminLayout({
             <span className="text-slate-300 dark:text-slate-600 hidden sm:inline">/</span>
             <span className="font-mono text-indigo-900 dark:text-cyan-400 font-bold truncate">Rotorcraft Academy Operations</span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
             <span
               title={storageHealth?.recommendation || storageHealth?.providerLabel || "Universal Server Persistence"}
               className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold font-mono ${
@@ -149,8 +151,8 @@ export default function AdminLayout({
           </div>
         </header>
 
-        {storageHealth?.warning && (
-          <div className="flex-shrink-0 bg-amber-500/15 dark:bg-amber-950/60 border-b border-amber-400/50 px-6 py-2.5 flex items-center gap-2.5 text-xs text-amber-950 dark:text-amber-200">
+        {storageHealth?.warning && !isFullBleedChat && (
+          <div className="flex-shrink-0 bg-amber-500/15 dark:bg-amber-950/60 border-b border-amber-400/50 px-4 sm:px-6 py-2.5 flex items-center gap-2.5 text-xs text-amber-950 dark:text-amber-200">
             <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
             <span>
               <strong>
@@ -163,8 +165,14 @@ export default function AdminLayout({
           </div>
         )}
 
-        <main className="flex-1 overflow-y-auto min-h-0 p-4 sm:p-6 lg:p-8">
-          <div className="max-w-7xl w-full mx-auto">
+        <main
+          className={
+            isFullBleedChat
+              ? "flex-1 min-h-0 overflow-hidden p-0 md:p-4"
+              : "flex-1 overflow-y-auto min-h-0 p-4 pb-20 sm:p-6 lg:p-8"
+          }
+        >
+          <div className={isFullBleedChat ? "h-full w-full max-w-7xl mx-auto" : "max-w-7xl w-full mx-auto"}>
             {children}
           </div>
         </main>

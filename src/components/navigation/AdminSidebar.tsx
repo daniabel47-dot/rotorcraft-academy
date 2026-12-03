@@ -24,7 +24,8 @@ import {
   X,
   LogOut,
   User,
-  Headphones
+  Headphones,
+  Ticket
 } from "lucide-react";
 
 export function AdminSidebar() {
@@ -36,7 +37,8 @@ export function AdminSidebar() {
   const [usersCount, setUsersCount] = useState(1);
   const [schoolsCount, setSchoolsCount] = useState(0);
   const [pendingFlagsCount, setPendingFlagsCount] = useState(0);
-  const [supportAlertCount, setSupportAlertCount] = useState(0);
+  const [unreadChatsCount, setUnreadChatsCount] = useState(0);
+  const [activeTicketsCount, setActiveTicketsCount] = useState(0);
   const [activeAdmin, setActiveAdmin] = useState(() => UserManager.getActiveAdminUser());
 
   useEffect(() => {
@@ -71,14 +73,23 @@ export function AdminSidebar() {
       const current = UserManager.getCurrentUser() || UserManager.getActiveAdminUser();
       const admin = current?.id ? UserManager.getUserById(current.id) || current : current;
       const st = SupportChatManager.getCachedState();
-      const unreadChats = UserManager.canAccessLiveChat(admin)
+      const canChat = UserManager.canAccessLiveChat(admin);
+      const unreadThreads = canChat
         ? st.threads.filter((t) => t.unreadForAdmin).length
         : 0;
-      const openDaniIssues = SupportChatManager.isDaniAbel(admin)
-        ? st.issues.filter((i) => i.status === "OPEN").length
+      const relevantNotifs = SupportChatManager.getNotificationsForActor(st, admin);
+      const unreadChatNotifs = admin?.id
+        ? relevantNotifs.filter(
+            (n) =>
+              !n.readByIds.includes(admin.id) &&
+              n.type !== "SYSTEM_ISSUE_CREATED" &&
+              n.type !== "SYSTEM_ISSUE_DAILY_REMINDER"
+          ).length
         : 0;
-      const unreadNotifs = SupportChatManager.getUnreadNotificationCount(st, admin);
-      setSupportAlertCount(Math.max(unreadChats + openDaniIssues, unreadNotifs));
+      const openTickets = st.issues.filter((i) => i.status !== "RESOLVED").length;
+
+      setUnreadChatsCount(canChat ? Math.max(unreadThreads, unreadChatNotifs) : 0);
+      setActiveTicketsCount(openTickets);
     };
     const handleStorage = (e: StorageEvent) => {
       if (!e.key || e.key === SUPPORT_CHAT_CACHE_KEY) {
@@ -141,6 +152,7 @@ export function AdminSidebar() {
   };
 
   const hasChatAccess = UserManager.canAccessLiveChat(activeAdmin);
+  const isDani = SupportChatManager.isDaniAbel(activeAdmin);
 
   const navItems = [
     { name: "Admin Dashboard", href: "/admin/dashboard", icon: ShieldCheck },
@@ -152,15 +164,30 @@ export function AdminSidebar() {
       icon: Headphones,
       badge: !hasChatAccess
         ? "Off"
-        : supportAlertCount > 0
-        ? `${supportAlertCount} New`
+        : unreadChatsCount > 0
+        ? `${unreadChatsCount} New`
         : "Live",
       badgeColor:
-        hasChatAccess && supportAlertCount > 0
+        hasChatAccess && unreadChatsCount > 0
           ? "bg-rose-600 text-white font-bold animate-pulse"
           : undefined,
-      hasFlag: hasChatAccess && supportAlertCount > 0,
+      hasFlag: hasChatAccess && unreadChatsCount > 0,
     },
+    ...(isDani || hasChatAccess
+      ? [
+          {
+            name: "Ticket Management",
+            href: "/admin/tickets",
+            icon: Ticket,
+            badge: activeTicketsCount > 0 ? `${activeTicketsCount} Open` : "Clear",
+            badgeColor:
+              activeTicketsCount > 0
+                ? "bg-amber-500 text-indigo-950 font-bold"
+                : undefined,
+            hasFlag: isDani && activeTicketsCount > 0,
+          },
+        ]
+      : []),
     { 
       name: "Question Bank (CRUD)", 
       href: "/admin/questions", 
@@ -186,7 +213,7 @@ export function AdminSidebar() {
       )}
 
       <aside 
-        className={`fixed inset-y-0 left-0 z-50 md:static md:z-30 h-screen max-h-screen bg-indigo-900 text-slate-200 flex flex-col border-r border-indigo-950 select-none overflow-hidden transition-all duration-300 ease-in-out ${
+        className={`fixed inset-y-0 left-0 z-50 md:static md:z-30 h-[100dvh] max-h-[100dvh] bg-indigo-900 text-slate-200 flex flex-col border-r border-indigo-950 select-none overflow-hidden transition-all duration-300 ease-in-out ${
           isMobileOpen ? "translate-x-0 w-64 shadow-2xl" : "-translate-x-full md:translate-x-0"
         } ${
           isCollapsed ? "md:w-20" : "md:w-64"

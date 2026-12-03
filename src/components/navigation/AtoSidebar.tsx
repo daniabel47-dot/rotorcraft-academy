@@ -92,7 +92,7 @@ export function AtoSidebar() {
       )}
 
       <aside 
-        className={`fixed inset-y-0 left-0 z-50 md:static md:z-30 h-screen max-h-screen bg-indigo-900 text-slate-200 flex flex-col border-r border-indigo-950 select-none overflow-hidden transition-all duration-300 ease-in-out ${
+        className={`fixed inset-y-0 left-0 z-50 md:static md:z-30 h-[100dvh] max-h-[100dvh] bg-indigo-900 text-slate-200 flex flex-col border-r border-indigo-950 select-none overflow-hidden transition-all duration-300 ease-in-out ${
           isMobileOpen ? "translate-x-0 w-64 shadow-2xl" : "-translate-x-full md:translate-x-0"
         } ${
           isCollapsed ? "md:w-20" : "md:w-64"

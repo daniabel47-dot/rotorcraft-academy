@@ -222,7 +222,7 @@ export function AdminNotificationBell() {
 
       {/* Dropdown Menu */}
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border border-canvas-border dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl z-50 overflow-hidden animate-fadeIn">
+        <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 w-auto sm:w-96 rounded-2xl border border-canvas-border dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl z-50 overflow-hidden animate-fadeIn">
           {/* Header Tabs */}
           <div className="p-3 border-b border-canvas-border dark:border-slate-800 bg-slate-50/90 dark:bg-slate-850 flex items-center gap-1.5">
             <button
@@ -783,7 +783,7 @@ export function AdminNotificationBell() {
                     const isReminder24h = sn.type === "UNOPENED_24H_REMINDER";
                     const isUnread = Boolean(currentActorId && !sn.readByIds.includes(currentActorId));
                     const targetHref = isIssue
-                      ? "/admin/support-chat?tab=issues"
+                      ? "/admin/tickets"
                       : sn.chatId
                       ? `/admin/support-chat?chatId=${encodeURIComponent(sn.chatId)}`
                       : "/admin/support-chat";

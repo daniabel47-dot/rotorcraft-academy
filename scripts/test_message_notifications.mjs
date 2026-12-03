@@ -416,7 +416,7 @@ const sampleState = {
 // 4. Verify alert extraction per role
 const daniAlerts = extractIncomingMessageAlerts(sampleState, daniAdmin);
 assert.equal(daniAlerts.length, 3, "Dani should see NEW_USER_MESSAGE + SYSTEM_ISSUE_CREATED + fallback thread alert");
-assert.ok(daniAlerts.some((a) => a.id === "snotif_dani_issue_1" && a.soundVariant === "URGENT" && a.targetUrl === "/admin/support-chat?tab=issues"));
+assert.ok(daniAlerts.some((a) => a.id === "snotif_dani_issue_1" && a.soundVariant === "URGENT" && a.targetUrl === "/admin/tickets"));
 assert.ok(daniAlerts.some((a) => a.id === "snotif_user_msg_1" && a.soundVariant === "MESSAGE" && a.openWidget === false));
 assert.ok(daniAlerts.some((a) => a.id.startsWith("thread_admin_chat_usr_fallback_02_")));
 assert.ok(!daniAlerts.some((a) => a.id === "snotif_already_read"), "Read notifications must not trigger alerts");

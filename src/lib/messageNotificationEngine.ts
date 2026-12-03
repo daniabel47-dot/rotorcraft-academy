@@ -122,7 +122,7 @@ export function extractIncomingMessageAlerts(
     const openWidget = isChatAdmin ? false : canUseWidget;
     const targetUrl = isChatAdmin
       ? isIssue
-        ? "/admin/support-chat?tab=issues"
+        ? "/admin/tickets"
         : notif.chatId
         ? `/admin/support-chat?chatId=${encodeURIComponent(notif.chatId)}`
         : "/admin/support-chat"

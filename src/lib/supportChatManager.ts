@@ -4,6 +4,7 @@ import {
   SupportNotificationItem,
   SystemIssueCard,
   SystemIssuePriority,
+  SystemIssueStatus,
   UserProfile,
 } from "@/types";
 import {
@@ -414,6 +415,22 @@ export class SupportChatManager {
       createdByAdminName: params.createdByAdmin.name,
       createdByAdminEmail: params.createdByAdmin.email,
       chatId: params.chatId,
+    });
+  }
+
+  public static async updateSystemIssueStatus(params: {
+    issueId: string;
+    status: SystemIssueStatus;
+    actor: UserProfile;
+    statusNote?: string;
+  }): Promise<SupportChatState> {
+    return this.postAction({
+      action: "UPDATE_ISSUE_STATUS",
+      issueId: params.issueId,
+      status: params.status,
+      updatedByName: params.actor.name,
+      updatedByEmail: params.actor.email,
+      statusNote: params.statusNote || "",
     });
   }
 

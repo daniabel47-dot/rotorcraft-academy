@@ -1288,8 +1288,8 @@ function PracticeModeContent() {
               <span>Previous Question</span>
             </button>
 
-            <div className="flex items-center gap-3">
-              <div className="text-xs font-mono font-semibold text-slate-500 dark:text-slate-400">
+            <div className="w-full sm:w-auto flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-3">
+              <div className="text-xs font-mono font-semibold text-slate-500 dark:text-slate-400 text-center">
                 {activeTierMeta.shortLabel} • Q {currentIndex + 1} / {filteredQuestions.length} •{" "}
                 {answeredCount} Answered
               </div>
@@ -1298,10 +1298,10 @@ function PracticeModeContent() {
               <button
                 onClick={handleRequestFinishPracticeTest}
                 title="Submit and grade this practice session"
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-sm bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-glow ring-2 ring-emerald-400"
+                className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl text-xs font-bold transition-all shadow-sm bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-glow ring-2 ring-emerald-400"
               >
                 <Check className="w-4 h-4" />
-                <span>Submit & Grade Test</span>
+                <span>Submit &amp; Grade Test</span>
               </button>
             </div>
 

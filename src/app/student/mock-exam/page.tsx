@@ -473,12 +473,12 @@ function MockExamContent() {
   return (
     <div className="space-y-6 animate-fadeIn pb-12">
       {/* Active Exam Sticky Header Bar */}
-      <div className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-2xl border border-canvas-border p-4 shadow-sm flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <span className="font-mono text-xs font-bold px-2.5 py-1 rounded bg-indigo-900 text-cyan-400">
+      <div className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-2xl border border-canvas-border p-3.5 sm:p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="font-mono text-xs font-bold px-2.5 py-1 rounded bg-indigo-900 text-cyan-400 flex-shrink-0">
             {activeSubjectObj.code}
           </span>
-          <div>
+          <div className="min-w-0">
             <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
               {activeSubjectObj.name}
             </h2>
@@ -488,7 +488,7 @@ function MockExamContent() {
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 sm:gap-3 flex-shrink-0">
           {/* Strict Timer with Auto-Submit Callback */}
           {!reviewMode && !examSubmitted && (
             <ExamTimer
@@ -503,9 +503,9 @@ function MockExamContent() {
             <button
               onClick={handleRequestSubmitExam}
               title="Submit and grade this examination"
-              className="px-4 py-2 rounded-lg font-bold text-xs shadow-sm transition-colors bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-glow ring-2 ring-emerald-400"
+              className="px-3.5 sm:px-4 py-2 rounded-lg font-bold text-xs shadow-sm transition-colors bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-glow ring-2 ring-emerald-400 whitespace-nowrap"
             >
-              Submit & Grade Exam
+              Submit &amp; Grade Exam
             </button>
           )}
 
@@ -609,37 +609,35 @@ function MockExamContent() {
           )}
 
           {/* Navigation Controls */}
-          <div className="flex items-center justify-between pt-2">
+          <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 pt-2">
             <button
               onClick={() => setCurrentIndex((prev) => Math.max(0, prev - 1))}
               disabled={currentIndex === 0}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 disabled:opacity-40 text-xs font-bold text-slate-700 dark:text-slate-200 transition-colors shadow-xs cursor-pointer"
+              className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 disabled:opacity-40 text-xs font-bold text-slate-700 dark:text-slate-200 transition-colors shadow-xs cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
               <span>Previous</span>
             </button>
 
-            <div className="flex items-center gap-2">
-              {!reviewMode && !examSubmitted && (
-                <button
-                  onClick={handleRequestSubmitExam}
-                  title="Submit and grade this examination"
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-sm bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-glow ring-2 ring-emerald-400"
-                >
-                  <Check className="w-4 h-4" />
-                  <span>Submit & Grade Exam</span>
-                </button>
-              )}
+            <button
+              onClick={() => setCurrentIndex((prev) => Math.min(examQuestions.length - 1, prev + 1))}
+              disabled={currentIndex === examQuestions.length - 1}
+              className="flex-1 sm:flex-none sm:order-3 flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 disabled:opacity-40 text-cyan-400 text-xs font-bold transition-colors shadow-xs cursor-pointer"
+            >
+              <span>Next</span>
+              <ChevronRight className="w-4 h-4" />
+            </button>
 
+            {!reviewMode && !examSubmitted && (
               <button
-                onClick={() => setCurrentIndex((prev) => Math.min(examQuestions.length - 1, prev + 1))}
-                disabled={currentIndex === examQuestions.length - 1}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 disabled:opacity-40 text-cyan-400 text-xs font-bold transition-colors shadow-xs cursor-pointer"
+                onClick={handleRequestSubmitExam}
+                title="Submit and grade this examination"
+                className="w-full sm:w-auto sm:order-2 flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-glow ring-2 ring-emerald-400"
               >
-                <span>Next</span>
-                <ChevronRight className="w-4 h-4" />
+                <Check className="w-4 h-4" />
+                <span>Submit &amp; Grade Exam</span>
               </button>
-            </div>
+            )}
           </div>
         </div>
 

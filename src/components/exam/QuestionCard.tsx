@@ -61,10 +61,10 @@ export function QuestionCard({
   const isCorrect = selectedOption?.is_correct ?? false;
 
   return (
-    <div className="bg-canvas-pure rounded-xl border border-canvas-border shadow-card p-6 relative">
+    <div className="bg-canvas-pure rounded-xl border border-canvas-border shadow-card p-4 sm:p-6 relative">
       {/* Top Meta Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-5 border-b border-canvas-border text-xs">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="font-mono font-bold text-xs px-2.5 py-1 rounded bg-indigo-900 text-cyan-400">
             Q {questionNumber} / {totalQuestions}
           </span>
@@ -77,7 +77,7 @@ export function QuestionCard({
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Mark for Review / Flag Question Button */}
           {onToggleFlag && (
             <button

@@ -33,22 +33,22 @@ export function Navbar() {
 
   return (
     <nav className="sticky top-0 z-40 w-full border-b border-canvas-border bg-canvas-pure/95 backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 sm:px-6 py-3">
         {/* Brand */}
-        <Link href={LOGIN_ONLY_PUBLIC_MODE ? "/login" : "/"} className="flex items-center gap-2.5 group">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-900 text-cyan-400 shadow-sm transition-transform group-hover:scale-105">
+        <Link href={LOGIN_ONLY_PUBLIC_MODE ? "/login" : "/"} className="flex items-center gap-2 sm:gap-2.5 group min-w-0">
+          <div className="flex h-9 w-9 sm:h-10 sm:w-10 flex-shrink-0 items-center justify-center rounded-xl bg-indigo-900 text-cyan-400 shadow-sm transition-transform group-hover:scale-105">
             <RotateCw className="h-5 w-5 animate-[spin_8s_linear_infinite]" />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="font-sans text-lg font-bold tracking-tight text-indigo-900">
+              <span className="font-sans text-sm sm:text-lg font-bold tracking-tight text-indigo-900 truncate">
                 ROTORCRAFT<span className="text-cyan-500 font-extrabold ml-1">ACADEMY</span>
               </span>
-              <span className="rounded bg-indigo-900/10 px-1.5 py-0.5 text-[10px] font-bold text-indigo-900 font-mono">
+              <span className="hidden xs:inline-block sm:inline-block rounded bg-indigo-900/10 px-1.5 py-0.5 text-[10px] font-bold text-indigo-900 font-mono flex-shrink-0">
                 PPL(H)
               </span>
             </div>
-            <p className="text-[10px] font-medium tracking-wide text-canvas-muted uppercase">
+            <p className="text-[9px] sm:text-[10px] font-medium tracking-wide text-canvas-muted uppercase truncate">
               SACAA Ground School Specialist
             </p>
           </div>

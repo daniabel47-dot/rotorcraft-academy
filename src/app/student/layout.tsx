@@ -89,15 +89,15 @@ export default function StudentLayout({
   );
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex bg-canvas">
+    <div className="h-[100dvh] w-screen overflow-hidden flex bg-canvas">
       {/* Pinned Left Sidebar with its own internal scroll */}
       <StudentSidebar />
 
       {/* Main Content Area: Independent Vertical Scroll */}
-      <div className="flex-1 flex flex-col min-w-0 h-screen max-h-screen overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 h-[100dvh] max-h-[100dvh] overflow-hidden">
         {/* Pinned Top Utility Header */}
-        <header className="flex-shrink-0 h-14 border-b border-canvas-border bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm px-4 sm:px-6 flex items-center justify-between z-20">
-          <div className="flex items-center gap-2.5 text-xs min-w-0">
+        <header className="flex-shrink-0 h-14 border-b border-canvas-border bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm px-3 sm:px-6 flex items-center justify-between gap-2 z-20">
+          <div className="flex items-center gap-2 text-xs min-w-0">
             {/* Mobile Hamburger Menu Toggle Button */}
             <button
               type="button"
@@ -111,16 +111,22 @@ export default function StudentLayout({
             <span className="text-slate-300 hidden sm:inline">/</span>
             <span className="font-mono text-indigo-900 dark:text-cyan-400 font-bold truncate">SACAA PPL(H) Ground School</span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 flex-shrink-0">
             {isRevoked ? (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-400 border border-red-300 dark:border-red-800 text-[11px] font-bold">
-                <Ban className="w-3.5 h-3.5 text-red-600" />
-                Access Revoked
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-400 border border-red-300 dark:border-red-800 text-[11px] font-bold whitespace-nowrap">
+                <Ban className="w-3.5 h-3.5 text-red-600 flex-shrink-0" />
+                <span className="hidden sm:inline">Access Revoked</span>
+                <span className="sm:hidden">Revoked</span>
               </span>
             ) : isPaused ? (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-300 dark:border-amber-700 text-[11px] font-bold">
-                <PauseCircle className="w-3.5 h-3.5 text-amber-600" />
-                {daysRemaining <= 0 ? "Pass Expired (0 Days Remaining)" : "Pass Paused (On Hold)"}
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-300 dark:border-amber-700 text-[11px] font-bold whitespace-nowrap">
+                <PauseCircle className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
+                <span className="hidden sm:inline">
+                  {daysRemaining <= 0 ? "Pass Expired (0 Days Remaining)" : "Pass Paused (On Hold)"}
+                </span>
+                <span className="sm:hidden">
+                  {daysRemaining <= 0 ? "Expired" : "Paused"}
+                </span>
               </span>
             ) : isExpiringSoon ? (
               <button
@@ -129,13 +135,18 @@ export default function StudentLayout({
                   setContactAtoMode("REQUEST");
                   setIsContactAtoOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 text-[11px] font-bold animate-pulse hover:bg-amber-100 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 text-[11px] font-bold animate-pulse hover:bg-amber-100 transition-colors cursor-pointer whitespace-nowrap"
               >
-                <Clock className="w-3.5 h-3.5 text-amber-600" />
-                <span>Pass Expiring: {daysRemaining} {daysRemaining === 1 ? "Day" : "Days"} Left • Contact your ATO for additional days</span>
+                <Clock className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
+                <span className="hidden md:inline">
+                  Pass Expiring: {daysRemaining} {daysRemaining === 1 ? "Day" : "Days"} Left • Contact your ATO for additional days
+                </span>
+                <span className="md:hidden">
+                  {daysRemaining}d Left
+                </span>
               </button>
             ) : (
-              <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold">
+              <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold whitespace-nowrap">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                 Pass Active ({daysRemaining} Days Remaining)
               </span>
@@ -145,12 +156,12 @@ export default function StudentLayout({
 
         {/* 10-Days to Expiry Alert Banner: Prompts Cadet to Contact ATO */}
         {isExpiringSoon && (
-          <div className="flex-shrink-0 bg-amber-500/15 dark:bg-amber-950/50 border-b border-amber-500/30 px-6 py-2.5 flex items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200 animate-fadeIn">
-            <div className="flex items-center gap-3 min-w-0">
-              <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0 animate-pulse" />
-              <div className="truncate">
+          <div className="flex-shrink-0 bg-amber-500/15 dark:bg-amber-950/50 border-b border-amber-500/30 px-4 sm:px-6 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-amber-900 dark:text-amber-200 animate-fadeIn">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+              <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0 animate-pulse mt-0.5 sm:mt-0" />
+              <div className="min-w-0 leading-snug">
                 <span className="font-bold">Pass Expiring Soon: </span>
-                <span>You have {daysRemaining} {daysRemaining === 1 ? "day" : "days"} remaining on your ground school pass. </span>
+                <span>You have {daysRemaining} {daysRemaining === 1 ? "day" : "days"} remaining. </span>
                 <button
                   type="button"
                   onClick={() => {
@@ -159,19 +170,18 @@ export default function StudentLayout({
                   }}
                   className="font-semibold underline hover:text-amber-700 cursor-pointer"
                 >
-                  Contact your ATO for additional days
-                </button>{" "}
-                before expiry to ensure uninterrupted access.
+                  Contact your ATO
+                </button>
               </div>
             </div>
-            <div className="flex items-center gap-2 flex-shrink-0">
+            <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
               <button
                 type="button"
                 onClick={() => {
                   setContactAtoMode("REQUEST");
                   setIsContactAtoOpen(true);
                 }}
-                className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] transition-colors cursor-pointer shadow-xs"
+                className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] transition-colors cursor-pointer shadow-xs"
               >
                 Contact ATO
               </button>
@@ -181,7 +191,7 @@ export default function StudentLayout({
                   setContactAtoMode("SELF_CHECKOUT");
                   setIsContactAtoOpen(true);
                 }}
-                className="px-3 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-[11px] transition-colors cursor-pointer shadow-xs"
+                className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-[11px] transition-colors cursor-pointer shadow-xs"
               >
                 Extend License
               </button>
@@ -191,29 +201,29 @@ export default function StudentLayout({
 
         {/* Global Access Notification Banners (When account is paused or revoked by administrator) */}
         {isPaused && (
-          <div className="flex-shrink-0 bg-amber-500/15 dark:bg-amber-950/50 border-b border-amber-500/30 px-6 py-2.5 flex items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200 animate-fadeIn">
-            <div className="flex items-center gap-3 min-w-0">
-              <PauseCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
-              <div className="truncate">
+          <div className="flex-shrink-0 bg-amber-500/15 dark:bg-amber-950/50 border-b border-amber-500/30 px-4 sm:px-6 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-amber-900 dark:text-amber-200 animate-fadeIn">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+              <PauseCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5 sm:mt-0" />
+              <div className="min-w-0 leading-snug">
                 <span className="font-bold">Account Access Paused: </span>
                 {daysRemaining <= 0 ? (
-                  <span>Your pass has expired (0 days remaining). Automatically paused. Contact your ATO for additional days to restore access.</span>
+                  <span>Your pass has expired (0 days remaining). Contact your ATO for additional days.</span>
                 ) : (
                   <span>
-                    Your ground school exam and tutoring access is temporarily on hold.{" "}
+                    Your study access is temporarily on hold.{" "}
                     {profile.statusReason && <span className="italic font-medium">Reason: &quot;{profile.statusReason}&quot;</span>}
                   </span>
                 )}
               </div>
             </div>
-            <div className="flex items-center gap-2 flex-shrink-0">
+            <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
               <button
                 type="button"
                 onClick={() => {
                   setContactAtoMode("REQUEST");
                   setIsContactAtoOpen(true);
                 }}
-                className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] transition-colors cursor-pointer shadow-xs"
+                className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] transition-colors cursor-pointer shadow-xs"
               >
                 Contact ATO
               </button>
@@ -223,35 +233,37 @@ export default function StudentLayout({
                   setContactAtoMode("SELF_CHECKOUT");
                   setIsContactAtoOpen(true);
                 }}
-                className="px-3 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-[11px] transition-colors cursor-pointer shadow-xs"
+                className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-[11px] transition-colors cursor-pointer shadow-xs"
               >
                 Extend License
               </button>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-200 dark:bg-amber-900 text-amber-800 dark:text-amber-300 font-bold">
-                {daysRemaining <= 0 ? "EXPIRED (0 DAYS)" : "PAUSED"}
+                {daysRemaining <= 0 ? "EXPIRED" : "PAUSED"}
               </span>
             </div>
           </div>
         )}
 
         {isRevoked && (
-          <div className="flex-shrink-0 bg-red-500/15 dark:bg-red-950/50 border-b border-red-500/30 px-6 py-2.5 flex items-center gap-3 text-xs text-red-900 dark:text-red-200 animate-fadeIn">
-            <ShieldAlert className="w-4 h-4 text-red-600 dark:text-red-400 flex-shrink-0" />
-            <div className="flex-1">
-              <span className="font-bold">Access Revoked: </span>
-              <span>Your candidate ground school credentials have been revoked by flight administration / ATO. </span>
-              {profile.statusReason && (
-                <span className="italic font-medium">Reason: &quot;{profile.statusReason}&quot;</span>
-              )}
+          <div className="flex-shrink-0 bg-red-500/15 dark:bg-red-950/50 border-b border-red-500/30 px-4 sm:px-6 py-2.5 flex flex-col sm:flex-row sm:items-center gap-2.5 text-xs text-red-900 dark:text-red-200 animate-fadeIn">
+            <div className="flex items-start sm:items-center gap-2.5 flex-1 min-w-0">
+              <ShieldAlert className="w-4 h-4 text-red-600 dark:text-red-400 flex-shrink-0 mt-0.5 sm:mt-0" />
+              <div className="min-w-0">
+                <span className="font-bold">Access Revoked: </span>
+                <span>Your candidate ground school credentials have been revoked by flight administration / ATO. </span>
+                {profile.statusReason && (
+                  <span className="italic font-medium">Reason: &quot;{profile.statusReason}&quot;</span>
+                )}
+              </div>
             </div>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-red-600 text-white font-bold">
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-red-600 text-white font-bold self-start sm:self-center flex-shrink-0">
               ACCESS REVOKED
             </span>
           </div>
         )}
 
         {/* Independent Scrollable Main Viewport */}
-        <main className="flex-1 overflow-y-auto min-h-0 p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 overflow-y-auto min-h-0 p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8 lg:pb-12">
           <div className="max-w-7xl w-full mx-auto">
             {isRevoked ? (
               <RevokedAccessLockout user={profile} role="STUDENT" />

@@ -359,12 +359,23 @@ export interface SupportChatThread {
 
 export type SystemIssuePriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 
+export type SystemIssueStatus =
+  | 'OPEN'
+  | 'IN_PROGRESS'
+  | 'BLOCKED'
+  | 'WAITING_ON_USER'
+  | 'RESOLVED';
+
 export interface SystemIssueCard {
   id: string;
   title: string;
   description: string;
   priority: SystemIssuePriority;
-  status: 'OPEN' | 'RESOLVED';
+  status: SystemIssueStatus;
+  statusNote?: string;
+  statusUpdatedAt?: string;
+  statusUpdatedByName?: string;
+  statusUpdatedByEmail?: string;
   submittedByUserId?: string;
   submittedByUserName: string;
   submittedByUserEmail: string;

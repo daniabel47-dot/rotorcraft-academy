@@ -31,6 +31,10 @@ import {
   Volume2,
   VolumeX,
   Ticket,
+  ArrowLeft,
+  CheckCheck,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 
 interface LiveSupportChatWidgetProps {
@@ -58,6 +62,7 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [devicePermission, setDevicePermission] = useState<DeviceNotificationPermission>("default");
+  const [ticketsExpanded, setTicketsExpanded] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const lastUserMarkKeyRef = useRef<string>("");
@@ -322,35 +327,67 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
     }
   };
 
+  const formatDayLabel = (iso: string) => {
+    try {
+      const d = new Date(iso);
+      const now = new Date();
+      if (d.toDateString() === now.toDateString()) return "Today";
+      const yesterday = new Date(now);
+      yesterday.setDate(now.getDate() - 1);
+      if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
+      return d.toLocaleDateString("en-ZA", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+      });
+    } catch {
+      return "";
+    }
+  };
+
   if (!shouldRender) return null;
 
   return (
-    <div className="fixed bottom-5 right-5 z-[60] flex flex-col items-end gap-2.5">
-      {/* Open Live Chat Window */}
+    <>
+      {/* Open Live Chat Window: Full-screen WhatsApp/Instagram view on mobile, sleek floating card on sm+ */}
       {isOpen && (
-        <div className="w-[360px] sm:w-[390px] max-w-[calc(100vw-2rem)] h-[520px] max-h-[calc(100vh-6rem)] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl flex flex-col overflow-hidden animate-fadeIn">
+        <div className="fixed inset-0 sm:inset-auto sm:bottom-20 sm:right-5 z-[80] w-full h-[100dvh] sm:w-[390px] sm:h-[580px] sm:max-h-[calc(100dvh-6.5rem)] bg-slate-100 dark:bg-slate-950 sm:rounded-2xl sm:border sm:border-slate-200 sm:dark:border-slate-700 sm:shadow-2xl flex flex-col overflow-hidden animate-fadeIn">
           {/* Header */}
-          <div className="bg-indigo-950 text-white px-4 py-3.5 flex items-center justify-between gap-2 flex-shrink-0">
+          <div className="bg-indigo-950 text-white px-3 sm:px-4 py-3 flex items-center justify-between gap-2 flex-shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center flex-shrink-0">
-                <Headphones className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-sm truncate">Live Customer Support</span>
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse flex-shrink-0" />
+              {/* Mobile Back / Close */}
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                className="sm:hidden p-1.5 -ml-1 rounded-full text-slate-200 hover:bg-indigo-900 cursor-pointer flex-shrink-0"
+                aria-label="Close Support Chat"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+
+              <div className="relative flex-shrink-0">
+                <div className="w-9 h-9 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center">
+                  <Headphones className="w-4 h-4" />
                 </div>
-                <p className="text-[11px] text-cyan-300/90 truncate">
-                  Direct App Support • Live Team Inbox
+                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-indigo-950" />
+              </div>
+
+              <div className="min-w-0">
+                <div className="font-bold text-sm truncate leading-tight">
+                  Customer Support
+                </div>
+                <p className="text-[11px] text-emerald-300/90 truncate">
+                  Online • Live Support Team
                 </p>
               </div>
             </div>
+
             <div className="flex items-center gap-1 flex-shrink-0">
               <button
                 type="button"
                 onClick={handleToggleSound}
-                className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-indigo-900 transition-colors cursor-pointer"
-                title={soundEnabled ? "Notification Sound: ON (Click to mute)" : "Notification Sound: MUTED (Click to enable)"}
+                className="p-2 rounded-full text-slate-300 hover:text-white hover:bg-indigo-900 transition-colors cursor-pointer"
+                title={soundEnabled ? "Mute notification sound" : "Enable notification sound"}
               >
                 {soundEnabled ? (
                   <Volume2 className="w-4 h-4 text-cyan-300" />
@@ -368,7 +405,7 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
                       handleRequestDeviceAlerts();
                     }
                   }}
-                  className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                  className={`p-2 rounded-full transition-colors cursor-pointer ${
                     devicePermission === "granted"
                       ? "text-emerald-400 hover:bg-indigo-900"
                       : devicePermission === "denied"
@@ -377,10 +414,10 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
                   }`}
                   title={
                     devicePermission === "granted"
-                      ? "Device Pop-Up Alerts: ACTIVE (Click to test alert)"
+                      ? "Device alerts ON (click to test)"
                       : devicePermission === "denied"
-                      ? "Device notifications are blocked in your browser site settings"
-                      : "Enable Device Pop-Up Notifications with Sound"
+                      ? "Device alerts blocked in browser settings"
+                      : "Enable device pop-up notifications"
                   }
                 >
                   {devicePermission === "denied" ? (
@@ -393,7 +430,7 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
-                className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-indigo-900 transition-colors cursor-pointer"
+                className="hidden sm:flex p-2 rounded-full text-slate-300 hover:text-white hover:bg-indigo-900 transition-colors cursor-pointer"
                 title="Minimize Support Chat"
               >
                 <Minimize2 className="w-4 h-4" />
@@ -401,19 +438,19 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
             </div>
           </div>
 
-          {/* Device Notification Enable Strip (shown when OS permission not yet granted) */}
+          {/* Device Notification Enable Strip */}
           {devicePermission === "default" && (
-            <div className="bg-cyan-50 dark:bg-cyan-950/60 border-b border-cyan-200 dark:border-cyan-800 px-3.5 py-2 text-[11px] text-cyan-950 dark:text-cyan-200 flex items-center justify-between gap-2">
+            <div className="bg-cyan-50 dark:bg-cyan-950/60 border-b border-cyan-200 dark:border-cyan-800 px-3.5 py-2 text-[11px] text-cyan-950 dark:text-cyan-200 flex items-center justify-between gap-2 flex-shrink-0">
               <div className="flex items-center gap-1.5 min-w-0">
                 <BellRing className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 flex-shrink-0" />
                 <span className="truncate font-semibold">
-                  Turn on device pop-ups &amp; sound for replies
+                  Enable alerts for instant replies
                 </span>
               </div>
               <button
                 type="button"
                 onClick={handleRequestDeviceAlerts}
-                className="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-black text-[10px] cursor-pointer flex-shrink-0"
+                className="px-2.5 py-1 rounded-full bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-black text-[10px] cursor-pointer flex-shrink-0"
               >
                 Enable
               </button>
@@ -422,151 +459,179 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
 
           {/* 24h Unopened Reminder Banner */}
           {isOverdue24h && (
-            <div className="bg-amber-50 dark:bg-amber-950/60 border-b border-amber-200 dark:border-amber-800 px-3.5 py-2 text-[11px] text-amber-900 dark:text-amber-200 flex items-center gap-2">
+            <div className="bg-amber-50 dark:bg-amber-950/60 border-b border-amber-200 dark:border-amber-800 px-3.5 py-1.5 text-[11px] text-amber-900 dark:text-amber-200 flex items-center gap-2 flex-shrink-0">
               <Clock className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
-              <span>You had an unread Customer Support reply waiting for over 24 hours.</span>
+              <span className="truncate">Unread support reply waiting 24h+.</span>
             </div>
           )}
 
           {/* Resolved Thread Notice */}
           {userThread?.status === "RESOLVED" && (
-            <div className="bg-emerald-50 dark:bg-emerald-950/50 border-b border-emerald-200 dark:border-emerald-800 px-3.5 py-2 text-[11px] text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+            <div className="bg-emerald-50 dark:bg-emerald-950/50 border-b border-emerald-200 dark:border-emerald-800 px-3.5 py-1.5 text-[11px] text-emerald-800 dark:text-emerald-300 flex items-center gap-2 flex-shrink-0">
               <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />
-              <span>Marked resolved by Support. Send a new message anytime to reopen.</span>
+              <span className="truncate">Marked resolved. Send a message anytime to reopen.</span>
             </div>
           )}
 
-          {/* User's Associated Support Tickets Status Strip */}
+          {/* Collapsible Support Tickets Strip */}
           {userTickets.length > 0 && (
-            <div className="bg-slate-100/90 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 px-3.5 py-2 space-y-1.5 max-h-28 overflow-y-auto flex-shrink-0">
-              <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                <Ticket className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
-                <span>Your Support Tickets ({userTickets.length})</span>
-              </div>
-              <div className="space-y-1">
-                {userTickets.slice(0, 4).map((tkt) => {
-                  const isResolved = tkt.status === "RESOLVED";
-                  return (
-                    <div
-                      key={tkt.id}
-                      className={`px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center justify-between gap-2 ${
-                        isResolved
-                          ? "bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200"
-                          : "bg-amber-50/80 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-950 dark:text-amber-200"
-                      }`}
-                      title={
-                        isResolved && tkt.resolutionNote
-                          ? `Resolved: ${tkt.resolutionNote}`
-                          : tkt.title
-                      }
-                    >
-                      <div className="min-w-0 flex items-center gap-1.5">
-                        <span className="font-mono font-bold text-[10px] flex-shrink-0">
-                          {tkt.id}
-                        </span>
-                        <span className="truncate font-semibold">{tkt.title}</span>
-                      </div>
-                      <span
-                        className={`text-[9px] font-mono font-black px-1.5 py-0.5 rounded flex-shrink-0 ${
+            <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3.5 py-2 flex-shrink-0">
+              <button
+                type="button"
+                onClick={() => setTicketsExpanded((v) => !v)}
+                className="w-full flex items-center justify-between gap-2 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Ticket className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                  <span>Your Support Tickets ({userTickets.length})</span>
+                </span>
+                {ticketsExpanded ? (
+                  <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                )}
+              </button>
+
+              {ticketsExpanded && (
+                <div className="mt-2 space-y-1 max-h-32 overflow-y-auto">
+                  {userTickets.slice(0, 5).map((tkt) => {
+                    const isResolved = tkt.status === "RESOLVED";
+                    return (
+                      <div
+                        key={tkt.id}
+                        className={`px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center justify-between gap-2 ${
                           isResolved
-                            ? "bg-emerald-600 text-white"
-                            : "bg-amber-500 text-indigo-950"
+                            ? "bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200"
+                            : "bg-amber-50/80 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-950 dark:text-amber-200"
                         }`}
                       >
-                        {isResolved ? "RESOLVED" : "IN PROGRESS"}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
+                        <div className="min-w-0 flex items-center gap-1.5">
+                          <span className="font-mono font-bold text-[10px] flex-shrink-0">
+                            {tkt.id}
+                          </span>
+                          <span className="truncate font-semibold">{tkt.title}</span>
+                        </div>
+                        <span
+                          className={`text-[9px] font-mono font-black px-1.5 py-0.5 rounded flex-shrink-0 ${
+                            isResolved
+                              ? "bg-emerald-600 text-white"
+                              : "bg-amber-500 text-indigo-950"
+                          }`}
+                        >
+                          {isResolved ? "RESOLVED" : "ACTIVE"}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 
           {/* Message Feed */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/70 dark:bg-slate-950/50">
+          <div className="flex-1 overflow-y-auto px-3.5 py-4 space-y-2.5 min-h-0">
             {visibleMessages.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center text-center px-4 space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800 text-cyan-600 dark:text-cyan-400 flex items-center justify-center">
-                  <MessageSquare className="w-6 h-6" />
+              <div className="h-full flex flex-col items-center justify-center text-center px-6 space-y-3">
+                <div className="w-14 h-14 rounded-full bg-indigo-900/10 dark:bg-cyan-500/10 text-indigo-900 dark:text-cyan-400 flex items-center justify-center">
+                  <MessageSquare className="w-7 h-7" />
                 </div>
                 <div>
                   <h4 className="font-bold text-sm text-slate-900 dark:text-white">
                     Need help with Rotorcraft Academy?
                   </h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                    Message our live Customer Support team about any app issue, account problem, or exam question. The next available support administrator will reply right here.
+                    Send us a message about any app issue, account problem, or exam question. Our live support team will reply right here.
                   </p>
                 </div>
               </div>
             ) : (
-              visibleMessages.map((msg) => {
+              visibleMessages.map((msg, idx) => {
+                const prevMsg = idx > 0 ? visibleMessages[idx - 1] : null;
+                const currentDay = formatDayLabel(msg.createdAt);
+                const prevDay = prevMsg ? formatDayLabel(prevMsg.createdAt) : "";
+                const showDayDivider = currentDay && currentDay !== prevDay;
+
                 const isUser = msg.senderRole === "USER";
                 const isTicketUpdate = Boolean(!isUser && msg.linkedIssueId);
                 const isTicketResolvedMsg =
                   isTicketUpdate &&
                   (msg.id.startsWith("stktres") || /resolved/i.test(msg.body));
 
-                if (isTicketUpdate) {
-                  return (
-                    <div key={msg.id} className="flex flex-col items-stretch">
+                return (
+                  <React.Fragment key={msg.id}>
+                    {showDayDivider && (
+                      <div className="flex justify-center my-2">
+                        <span className="px-3 py-1 rounded-full bg-white/90 dark:bg-slate-800/90 text-[10px] font-semibold text-slate-500 dark:text-slate-400 shadow-2xs border border-slate-200/70 dark:border-slate-700">
+                          {currentDay}
+                        </span>
+                      </div>
+                    )}
+
+                    {isTicketUpdate ? (
+                      <div className="flex justify-center my-1">
+                        <div
+                          className={`w-full rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed border shadow-2xs ${
+                            isTicketResolvedMsg
+                              ? "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-700 text-emerald-950 dark:text-emerald-100"
+                              : "bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-100"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <span
+                              className={`inline-flex items-center gap-1 text-[10px] font-mono font-black uppercase ${
+                                isTicketResolvedMsg
+                                  ? "text-emerald-700 dark:text-emerald-300"
+                                  : "text-amber-700 dark:text-amber-300"
+                              }`}
+                            >
+                              {isTicketResolvedMsg ? (
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                              ) : (
+                                <Ticket className="w-3.5 h-3.5" />
+                              )}
+                              <span>
+                                {isTicketResolvedMsg ? "Ticket Resolved" : "Ticket Logged"} •{" "}
+                                {msg.linkedIssueId}
+                              </span>
+                            </span>
+                            <span className="text-[10px] font-mono opacity-75">
+                              {formatTime(msg.createdAt)}
+                            </span>
+                          </div>
+                          <p className="whitespace-pre-wrap break-words font-medium">{msg.body}</p>
+                        </div>
+                      </div>
+                    ) : (
                       <div
-                        className={`rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed border shadow-xs ${
-                          isTicketResolvedMsg
-                            ? "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-700 text-emerald-950 dark:text-emerald-100"
-                            : "bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-100"
-                        }`}
+                        className={`flex flex-col ${isUser ? "items-end" : "items-start"}`}
                       >
-                        <div className="flex items-center justify-between gap-2 mb-1">
-                          <span
-                            className={`inline-flex items-center gap-1 text-[10px] font-mono font-black uppercase ${
-                              isTicketResolvedMsg
-                                ? "text-emerald-700 dark:text-emerald-300"
-                                : "text-amber-700 dark:text-amber-300"
+                        <div
+                          className={`max-w-[85%] rounded-2xl px-3.5 py-2 shadow-xs ${
+                            isUser
+                              ? "bg-indigo-900 text-white rounded-br-sm"
+                              : "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200/80 dark:border-slate-700 rounded-bl-sm"
+                          }`}
+                        >
+                          {!isUser && (
+                            <div className="text-[10px] font-bold text-cyan-700 dark:text-cyan-400 mb-0.5">
+                              Customer Support
+                            </div>
+                          )}
+                          <p className="text-[13px] leading-relaxed whitespace-pre-wrap break-words">
+                            {msg.body}
+                          </p>
+                          <div
+                            className={`flex items-center justify-end gap-1 mt-1 text-[10px] font-mono ${
+                              isUser ? "text-cyan-200/80" : "text-slate-400"
                             }`}
                           >
-                            {isTicketResolvedMsg ? (
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                            ) : (
-                              <Ticket className="w-3.5 h-3.5" />
-                            )}
-                            <span>
-                              {isTicketResolvedMsg ? "Ticket Resolved" : "Ticket Created"} •{" "}
-                              {msg.linkedIssueId}
-                            </span>
-                          </span>
-                          <span className="text-[10px] font-mono opacity-75">
-                            {formatTime(msg.createdAt)}
-                          </span>
+                            <span>{formatTime(msg.createdAt)}</span>
+                            {isUser && <CheckCheck className="w-3.5 h-3.5 text-cyan-300" />}
+                          </div>
                         </div>
-                        <p className="whitespace-pre-wrap break-words font-medium">{msg.body}</p>
                       </div>
-                    </div>
-                  );
-                }
-
-                return (
-                  <div
-                    key={msg.id}
-                    className={`flex flex-col ${isUser ? "items-end" : "items-start"}`}
-                  >
-                    <div
-                      className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-xs ${
-                        isUser
-                          ? "bg-indigo-900 text-white rounded-br-sm"
-                          : "bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-bl-sm"
-                      }`}
-                    >
-                      {!isUser && (
-                        <div className="text-[10px] font-bold text-cyan-700 dark:text-cyan-400 mb-1">
-                          Customer Support
-                        </div>
-                      )}
-                      <p className="whitespace-pre-wrap break-words">{msg.body}</p>
-                    </div>
-                    <span className="text-[10px] text-slate-400 mt-1 px-1 font-mono">
-                      {isUser ? "You" : "Support"} • {formatTime(msg.createdAt)}
-                    </span>
-                  </div>
+                    )}
+                  </React.Fragment>
                 );
               })
             )}
@@ -574,28 +639,29 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
           </div>
 
           {errorMsg && (
-            <div className="px-3.5 py-2 bg-red-50 dark:bg-red-950/50 border-t border-red-200 dark:border-red-800 text-[11px] text-red-700 dark:text-red-300">
+            <div className="px-3.5 py-2 bg-red-50 dark:bg-red-950/50 border-t border-red-200 dark:border-red-800 text-[11px] text-red-700 dark:text-red-300 flex-shrink-0">
               {errorMsg}
             </div>
           )}
 
-          {/* Input Composer */}
+          {/* Pinned Pill Composer */}
           <form
             onSubmit={handleSend}
-            className="p-3 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center gap-2 flex-shrink-0"
+            className="px-3 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center gap-2 flex-shrink-0"
           >
             <input
               type="text"
               value={messageInput}
               onChange={(e) => setMessageInput(e.target.value)}
-              placeholder="Describe your app issue..."
-              className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-cyan-500"
+              placeholder="Message Customer Support..."
+              className="flex-1 min-w-0 px-4 py-2.5 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-900 text-base sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-cyan-500"
             />
             <button
               type="submit"
               disabled={sending || !messageInput.trim()}
-              className="p-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold transition-colors disabled:opacity-40 cursor-pointer flex-shrink-0"
-              title="Send message to Customer Support"
+              className="w-10 h-10 rounded-full bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold flex items-center justify-center transition-colors disabled:opacity-40 cursor-pointer flex-shrink-0 shadow-sm"
+              title="Send message"
+              aria-label="Send message"
             >
               <Send className="w-4 h-4" />
             </button>
@@ -603,38 +669,42 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
         </div>
       )}
 
-      {/* Floating Support Chat Trigger Button */}
-      <button
-        type="button"
-        onClick={() => {
-          MessageNotificationEngine.unlockAudio();
-          setIsOpen((prev) => !prev);
-        }}
-        className={`relative inline-flex items-center gap-2.5 px-4 py-3 rounded-full bg-indigo-900 hover:bg-indigo-800 text-white border transition-all hover:scale-105 cursor-pointer ${
-          unreadBadgeCount > 0
-            ? "border-cyan-400 ring-4 ring-rose-500/40 shadow-[0_0_25px_rgba(244,63,94,0.55)]"
-            : "border-cyan-400/40 shadow-xl"
-        }`}
-        aria-label="Open Live Customer Support Chat"
-      >
-        <span className="relative flex items-center justify-center">
-          {unreadBadgeCount > 0 ? (
-            <BellRing className="w-5 h-5 text-cyan-300 animate-bellRing" />
-          ) : (
-            <Headphones className="w-5 h-5 text-cyan-400" />
-          )}
-          <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-indigo-900" />
-        </span>
-        <span className="text-xs font-bold tracking-tight">
-          {unreadBadgeCount > 0 ? "New Support Reply" : "Support Chat"}
-        </span>
+      {/* Floating Support Chat Trigger Button (Compact circular icon on mobile to prevent overlapping page buttons) */}
+      {!isOpen && (
+        <div className="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-[60]">
+          <button
+            type="button"
+            onClick={() => {
+              MessageNotificationEngine.unlockAudio();
+              setIsOpen(true);
+            }}
+            className={`relative inline-flex items-center justify-center gap-2 w-12 h-12 sm:w-auto sm:h-auto sm:px-4 sm:py-3 rounded-full bg-indigo-900 hover:bg-indigo-800 text-white border transition-all hover:scale-105 cursor-pointer ${
+              unreadBadgeCount > 0
+                ? "border-cyan-400 ring-4 ring-rose-500/40 shadow-[0_0_25px_rgba(244,63,94,0.55)]"
+                : "border-cyan-400/40 shadow-xl"
+            }`}
+            aria-label="Open Live Customer Support Chat"
+          >
+            <span className="relative flex items-center justify-center">
+              {unreadBadgeCount > 0 ? (
+                <BellRing className="w-5 h-5 text-cyan-300 animate-bellRing" />
+              ) : (
+                <Headphones className="w-5 h-5 text-cyan-400" />
+              )}
+              <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-indigo-900" />
+            </span>
+            <span className="hidden sm:inline text-xs font-bold tracking-tight">
+              {unreadBadgeCount > 0 ? "New Support Reply" : "Support Chat"}
+            </span>
 
-        {unreadBadgeCount > 0 && (
-          <span className="flex h-5 min-w-[20px] px-1.5 items-center justify-center rounded-full bg-rose-600 text-[10px] font-mono font-bold text-white shadow-sm animate-bounce">
-            {unreadBadgeCount}
-          </span>
-        )}
-      </button>
-    </div>
+            {unreadBadgeCount > 0 && (
+              <span className="absolute -top-1 -right-1 sm:static flex h-5 min-w-[20px] px-1.5 items-center justify-center rounded-full bg-rose-600 text-[10px] font-mono font-bold text-white shadow-sm animate-bounce">
+                {unreadBadgeCount}
+              </span>
+            )}
+          </button>
+        </div>
+      )}
+    </>
   );
 }
