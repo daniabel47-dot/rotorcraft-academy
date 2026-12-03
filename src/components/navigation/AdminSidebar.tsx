@@ -39,6 +39,7 @@ export function AdminSidebar() {
   const [pendingFlagsCount, setPendingFlagsCount] = useState(0);
   const [unreadChatsCount, setUnreadChatsCount] = useState(0);
   const [activeTicketsCount, setActiveTicketsCount] = useState(0);
+  const [unreadTicketNotifsCount, setUnreadTicketNotifsCount] = useState(0);
   const [activeAdmin, setActiveAdmin] = useState(() => UserManager.getActiveAdminUser());
 
   useEffect(() => {
@@ -86,9 +87,17 @@ export function AdminSidebar() {
               n.type !== "SYSTEM_ISSUE_DAILY_REMINDER"
           ).length
         : 0;
+      const unreadTicketNotifs = admin?.id
+        ? relevantNotifs.filter(
+            (n) =>
+              !n.readByIds.includes(admin.id) &&
+              (n.type === "SYSTEM_ISSUE_CREATED" || n.type === "SYSTEM_ISSUE_DAILY_REMINDER")
+          ).length
+        : 0;
       const openTickets = st.issues.filter((i) => i.status !== "RESOLVED").length;
 
       setUnreadChatsCount(canChat ? Math.max(unreadThreads, unreadChatNotifs) : 0);
+      setUnreadTicketNotifsCount(unreadTicketNotifs);
       setActiveTicketsCount(openTickets);
     };
     const handleStorage = (e: StorageEvent) => {
@@ -173,21 +182,24 @@ export function AdminSidebar() {
           : undefined,
       hasFlag: hasChatAccess && unreadChatsCount > 0,
     },
-    ...(isDani || hasChatAccess
-      ? [
-          {
-            name: "Ticket Management",
-            href: "/admin/tickets",
-            icon: Ticket,
-            badge: activeTicketsCount > 0 ? `${activeTicketsCount} Open` : "Clear",
-            badgeColor:
-              activeTicketsCount > 0
-                ? "bg-amber-500 text-indigo-950 font-bold"
-                : undefined,
-            hasFlag: isDani && activeTicketsCount > 0,
-          },
-        ]
-      : []),
+    {
+      name: "Ticket Management",
+      href: "/admin/tickets",
+      icon: Ticket,
+      badge:
+        unreadTicketNotifsCount > 0
+          ? `${unreadTicketNotifsCount} New`
+          : activeTicketsCount > 0
+          ? `${activeTicketsCount} Open`
+          : "Clear",
+      badgeColor:
+        unreadTicketNotifsCount > 0
+          ? "bg-rose-600 text-white font-bold animate-pulse"
+          : activeTicketsCount > 0
+          ? "bg-amber-500 text-indigo-950 font-bold"
+          : undefined,
+      hasFlag: unreadTicketNotifsCount > 0 || (isDani && activeTicketsCount > 0),
+    },
     { 
       name: "Question Bank (CRUD)", 
       href: "/admin/questions", 

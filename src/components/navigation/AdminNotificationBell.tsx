@@ -30,14 +30,18 @@ import {
   Calendar,
   ChevronDown,
   Headphones,
+  Ticket,
   Volume2,
   VolumeX
 } from "lucide-react";
 
+const isTicketNotification = (n: SupportNotificationItem) =>
+  n.type === "SYSTEM_ISSUE_CREATED" || n.type === "SYSTEM_ISSUE_DAILY_REMINDER";
+
 export function AdminNotificationBell() {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<"PASS_ALERTS" | "FLAGGED_QUESTIONS" | "SUPPORT_ISSUES">("PASS_ALERTS");
+  const [activeTab, setActiveTab] = useState<"PASS_ALERTS" | "FLAGGED_QUESTIONS" | "LIVE_CHAT" | "TICKETS">("PASS_ALERTS");
   const [pendingFlags, setPendingFlags] = useState<FlaggedQuestionRecord[]>([]);
   const [resolvedFlags, setResolvedFlags] = useState<FlaggedQuestionRecord[]>([]);
   const [flagView, setFlagView] = useState<"PENDING" | "RESOLVED">("PENDING");
@@ -120,25 +124,36 @@ export function AdminNotificationBell() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [isOpen]);
 
+  const chatNotifs = supportNotifs.filter((n) => !isTicketNotification(n));
+  const ticketNotifs = supportNotifs.filter((n) => isTicketNotification(n));
+
   const unreadNotifsCount = adminNotifs.filter((n) => !n.read).length;
   const unreadFlagsCount = FlaggedQuestionManager.getUnreadCount();
-  const unreadSupportCount = currentActorId
-    ? supportNotifs.filter((n) => !n.readByIds.includes(currentActorId)).length
+  const unreadChatCount = currentActorId
+    ? chatNotifs.filter((n) => !n.readByIds.includes(currentActorId)).length
     : 0;
+  const unreadTicketCount = currentActorId
+    ? ticketNotifs.filter((n) => !n.readByIds.includes(currentActorId)).length
+    : 0;
+  const unreadSupportCount = unreadChatCount + unreadTicketCount;
   const totalUnread = unreadNotifsCount + unreadFlagsCount + unreadSupportCount;
 
   const handleToggle = () => {
     const next = !isOpen;
     setIsOpen(next);
     if (next) {
-      if (unreadSupportCount > 0) {
-        setActiveTab("SUPPORT_ISSUES");
+      if (unreadChatCount > 0) {
+        setActiveTab("LIVE_CHAT");
+      } else if (unreadTicketCount > 0) {
+        setActiveTab("TICKETS");
       } else if (unreadFlagsCount > 0) {
         setActiveTab("FLAGGED_QUESTIONS");
       } else if (unreadNotifsCount > 0) {
         setActiveTab("PASS_ALERTS");
-      } else if (adminNotifs.length === 0 && pendingFlags.length === 0 && supportNotifs.length > 0) {
-        setActiveTab("SUPPORT_ISSUES");
+      } else if (adminNotifs.length === 0 && pendingFlags.length === 0 && chatNotifs.length > 0) {
+        setActiveTab("LIVE_CHAT");
+      } else if (adminNotifs.length === 0 && pendingFlags.length === 0 && ticketNotifs.length > 0) {
+        setActiveTab("TICKETS");
       }
       if (unreadNotifsCount > 0) {
         AdminNotificationManager.markAllAsRead();
@@ -224,19 +239,19 @@ export function AdminNotificationBell() {
       {isOpen && (
         <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 w-auto sm:w-96 rounded-2xl border border-canvas-border dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl z-50 overflow-hidden animate-fadeIn">
           {/* Header Tabs */}
-          <div className="p-3 border-b border-canvas-border dark:border-slate-800 bg-slate-50/90 dark:bg-slate-850 flex items-center gap-1.5">
+          <div className="p-2 border-b border-canvas-border dark:border-slate-800 bg-slate-50/90 dark:bg-slate-850 grid grid-cols-4 gap-1">
             <button
               onClick={() => setActiveTab("PASS_ALERTS")}
-              className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+              className={`py-1.5 px-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1 ${
                 activeTab === "PASS_ALERTS"
                   ? "bg-indigo-900 text-cyan-300 shadow-sm"
                   : "text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800"
               }`}
             >
-              <PauseCircle className="w-3.5 h-3.5" />
-              <span>Pass Expirations</span>
+              <PauseCircle className="w-3.5 h-3.5 flex-shrink-0" />
+              <span className="truncate">Passes</span>
               {adminNotifs.length > 0 && (
-                <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+                <span className={`text-[9px] font-mono px-1 rounded-full ${
                   activeTab === "PASS_ALERTS" ? "bg-cyan-500 text-indigo-950 font-bold" : "bg-red-500 text-white font-bold"
                 }`}>
                   {adminNotifs.length}
@@ -246,16 +261,16 @@ export function AdminNotificationBell() {
 
             <button
               onClick={() => setActiveTab("FLAGGED_QUESTIONS")}
-              className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1 ${
+              className={`py-1.5 px-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1 ${
                 activeTab === "FLAGGED_QUESTIONS"
                   ? "bg-indigo-900 text-cyan-300 shadow-sm"
                   : "text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800"
               }`}
             >
-              <Bookmark className="w-3.5 h-3.5" />
-              <span>Flags</span>
+              <Bookmark className="w-3.5 h-3.5 flex-shrink-0" />
+              <span className="truncate">Flags</span>
               {pendingFlags.length > 0 && (
-                <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+                <span className={`text-[9px] font-mono px-1 rounded-full ${
                   activeTab === "FLAGGED_QUESTIONS" ? "bg-cyan-500 text-indigo-950 font-bold" : "bg-amber-500 text-white font-bold"
                 }`}>
                   {pendingFlags.length}
@@ -264,20 +279,39 @@ export function AdminNotificationBell() {
             </button>
 
             <button
-              onClick={() => setActiveTab("SUPPORT_ISSUES")}
-              className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1 ${
-                activeTab === "SUPPORT_ISSUES"
+              onClick={() => setActiveTab("LIVE_CHAT")}
+              className={`py-1.5 px-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                activeTab === "LIVE_CHAT"
                   ? "bg-indigo-900 text-cyan-300 shadow-sm"
                   : "text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800"
               }`}
             >
-              <Headphones className="w-3.5 h-3.5" />
-              <span>Support</span>
-              {supportNotifs.length > 0 && (
-                <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
-                  activeTab === "SUPPORT_ISSUES" ? "bg-cyan-500 text-indigo-950 font-bold" : "bg-rose-600 text-white font-bold"
+              <Headphones className="w-3.5 h-3.5 flex-shrink-0" />
+              <span className="truncate">Chat</span>
+              {unreadChatCount > 0 && (
+                <span className={`text-[9px] font-mono px-1 rounded-full ${
+                  activeTab === "LIVE_CHAT" ? "bg-cyan-500 text-indigo-950 font-bold" : "bg-rose-600 text-white font-bold"
                 }`}>
-                  {supportNotifs.length}
+                  {unreadChatCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              onClick={() => setActiveTab("TICKETS")}
+              className={`py-1.5 px-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                activeTab === "TICKETS"
+                  ? "bg-indigo-900 text-cyan-300 shadow-sm"
+                  : "text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800"
+              }`}
+            >
+              <Ticket className="w-3.5 h-3.5 flex-shrink-0" />
+              <span className="truncate">Tickets</span>
+              {unreadTicketCount > 0 && (
+                <span className={`text-[9px] font-mono px-1 rounded-full ${
+                  activeTab === "TICKETS" ? "bg-cyan-500 text-indigo-950 font-bold" : "bg-amber-500 text-indigo-950 font-bold"
+                }`}>
+                  {unreadTicketCount}
                 </span>
               )}
             </button>
@@ -671,180 +705,193 @@ export function AdminNotificationBell() {
             </div>
           )}
 
-          {/* TAB 3: LIVE SUPPORT CHAT & SYSTEM ISSUES */}
-          {activeTab === "SUPPORT_ISSUES" && (
-            <div>
-              <div className="px-3 py-2 border-b border-canvas-border dark:border-slate-800 bg-slate-50/90 dark:bg-slate-850/90 flex items-center justify-between gap-2 text-[10px]">
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      const next = !soundEnabled;
-                      MessageNotificationEngine.setSoundEnabled(next);
-                      setSoundEnabled(next);
-                      if (next) {
-                        MessageNotificationEngine.playAlertSound("TEST", { force: true });
-                      }
-                    }}
-                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border font-bold cursor-pointer transition-colors ${
-                      soundEnabled
-                        ? "border-cyan-300 dark:border-cyan-700 bg-cyan-50 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300"
-                        : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500"
-                    }`}
-                  >
-                    {soundEnabled ? <Volume2 className="w-3 h-3" /> : <VolumeX className="w-3 h-3" />}
-                    <span>{soundEnabled ? "Sound ON" : "Muted"}</span>
-                  </button>
-
-                  {devicePermission !== "unsupported" && (
+          {/* TAB 3 & TAB 4: SEPARATE LIVE CHAT & TICKET NOTIFICATIONS */}
+          {(activeTab === "LIVE_CHAT" || activeTab === "TICKETS") && (() => {
+            const isTicketTab = activeTab === "TICKETS";
+            const visibleList = isTicketTab ? ticketNotifs : chatNotifs;
+            const visibleUnreadCount = isTicketTab ? unreadTicketCount : unreadChatCount;
+            return (
+              <div>
+                <div className="px-3 py-2 border-b border-canvas-border dark:border-slate-800 bg-slate-50/90 dark:bg-slate-850/90 flex items-center justify-between gap-2 text-[10px]">
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={async (e) => {
+                      onClick={(e) => {
                         e.stopPropagation();
-                        const perm = await MessageNotificationEngine.requestDevicePermission();
-                        setDevicePermission(perm);
-                        if (perm === "granted") {
-                          MessageNotificationEngine.triggerTestAlert(
-                            UserManager.getCurrentUser() || UserManager.getActiveAdminUser()
-                          );
+                        const next = !soundEnabled;
+                        MessageNotificationEngine.setSoundEnabled(next);
+                        setSoundEnabled(next);
+                        if (next) {
+                          MessageNotificationEngine.playAlertSound("TEST", { force: true });
                         }
                       }}
                       className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border font-bold cursor-pointer transition-colors ${
-                        devicePermission === "granted"
-                          ? "border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300"
-                          : devicePermission === "denied"
-                          ? "border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300"
-                          : "border-cyan-400 bg-cyan-500 text-indigo-950 font-black"
+                        soundEnabled
+                          ? "border-cyan-300 dark:border-cyan-700 bg-cyan-50 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300"
+                          : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500"
                       }`}
                     >
-                      {devicePermission === "denied" ? (
-                        <BellOff className="w-3 h-3" />
-                      ) : (
-                        <BellRing className="w-3 h-3" />
-                      )}
-                      <span>
-                        {devicePermission === "granted"
-                          ? "Pop-Ups ON"
-                          : devicePermission === "denied"
-                          ? "Blocked"
-                          : "Enable Pop-Ups"}
-                      </span>
+                      {soundEnabled ? <Volume2 className="w-3 h-3" /> : <VolumeX className="w-3 h-3" />}
+                      <span>{soundEnabled ? "Sound ON" : "Muted"}</span>
                     </button>
-                  )}
-                </div>
 
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    MessageNotificationEngine.triggerTestAlert(
-                      UserManager.getCurrentUser() || UserManager.getActiveAdminUser()
-                    );
-                  }}
-                  className="px-2 py-1 rounded-lg bg-indigo-900 hover:bg-indigo-800 text-cyan-300 font-bold cursor-pointer transition-colors"
-                >
-                  Test Alert
-                </button>
-              </div>
-              {unreadSupportCount > 0 && currentActorId && (
-                <div className="px-3 py-1.5 border-b border-canvas-border dark:border-slate-800 bg-slate-50/60 dark:bg-slate-850/60 flex items-center justify-between text-[11px]">
-                  <span className="font-semibold text-rose-600 dark:text-rose-400">
-                    {unreadSupportCount} unread alert{unreadSupportCount === 1 ? "" : "s"}
-                  </span>
+                    {devicePermission !== "unsupported" && (
+                      <button
+                        type="button"
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          const perm = await MessageNotificationEngine.requestDevicePermission();
+                          setDevicePermission(perm);
+                          if (perm === "granted") {
+                            MessageNotificationEngine.triggerTestAlert(
+                              UserManager.getCurrentUser() || UserManager.getActiveAdminUser()
+                            );
+                          }
+                        }}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border font-bold cursor-pointer transition-colors ${
+                          devicePermission === "granted"
+                            ? "border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300"
+                            : devicePermission === "denied"
+                            ? "border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300"
+                            : "border-cyan-400 bg-cyan-500 text-indigo-950 font-black"
+                        }`}
+                      >
+                        {devicePermission === "denied" ? (
+                          <BellOff className="w-3 h-3" />
+                        ) : (
+                          <BellRing className="w-3 h-3" />
+                        )}
+                        <span>
+                          {devicePermission === "granted"
+                            ? "Pop-Ups ON"
+                            : devicePermission === "denied"
+                            ? "Blocked"
+                            : "Enable Pop-Ups"}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      const unreadIds = supportNotifs
-                        .filter((n) => !n.readByIds.includes(currentActorId))
-                        .map((n) => n.id);
-                      if (unreadIds.length > 0) {
-                        SupportChatManager.markNotificationsRead(currentActorId, unreadIds).catch(() => {});
-                      }
+                      MessageNotificationEngine.triggerTestAlert(
+                        UserManager.getCurrentUser() || UserManager.getActiveAdminUser()
+                      );
                     }}
-                    className="text-[10px] font-bold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer"
+                    className="px-2 py-1 rounded-lg bg-indigo-900 hover:bg-indigo-800 text-cyan-300 font-bold cursor-pointer transition-colors"
                   >
-                    Mark all read
+                    Test Alert
                   </button>
                 </div>
-              )}
-              <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-                {supportNotifs.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                    <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
-                    <p className="font-bold text-slate-700 dark:text-slate-200">No support alerts</p>
-                    <p className="text-[11px] mt-0.5">Live chat messages, 24h reminders, admin pings, and Dani system issue reminders appear here.</p>
+
+                {visibleUnreadCount > 0 && currentActorId && (
+                  <div className="px-3 py-1.5 border-b border-canvas-border dark:border-slate-800 bg-slate-50/60 dark:bg-slate-850/60 flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-rose-600 dark:text-rose-400">
+                      {visibleUnreadCount} unread {isTicketTab ? "ticket" : "chat"} alert{visibleUnreadCount === 1 ? "" : "s"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const unreadIds = visibleList
+                          .filter((n) => !n.readByIds.includes(currentActorId))
+                          .map((n) => n.id);
+                        if (unreadIds.length > 0) {
+                          SupportChatManager.markNotificationsRead(currentActorId, unreadIds).catch(() => {});
+                        }
+                      }}
+                      className="text-[10px] font-bold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer"
+                    >
+                      Mark all read
+                    </button>
                   </div>
-                ) : (
-                  supportNotifs.slice(0, 25).map((sn) => {
-                    const isIssue = sn.type === "SYSTEM_ISSUE_CREATED" || sn.type === "SYSTEM_ISSUE_DAILY_REMINDER";
-                    const isPing = sn.type === "ADMIN_PING";
-                    const isReminder24h = sn.type === "UNOPENED_24H_REMINDER";
-                    const isUnread = Boolean(currentActorId && !sn.readByIds.includes(currentActorId));
-                    const targetHref = isIssue
-                      ? "/admin/tickets"
-                      : sn.chatId
-                      ? `/admin/support-chat?chatId=${encodeURIComponent(sn.chatId)}`
-                      : "/admin/support-chat";
-                    return (
-                      <div
-                        key={sn.id}
-                        onClick={() => {
-                          if (isUnread && currentActorId) {
-                            SupportChatManager.markNotificationsRead(currentActorId, [sn.id]).catch(() => {});
-                          }
-                          setIsOpen(false);
-                          router.push(targetHref);
-                        }}
-                        className={`p-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors text-xs space-y-1.5 cursor-pointer ${
-                          isUnread ? "bg-cyan-50/40 dark:bg-cyan-950/20" : ""
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5">
-                            {isUnread && (
-                              <span className="w-2 h-2 rounded-full bg-rose-600 flex-shrink-0 animate-pulse" />
-                            )}
-                            <span
-                              className={`font-mono text-[9px] font-bold px-1.5 py-0.5 rounded uppercase ${
-                                isIssue
-                                  ? "bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300"
-                                  : isPing
-                                  ? "bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300"
-                                  : isReminder24h
-                                  ? "bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300"
-                                  : "bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300"
-                              }`}
-                            >
-                              {sn.type === "SYSTEM_ISSUE_CREATED"
-                                ? "SYSTEM ISSUE"
-                                : sn.type === "SYSTEM_ISSUE_DAILY_REMINDER"
-                                ? "DAILY ISSUE REMINDER"
-                                : sn.type === "ADMIN_PING"
-                                ? "SUPPORT PING"
-                                : sn.type === "UNOPENED_24H_REMINDER"
-                                ? "24H UNOPENED"
-                                : "LIVE CHAT"}
+                )}
+
+                <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                  {visibleList.length === 0 ? (
+                    <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                      <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
+                      <p className="font-bold text-slate-700 dark:text-slate-200">
+                        {isTicketTab ? "No ticket alerts" : "No live chat alerts"}
+                      </p>
+                      <p className="text-[11px] mt-0.5">
+                        {isTicketTab
+                          ? "New issue tickets assigned to Dani and daily ticket reminders appear here."
+                          : "Live chat messages, teammate tags, and 24h unopened chat reminders appear here."}
+                      </p>
+                    </div>
+                  ) : (
+                    visibleList.slice(0, 25).map((sn) => {
+                      const isIssue = isTicketNotification(sn);
+                      const isPing = sn.type === "ADMIN_PING";
+                      const isReminder24h = sn.type === "UNOPENED_24H_REMINDER";
+                      const isUnread = Boolean(currentActorId && !sn.readByIds.includes(currentActorId));
+                      const targetHref = isIssue
+                        ? "/admin/tickets"
+                        : sn.chatId
+                        ? `/admin/support-chat?chatId=${encodeURIComponent(sn.chatId)}`
+                        : "/admin/support-chat";
+                      return (
+                        <div
+                          key={sn.id}
+                          onClick={() => {
+                            if (isUnread && currentActorId) {
+                              SupportChatManager.markNotificationsRead(currentActorId, [sn.id]).catch(() => {});
+                            }
+                            setIsOpen(false);
+                            router.push(targetHref);
+                          }}
+                          className={`p-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors text-xs space-y-1.5 cursor-pointer ${
+                            isUnread ? "bg-cyan-50/40 dark:bg-cyan-950/20" : ""
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5">
+                              {isUnread && (
+                                <span className="w-2 h-2 rounded-full bg-rose-600 flex-shrink-0 animate-pulse" />
+                              )}
+                              <span
+                                className={`font-mono text-[9px] font-bold px-1.5 py-0.5 rounded uppercase ${
+                                  isIssue
+                                    ? "bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300"
+                                    : isPing
+                                    ? "bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300"
+                                    : isReminder24h
+                                    ? "bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300"
+                                    : "bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300"
+                                }`}
+                              >
+                                {sn.type === "SYSTEM_ISSUE_CREATED"
+                                  ? "NEW TICKET"
+                                  : sn.type === "SYSTEM_ISSUE_DAILY_REMINDER"
+                                  ? "TICKET REMINDER"
+                                  : sn.type === "ADMIN_PING"
+                                  ? "TEAM TAG"
+                                  : sn.type === "UNOPENED_24H_REMINDER"
+                                  ? "24H UNOPENED"
+                                  : "LIVE CHAT"}
+                              </span>
+                            </div>
+                            <span className="text-[10px] font-mono text-slate-400">
+                              {formatDateTime(sn.createdAt)}
                             </span>
                           </div>
-                          <span className="text-[10px] font-mono text-slate-400">
-                            {formatDateTime(sn.createdAt)}
-                          </span>
+                          <div className="font-bold text-slate-900 dark:text-white leading-snug">
+                            {sn.title}
+                          </div>
+                          <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2">
+                            {sn.message}
+                          </p>
                         </div>
-                        <div className="font-bold text-slate-900 dark:text-white leading-snug">
-                          {sn.title}
-                        </div>
-                        <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2">
-                          {sn.message}
-                        </p>
-                      </div>
-                    );
-                  })
-                )}
+                      );
+                    })
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Footer */}
           <div className="p-2.5 bg-slate-50 dark:bg-slate-850 border-t border-canvas-border dark:border-slate-800 text-center">
@@ -857,13 +904,22 @@ export function AdminNotificationBell() {
                 <span>Open User Management Console</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </Link>
-            ) : activeTab === "SUPPORT_ISSUES" ? (
+            ) : activeTab === "LIVE_CHAT" ? (
               <Link
                 href="/admin/support-chat"
                 onClick={() => setIsOpen(false)}
                 className="text-xs font-bold text-cyan-600 dark:text-cyan-400 hover:underline flex items-center justify-center gap-1"
               >
-                <span>Open Live Support &amp; Issues Console</span>
+                <span>Open Live Support Chat</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </Link>
+            ) : activeTab === "TICKETS" ? (
+              <Link
+                href="/admin/tickets"
+                onClick={() => setIsOpen(false)}
+                className="text-xs font-bold text-cyan-600 dark:text-cyan-400 hover:underline flex items-center justify-center gap-1"
+              >
+                <span>Open Ticket Management</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </Link>
             ) : (
