@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { readUniversalStore, writeUniversalStore } from "@/lib/universalStore";
 import { LEGACY_DEMO_QUESTION_IDS } from "@/lib/data/initialQuestions";
 import { sanitizeQuestionSourceReferences } from "@/lib/sourceReferenceSanitizer";
+import { ensureAlwNavExamAdvancedPurgeMigration } from "@/lib/questionPurgeMigration";
 import { Question } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -109,13 +110,19 @@ function mergeQuestionsIndefinitely(
 }
 
 export async function GET() {
-  try {
-    const raw = await readUniversalStore<Question[]>(STORE_KEY, FILE_NAME, []);
-    return jsonResponse(sanitizeQuestions(Array.isArray(raw) ? raw : []));
-  } catch (err) {
-    console.error("GET /api/questions error:", err);
-    return jsonResponse([], 500);
-  }
+  return withQuestionLock(async () => {
+    try {
+      const raw = await readUniversalStore<Question[]>(STORE_KEY, FILE_NAME, [], {
+        throwOnRedisError: true,
+      });
+      const sanitized = sanitizeQuestions(Array.isArray(raw) ? raw : []);
+      const { questions } = await ensureAlwNavExamAdvancedPurgeMigration(sanitized);
+      return jsonResponse(questions);
+    } catch (err) {
+      console.error("GET /api/questions error:", err);
+      return jsonResponse([], 500);
+    }
+  });
 }
 
 export async function POST(request: Request) {
@@ -138,7 +145,8 @@ export async function POST(request: Request) {
         return jsonResponse({ error: "Question bank store temporarily unavailable. Please retry." }, 503);
       }
 
-      const existing = sanitizeQuestions(Array.isArray(existingRaw) ? existingRaw : []);
+      const sanitizedExisting = sanitizeQuestions(Array.isArray(existingRaw) ? existingRaw : []);
+      const { questions: existing } = await ensureAlwNavExamAdvancedPurgeMigration(sanitizedExisting);
 
       // Explicit permanent removal of a single question
       if (body && typeof body === "object" && !Array.isArray(body) && body.action === "delete" && body.question_id) {
