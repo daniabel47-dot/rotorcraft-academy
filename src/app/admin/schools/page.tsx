@@ -251,6 +251,35 @@ export default function AdminSchoolsPage() {
     return map;
   }, [schools, users]);
 
+  // Automatically pull through newer seat allowance updates made on an ATO Manager's profile in User Management
+  useEffect(() => {
+    if (schools.length === 0 || users.length === 0) return;
+    for (const s of schools) {
+      const roster = SchoolManager.getUsersForSchool(s, users);
+      if (roster.atoManagers.length === 0) continue;
+      const schoolTs = s.updatedAt ? Date.parse(s.updatedAt) || 0 : 0;
+      const freshestAto = [...roster.atoManagers].sort((a, b) => {
+        const tsA = a.updatedAt ? Date.parse(a.updatedAt) || 0 : 0;
+        const tsB = b.updatedAt ? Date.parse(b.updatedAt) || 0 : 0;
+        return tsB - tsA;
+      })[0];
+      const atoTs = freshestAto?.updatedAt ? Date.parse(freshestAto.updatedAt) || 0 : 0;
+      if (
+        freshestAto &&
+        atoTs > schoolTs &&
+        ((freshestAto.student_seat_limit &&
+          freshestAto.student_seat_limit !== s.studentSeatLimit) ||
+          (freshestAto.ato_seat_limit &&
+            freshestAto.ato_seat_limit !== s.atoSeatLimit))
+      ) {
+        SchoolManager.updateSchool(s.id, {
+          studentSeatLimit: freshestAto.student_seat_limit || s.studentSeatLimit,
+          atoSeatLimit: freshestAto.ato_seat_limit || s.atoSeatLimit,
+        }).catch(() => {});
+      }
+    }
+  }, [schools, users]);
+
   const filteredSchools = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return schools.filter((s) => {

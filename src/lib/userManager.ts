@@ -905,7 +905,42 @@ export class UserManager {
       delete updatedUser.cfiLicenseNumber;
     }
 
+    const seatLimitsChanged =
+      updatedUser.role === "ATO_MANAGER" &&
+      ((safeUpdates.student_seat_limit !== undefined &&
+        safeUpdates.student_seat_limit !== users[idx].student_seat_limit) ||
+        (safeUpdates.ato_seat_limit !== undefined &&
+          safeUpdates.ato_seat_limit !== users[idx].ato_seat_limit));
+
     users[idx] = updatedUser;
+
+    // If an ATO Manager's seat allowance was updated, sync to sibling ATO managers of the same school
+    const siblingAtosToPersist: UserProfile[] = [];
+    if (seatLimitsChanged) {
+      const targetSchool = (updatedUser.flightSchool || updatedUser.ato_name || "").trim();
+      if (targetSchool) {
+        for (let i = 0; i < users.length; i++) {
+          if (i === idx) continue;
+          const sib = users[i];
+          if (
+            sib.role === "ATO_MANAGER" &&
+            this.isSchoolMatch(sib.flightSchool || sib.ato_name, targetSchool) &&
+            (sib.student_seat_limit !== updatedUser.student_seat_limit ||
+              sib.ato_seat_limit !== updatedUser.ato_seat_limit)
+          ) {
+            const updatedSib: UserProfile = {
+              ...sib,
+              student_seat_limit: updatedUser.student_seat_limit,
+              ato_seat_limit: updatedUser.ato_seat_limit,
+              updatedAt: updatedUser.updatedAt,
+            };
+            users[i] = updatedSib;
+            siblingAtosToPersist.push(updatedSib);
+          }
+        }
+      }
+    }
+
     if (this.isBrowser()) {
       try {
         localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
@@ -916,6 +951,27 @@ export class UserManager {
     // Atomically persist only the updated user record via durable outbox with actor governance
     if (this.isBrowser() && !updatedUser.isDemo) {
       this.persistSingleUserToServer(updatedUser, "upsert", actorUser || undefined);
+      for (const sib of siblingAtosToPersist) {
+        if (!sib.isDemo) {
+          this.persistSingleUserToServer(sib, "upsert", actorUser || undefined);
+        }
+      }
+    }
+
+    // Sync updated ATO seat allowance to the RegisteredSchool record so /admin/schools stays in sync
+    if (this.isBrowser() && seatLimitsChanged) {
+      const targetSchool = (updatedUser.flightSchool || updatedUser.ato_name || "").trim();
+      const matchedSchool = targetSchool ? SchoolManager.findSchoolByName(targetSchool) : undefined;
+      if (
+        matchedSchool &&
+        (matchedSchool.studentSeatLimit !== updatedUser.student_seat_limit ||
+          matchedSchool.atoSeatLimit !== updatedUser.ato_seat_limit)
+      ) {
+        SchoolManager.updateSchool(matchedSchool.id, {
+          studentSeatLimit: updatedUser.student_seat_limit || matchedSchool.studentSeatLimit,
+          atoSeatLimit: updatedUser.ato_seat_limit || matchedSchool.atoSeatLimit,
+        }).catch(() => {});
+      }
     }
 
     // Sync active student profile if this exact active profile was updated
@@ -1168,8 +1224,16 @@ export class UserManager {
     const atoSchool = ato?.flightSchool || ato?.ato_name || "";
     const registeredSchool = atoSchool ? SchoolManager.findSchoolByName(atoSchool) : undefined;
 
-    const studentSeatsTotal = registeredSchool?.studentSeatLimit || ato?.student_seat_limit || 10;
-    const atoSeatsTotal = registeredSchool?.atoSeatLimit || ato?.ato_seat_limit || 20;
+    const schoolUpdatedTs = registeredSchool?.updatedAt ? Date.parse(registeredSchool.updatedAt) || 0 : 0;
+    const atoUpdatedTs = ato?.updatedAt ? Date.parse(ato.updatedAt) || 0 : 0;
+    const preferAtoLimits = Boolean(ato && atoUpdatedTs > schoolUpdatedTs);
+
+    const studentSeatsTotal = preferAtoLimits
+      ? ato?.student_seat_limit || registeredSchool?.studentSeatLimit || 10
+      : registeredSchool?.studentSeatLimit || ato?.student_seat_limit || 10;
+    const atoSeatsTotal = preferAtoLimits
+      ? ato?.ato_seat_limit || registeredSchool?.atoSeatLimit || 20
+      : registeredSchool?.atoSeatLimit || ato?.ato_seat_limit || 20;
 
     // Enrolled students belonging strictly to this flight school account
     const enrolledStudents = this.getStudentsForAto(ato);
@@ -1293,6 +1357,17 @@ export class UserManager {
 
     users[idx] = updatedUser;
     this.saveUsers(users, updatedUser);
+
+    if (this.isBrowser()) {
+      const targetSchool = (updatedUser.flightSchool || updatedUser.ato_name || "").trim();
+      const matchedSchool = targetSchool ? SchoolManager.findSchoolByName(targetSchool) : undefined;
+      if (matchedSchool) {
+        SchoolManager.updateSchool(matchedSchool.id, {
+          studentSeatLimit: updatedUser.student_seat_limit || matchedSchool.studentSeatLimit,
+          atoSeatLimit: updatedUser.ato_seat_limit || matchedSchool.atoSeatLimit,
+        }).catch(() => {});
+      }
+    }
 
     try {
       const { AdminNotificationManager } = require("./adminNotifications");
