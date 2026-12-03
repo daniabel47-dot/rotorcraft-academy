@@ -3,6 +3,7 @@
 import React from "react";
 import { useRouter } from "next/navigation";
 import { AtoSidebar } from "@/components/navigation/AtoSidebar";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import { SidebarManager } from "@/lib/sidebarManager";
 import { UserManager } from "@/lib/userManager";
 import { SchoolManager, SCHOOLS_UPDATED_EVENT } from "@/lib/schoolManager";
@@ -104,6 +105,7 @@ export default function AtoLayout({
             >
               <Menu className="w-5 h-5" />
             </button>
+            <BrandLogo size="xs" surface="light" className="md:hidden" />
             <span className="font-semibold text-slate-500 dark:text-slate-400 hidden sm:inline">ATO Supervision Portal</span>
             <span className="text-slate-300 dark:text-slate-600 hidden sm:inline">/</span>
             <span className="font-mono text-indigo-900 dark:text-cyan-400 font-bold truncate">{activeAto.flightSchool || activeAto.ato_name || "Flight School Portal"}</span>

@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Navbar } from "@/components/navigation/Navbar";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import { UserManager } from "@/lib/userManager";
 import { ProfileManager } from "@/lib/profileManager";
 import { TelemetryManager } from "@/lib/telemetry";
@@ -12,7 +13,6 @@ import { NewUserTourManager } from "@/lib/newUserTour";
 import { LOGIN_ONLY_PUBLIC_MODE } from "@/lib/siteMode";
 import { SessionManager } from "@/lib/sessionManager";
 import {
-  RotateCw,
   ArrowRight,
   Lock,
   Mail,
@@ -200,9 +200,7 @@ export default function LoginPage() {
       <main className="flex-1 max-w-4xl mx-auto px-4 py-12 flex flex-col justify-center items-center w-full">
         <div className="w-full max-w-md bg-white p-8 rounded-2xl border border-canvas-border shadow-card">
           <div className="text-center mb-6">
-            <div className="h-12 w-12 rounded-xl bg-indigo-900 text-cyan-400 flex items-center justify-center mx-auto mb-3 shadow-sm">
-              <RotateCw className="h-6 w-6 animate-[spin_8s_linear_infinite]" />
-            </div>
+            <BrandLogo size="lg" surface="light" className="mx-auto mb-3" />
             <h1 className="text-2xl font-black text-indigo-950 tracking-tight">
               Sign In to Rotorcraft Academy
             </h1>

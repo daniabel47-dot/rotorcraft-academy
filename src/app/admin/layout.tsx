@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AdminSidebar } from "@/components/navigation/AdminSidebar";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import { AdminNotificationBell } from "@/components/navigation/AdminNotificationBell";
 import { SidebarManager } from "@/lib/sidebarManager";
 import { UserManager } from "@/lib/userManager";
@@ -125,6 +126,7 @@ export default function AdminLayout({
             >
               <Menu className="w-5 h-5" />
             </button>
+            <BrandLogo size="xs" surface="light" className="md:hidden" />
             <span className="font-semibold text-slate-500 dark:text-slate-400 hidden sm:inline">Super Admin Console</span>
             <span className="text-slate-300 dark:text-slate-600 hidden sm:inline">/</span>
             <span className="font-mono text-indigo-900 dark:text-cyan-400 font-bold truncate">Rotorcraft Academy Operations</span>

@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import { SidebarManager } from "@/lib/sidebarManager";
 import { QuestionBankManager } from "@/lib/questionBank";
 import { UserManager } from "@/lib/userManager";
@@ -239,9 +240,7 @@ export function AdminSidebar() {
             title="Rotorcraft Academy Super Admin Console"
             className="flex items-center gap-3 group"
           >
-            <div className="h-9 w-9 rounded-lg bg-indigo-800 flex items-center justify-center text-emerald-400 group-hover:scale-105 transition-transform flex-shrink-0">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
+            <BrandLogo size={isCollapsed ? "sm" : "md"} surface="dark" />
             {!isCollapsed && (
               <div className="overflow-hidden">
                 <div className="text-sm font-bold tracking-tight text-white flex items-center gap-1.5 whitespace-nowrap">

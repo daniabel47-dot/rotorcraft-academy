@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { ModalPortal } from "@/components/ui/ModalPortal";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import { UserManager } from "@/lib/userManager";
 import { SchoolManager } from "@/lib/schoolManager";
 import { ProfileManager } from "@/lib/profileManager";
@@ -559,9 +560,7 @@ export function SignUpModal({
         {/* Modal Top Bar */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/50">
           <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-xl bg-indigo-900 text-cyan-400 flex items-center justify-center font-bold shadow-sm">
-              <Compass className="w-5 h-5 text-cyan-400" />
-            </div>
+            <BrandLogo size="md" surface="light" />
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-extrabold text-indigo-950 dark:text-white tracking-tight">

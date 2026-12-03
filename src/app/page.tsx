@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { Navbar } from "@/components/navigation/Navbar";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import { ModalPortal } from "@/components/ui/ModalPortal";
 import { SignUpModal, openSignUpModal } from "@/components/auth/SignUpModal";
 import { UnansweredWarningModal } from "@/components/exam/UnansweredWarningModal";
@@ -16,7 +17,6 @@ import {
 } from "@/lib/practiceProgression";
 import { Question, SubjectCode } from "@/types";
 import { 
-  RotateCw, 
   ShieldCheck, 
   Award, 
   Bot, 
@@ -290,9 +290,7 @@ export default function HomePage() {
         <div className="grid md:grid-cols-3 gap-8">
           {/* Card 1 */}
           <div className="bg-canvas-pure p-8 rounded-2xl border border-canvas-border shadow-card hover:shadow-cardHover transition-all">
-            <div className="w-12 h-12 rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-600 flex items-center justify-center mb-6">
-              <RotateCw className="w-6 h-6 animate-[spin_10s_linear_infinite]" />
-            </div>
+            <BrandLogo size="lg" surface="light" className="mb-6" />
             <h4 className="text-lg font-bold text-indigo-950 mb-2">100% Pure Rotary Dynamics</h4>
             <p className="text-slate-600 text-xs sm:text-sm leading-relaxed">
               No questions about rudder trim or fixed-wing stall strips. Every single question covers coning angles, Coriolis lead/lag hunting, gyroscopic phase lag, dissymmetry of lift, Vuichard VRS recovery, and autorotation.

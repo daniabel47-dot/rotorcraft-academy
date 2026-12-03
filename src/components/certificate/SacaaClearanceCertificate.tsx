@@ -3,6 +3,7 @@
 import React from "react";
 import { AtoStudentSummary } from "@/types";
 import { SUBJECTS } from "@/lib/data/subjects";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import { ShieldCheck, Award, FileText, CheckCircle2, XCircle } from "lucide-react";
 
 interface CertificateProps {
@@ -23,9 +24,7 @@ export function SacaaClearanceCertificate({ student, onPrint }: CertificateProps
       {/* Official Header */}
       <div className="border-b-2 border-indigo-900 pb-6 text-center relative">
         <div className="flex justify-center mb-2">
-          <div className="h-16 w-16 rounded-full bg-indigo-900 text-cyan-400 flex items-center justify-center font-bold text-2xl border-4 border-amber-400 shadow-md">
-            RA
-          </div>
+          <BrandLogo size="xl" surface="certificate" interactive={false} />
         </div>
         <h1 className="text-2xl font-black tracking-tight text-indigo-950 uppercase">
           Approved Training Organization (ATO)

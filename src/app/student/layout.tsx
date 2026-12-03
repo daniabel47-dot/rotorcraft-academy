@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { StudentSidebar } from "@/components/navigation/StudentSidebar";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import { ProfileManager } from "@/lib/profileManager";
 import { UserManager } from "@/lib/userManager";
 import { QuestionBankManager } from "@/lib/questionBank";
@@ -107,6 +108,7 @@ export default function StudentLayout({
             >
               <Menu className="w-5 h-5" />
             </button>
+            <BrandLogo size="xs" surface="light" className="md:hidden" />
             <span className="font-semibold text-slate-500 hidden sm:inline">Student Portal</span>
             <span className="text-slate-300 hidden sm:inline">/</span>
             <span className="font-mono text-indigo-900 dark:text-cyan-400 font-bold truncate">SACAA PPL(H) Ground School</span>

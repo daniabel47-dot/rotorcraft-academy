@@ -545,3 +545,18 @@ html.rotorcraft-content-protected [contenteditable="true"] {
     visibility: visible !important;
   }
 }
+
+/* ============================================================
+   ROTORCRAFT ACADEMY DYNAMIC BRAND LOGO MEDALLION
+   Preserves crisp light backing behind the navy emblem in both
+   Day Mode and Night Mode (immune to .dark .bg-white overrides)
+   ============================================================ */
+.brand-logo-surface {
+  background-color: #ffffff !important;
+}
+
+.dark .brand-logo-surface {
+  background-color: #f8fafc !important;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35), 0 4px 14px rgba(2, 6, 23, 0.45);
+}
+

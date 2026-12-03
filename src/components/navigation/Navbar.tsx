@@ -4,10 +4,10 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SignUpModal } from "@/components/auth/SignUpModal";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import { LOGIN_ONLY_PUBLIC_MODE } from "@/lib/siteMode";
 import { 
   Compass, 
-  RotateCw, 
   GraduationCap, 
   Building2, 
   UserCheck, 
@@ -36,9 +36,7 @@ export function Navbar() {
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 sm:px-6 py-3">
         {/* Brand */}
         <Link href={LOGIN_ONLY_PUBLIC_MODE ? "/login" : "/"} className="flex items-center gap-2 sm:gap-2.5 group min-w-0">
-          <div className="flex h-9 w-9 sm:h-10 sm:w-10 flex-shrink-0 items-center justify-center rounded-xl bg-indigo-900 text-cyan-400 shadow-sm transition-transform group-hover:scale-105">
-            <RotateCw className="h-5 w-5 animate-[spin_8s_linear_infinite]" />
-          </div>
+          <BrandLogo size="md" surface="light" />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="font-sans text-sm sm:text-lg font-bold tracking-tight text-indigo-900 truncate">

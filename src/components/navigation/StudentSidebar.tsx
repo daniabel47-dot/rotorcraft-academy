@@ -7,8 +7,8 @@ import { ProfileManager } from "@/lib/profileManager";
 import { SidebarManager } from "@/lib/sidebarManager";
 import { SubjectOverviewProgress } from "@/lib/data/subjectOverviews";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import { 
-  RotateCw, 
   Compass,
   BookOpenCheck, 
   Clock, 
@@ -137,9 +137,7 @@ export function StudentSidebar() {
             title="Rotorcraft Academy PPL(H) Portal"
             className="flex items-center gap-3 group"
           >
-            <div className="h-9 w-9 rounded-lg bg-indigo-800 flex items-center justify-center text-cyan-400 group-hover:scale-105 transition-transform shadow-inner flex-shrink-0">
-              <RotateCw className="h-5 w-5 animate-[spin_8s_linear_infinite]" />
-            </div>
+            <BrandLogo size={isCollapsed ? "sm" : "md"} surface="dark" />
             {!isCollapsed && (
               <div className="overflow-hidden">
                 <div className="text-sm font-bold tracking-tight text-white flex items-center gap-1.5 whitespace-nowrap">
