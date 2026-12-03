@@ -204,9 +204,24 @@ export class ProfileManager {
           : updated.name.slice(0, 2).toUpperCase();
       }
 
-      const safeFlightSchool = current.role === "STUDENT" ? current.flightSchool : (updated.flightSchool || current.flightSchool);
-      const safeAtoName = current.role === "STUDENT" ? current.ato_name : (updated.ato_name || current.ato_name);
-      const safeAtoId = current.role === "STUDENT" ? current.ato_id : (updated.ato_id || current.ato_id);
+      const safeFlightSchool =
+        current.role === "STUDENT"
+          ? current.flightSchool
+          : updated.flightSchool !== undefined
+          ? updated.flightSchool
+          : current.flightSchool;
+      const safeAtoName =
+        current.role === "STUDENT"
+          ? current.ato_name
+          : updated.ato_name !== undefined
+          ? updated.ato_name
+          : current.ato_name;
+      const safeAtoId =
+        current.role === "STUDENT"
+          ? current.ato_id
+          : updated.ato_id !== undefined
+          ? updated.ato_id
+          : current.ato_id;
 
       const merged: UserProfile = {
         ...current,

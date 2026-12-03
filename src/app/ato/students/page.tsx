@@ -1850,6 +1850,11 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                           Current Active Manager
                         </span>
                       )}
+                      {staff.companyTitle && (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-cyan-300 border border-indigo-200 dark:border-indigo-800">
+                          {staff.companyTitle}
+                        </span>
+                      )}
                       <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                         ATO_MANAGER
                       </span>
@@ -1863,10 +1868,18 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                     </div>
                     <div className="text-xs text-slate-500 font-mono mt-1 flex flex-wrap items-center gap-3">
                       <span>{staff.email}</span>
-                      <span>•</span>
-                      <span>{staff.cfiLicenseNumber || "SACAA-CPL-H-048911"}</span>
-                      <span>•</span>
-                      <span>{staff.operatingAirfield || "Wonderboom / Rand Airport"}</span>
+                      {staff.cfiLicenseNumber && (
+                        <>
+                          <span>•</span>
+                          <span>{staff.cfiLicenseNumber}</span>
+                        </>
+                      )}
+                      {staff.operatingAirfield && (
+                        <>
+                          <span>•</span>
+                          <span>{staff.operatingAirfield}</span>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>

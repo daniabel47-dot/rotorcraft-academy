@@ -214,6 +214,8 @@ export interface UserProfile {
   canUseLiveSupportChat?: boolean; // Always true for Students & ATOs so the Customer Support Chat button never disappears
   isSuperAto?: boolean; // Super ATO Privilege - Can only be granted / turned on by Super Admin
   operatingAirfield?: string;
+  location?: string;
+  companyTitle?: string;
   cfiLicenseNumber?: string;
   assignedSubjects?: SubjectCode[]; // PPL(H) subjects assigned to this cadet (defaults to all 8 if undefined)
   student_flight_hours?: number;

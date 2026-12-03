@@ -1,8 +1,16 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { UserManager } from "@/lib/userManager";
+import { ProfileManager } from "@/lib/profileManager";
+import {
+  SchoolManager,
+  SCHOOLS_UPDATED_EVENT,
+  extractSchoolParts,
+  formatSchoolDisplayName,
+  isSchoolNameMatch,
+} from "@/lib/schoolManager";
 import { AddUsersPermissionRequestsBanner } from "@/components/ato/AddUsersPermissionRequestsBanner";
 import { UserProfile, SubjectCode, UserAccessStatus } from "@/types";
 import { 
@@ -30,7 +38,12 @@ import {
   CreditCard,
   UserCheck,
   Compass,
-  Send
+  Send,
+  Briefcase,
+  MapPin,
+  User,
+  Eye,
+  EyeOff
 } from "lucide-react";
 
 const ALL_PPLH_SUBJECTS: { code: SubjectCode; name: string; shortName: string; desc: string }[] = [
@@ -52,6 +65,28 @@ const EXTENSION_PERIODS = [
   { label: "Perpetual Pass (Unlimited)", days: -1 },
 ];
 
+function resolveInitialFormValues(ato: UserProfile) {
+  const rawSchool = (ato.flightSchool || ato.ato_name || "").trim();
+  const parsedSchool = extractSchoolParts(rawSchool);
+  const matchedSchool = rawSchool
+    ? SchoolManager.findSchoolByName(rawSchool)
+    : undefined;
+
+  return {
+    flightSchoolName: parsedSchool.name || matchedSchool?.name || "",
+    atoNumber: ato.ato_id || parsedSchool.atoNumber || matchedSchool?.atoNumber || "",
+    cfiName: ato.name || "",
+    companyTitle: ato.companyTitle || "",
+    cfiLicense: ato.cfiLicenseNumber || "",
+    email: ato.email || "",
+    phone: ato.phone || matchedSchool?.contactPhone || "",
+    airfield: ato.operatingAirfield || matchedSchool?.operatingAirfield || "",
+    location: ato.location || matchedSchool?.location || "",
+    fleet: ato.primaryHelicopter || "",
+    bio: ato.bio || matchedSchool?.notes || "",
+  };
+}
+
 export default function AtoAccountPage() {
   const [activeAto, setActiveAto] = useState<UserProfile>(() => UserManager.getActiveAtoUser());
   const [seatStats, setSeatStats] = useState(() => UserManager.getAtoSeatStats());
@@ -65,16 +100,30 @@ export default function AtoAccountPage() {
   const [reqReason, setReqReason] = useState<string>("");
   const [isRequestingSeats, setIsRequestingSeats] = useState<boolean>(false);
 
-  // Flight School Profile Form States
-  const [flightSchoolName, setFlightSchoolName] = useState(activeAto.flightSchool || activeAto.ato_name || "");
-  const [atoNumber, setAtoNumber] = useState(activeAto.ato_id || "ATO 0184");
-  const [cfiName, setCfiName] = useState(activeAto.name || "");
-  const [cfiLicense, setCfiLicense] = useState(activeAto.cfiLicenseNumber || "SACAA-CPL-H-048911");
-  const [email, setEmail] = useState(activeAto.email || "");
-  const [phone, setPhone] = useState(activeAto.phone || "");
-  const [airfield, setAirfield] = useState(activeAto.operatingAirfield || "Wonderboom National Airport (FAWB)");
-  const [fleet, setFleet] = useState(activeAto.primaryHelicopter || "Robinson R44 Raven II, Guimbal Cabri G2");
-  const [bio, setBio] = useState(activeAto.bio || "");
+  // Flight School & Personal Profile Form States
+  const initialForm = resolveInitialFormValues(activeAto);
+  const [flightSchoolName, setFlightSchoolName] = useState(initialForm.flightSchoolName);
+  const [atoNumber, setAtoNumber] = useState(initialForm.atoNumber);
+  const [cfiName, setCfiName] = useState(initialForm.cfiName);
+  const [companyTitle, setCompanyTitle] = useState(initialForm.companyTitle);
+  const [cfiLicense, setCfiLicense] = useState(initialForm.cfiLicense);
+  const [email, setEmail] = useState(initialForm.email);
+  const [phone, setPhone] = useState(initialForm.phone);
+  const [airfield, setAirfield] = useState(initialForm.airfield);
+  const [location, setLocation] = useState(initialForm.location);
+  const [fleet, setFleet] = useState(initialForm.fleet);
+  const [bio, setBio] = useState(initialForm.bio);
+  const [isSavingDetails, setIsSavingDetails] = useState(false);
+  const [detailsError, setDetailsError] = useState<string | null>(null);
+  const [isFormDirty, setIsFormDirty] = useState(false);
+  const isFormDirtyRef = useRef(false);
+
+  // Password Update States
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPasswords, setShowPasswords] = useState(false);
+  const [passwordMsg, setPasswordMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   // Subject Register Management States
   const [selectedCadetId, setSelectedCadetId] = useState<string>("");
@@ -86,24 +135,43 @@ export default function AtoAccountPage() {
 
   const isSuperAto = UserManager.isSuperAto(activeAto);
 
+  const markFormDirty = () => {
+    isFormDirtyRef.current = true;
+    setIsFormDirty(true);
+    setDetailsError(null);
+  };
+
+  const applyFormFromAto = (ato: UserProfile) => {
+    const vals = resolveInitialFormValues(ato);
+    setFlightSchoolName(vals.flightSchoolName);
+    setAtoNumber(vals.atoNumber);
+    setCfiName(vals.cfiName);
+    setCompanyTitle(vals.companyTitle);
+    setCfiLicense(vals.cfiLicense);
+    setEmail(vals.email);
+    setPhone(vals.phone);
+    setAirfield(vals.airfield);
+    setLocation(vals.location);
+    setFleet(vals.fleet);
+    setBio(vals.bio);
+    isFormDirtyRef.current = false;
+    setIsFormDirty(false);
+    setDetailsError(null);
+  };
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 4000);
   };
 
-  const syncData = () => {
+  const syncData = (forceResetForm = false) => {
     const ato = UserManager.getActiveAtoUser();
     setActiveAto(ato);
     setSeatStats(UserManager.getAtoSeatStats(ato));
-    setFlightSchoolName(ato.flightSchool || ato.ato_name || "");
-    setAtoNumber(ato.ato_id || "ATO 0184");
-    setCfiName(ato.name || "");
-    setCfiLicense(ato.cfiLicenseNumber || "SACAA-CPL-H-048911");
-    setEmail(ato.email || "");
-    setPhone(ato.phone || "");
-    setAirfield(ato.operatingAirfield || "Wonderboom National Airport (FAWB)");
-    setFleet(ato.primaryHelicopter || "Robinson R44 Raven II, Guimbal Cabri G2");
-    setBio(ato.bio || "");
+
+    if (forceResetForm || !isFormDirtyRef.current) {
+      applyFormFromAto(ato);
+    }
 
     const enrolled = UserManager.getStudentsForAto(ato);
     setCadets(enrolled);
@@ -115,12 +183,15 @@ export default function AtoAccountPage() {
   };
 
   useEffect(() => {
-    syncData();
-    window.addEventListener("rotorcraft_users_updated", syncData);
-    window.addEventListener("rotorcraft_profile_updated", syncData);
+    syncData(true);
+    const onExternalUpdate = () => syncData(false);
+    window.addEventListener("rotorcraft_users_updated", onExternalUpdate);
+    window.addEventListener("rotorcraft_profile_updated", onExternalUpdate);
+    window.addEventListener(SCHOOLS_UPDATED_EVENT, onExternalUpdate);
     return () => {
-      window.removeEventListener("rotorcraft_users_updated", syncData);
-      window.removeEventListener("rotorcraft_profile_updated", syncData);
+      window.removeEventListener("rotorcraft_users_updated", onExternalUpdate);
+      window.removeEventListener("rotorcraft_profile_updated", onExternalUpdate);
+      window.removeEventListener(SCHOOLS_UPDATED_EVENT, onExternalUpdate);
     };
   }, []);
 
@@ -134,29 +205,195 @@ export default function AtoAccountPage() {
     }
   }, [selectedCadetId, cadets]);
 
-  const handleSaveAtoDetails = (e: React.FormEvent) => {
+  const handleSaveAtoDetails = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isSuperAto) {
-      showToast("Access Restricted: Super ATO elevation required to modify flight school credentials.");
+    setDetailsError(null);
+
+    const trimmedName = cfiName.trim();
+    const trimmedEmail = email.trim();
+    const cleanSchoolName = extractSchoolParts(flightSchoolName.trim()).name;
+    const rawAtoNumber = atoNumber.trim();
+    const formattedAtoNumber = rawAtoNumber
+      ? /^ato\b/i.test(rawAtoNumber)
+        ? rawAtoNumber.toUpperCase().replace(/\s+/g, " ")
+        : `ATO ${rawAtoNumber.toUpperCase()}`
+      : "";
+
+    if (trimmedName.length < 2) {
+      setDetailsError("Please enter your full name (at least 2 characters).");
+      return;
+    }
+    if (!trimmedEmail || !trimmedEmail.includes("@")) {
+      setDetailsError("Please enter a valid contact email address.");
+      return;
+    }
+    if (cleanSchoolName.length < 2) {
+      setDetailsError("Please enter your company / flight school title (at least 2 characters).");
+      return;
+    }
+
+    setIsSavingDetails(true);
+    try {
+      const previousSchoolRaw = (activeAto.flightSchool || activeAto.ato_name || "").trim();
+      const previousAtoId = (activeAto.ato_id || "").trim();
+      const previousAirfield = (activeAto.operatingAirfield || "").trim();
+      const previousLocation = (activeAto.location || "").trim();
+
+      // Locate existing registered school before mutating names
+      const allSchools = SchoolManager.getAllSchools();
+      const matchedSchool =
+        (previousSchoolRaw ? SchoolManager.findSchoolByName(previousSchoolRaw) : undefined) ||
+        (previousAtoId
+          ? allSchools.find(
+              (s) =>
+                s.atoNumber &&
+                s.atoNumber.trim().toLowerCase() === previousAtoId.toLowerCase()
+            )
+          : undefined);
+
+      // Snapshot associated users before school rename so nobody gets orphaned
+      const allUsersSnapshot = UserManager.getAllStoredUsers();
+      const associatedUsersMap = new Map<string, UserProfile>();
+      if (matchedSchool) {
+        for (const u of SchoolManager.getUsersForSchool(matchedSchool, allUsersSnapshot).all) {
+          associatedUsersMap.set(u.id, u);
+        }
+      }
+      for (const s of UserManager.getStudentsForAto(activeAto)) {
+        associatedUsersMap.set(s.id, s);
+      }
+      for (const u of allUsersSnapshot) {
+        if (u.id === activeAto.id || u.role === "ADMIN") continue;
+        const userSchool = (u.flightSchool || u.ato_name || "").trim();
+        const matchesOldSchool =
+          Boolean(previousSchoolRaw && userSchool && isSchoolNameMatch(userSchool, previousSchoolRaw)) ||
+          Boolean(previousAtoId && u.ato_id && u.ato_id.trim().toLowerCase() === previousAtoId.toLowerCase());
+        if (matchesOldSchool) {
+          associatedUsersMap.set(u.id, u);
+        }
+      }
+
+      const formattedDisplayName = formatSchoolDisplayName(
+        cleanSchoolName,
+        formattedAtoNumber || undefined
+      );
+
+      // Sync RegisteredSchool record if one exists for this ATO
+      let syncedSchoolDisplayName = formattedDisplayName;
+      let syncedAtoNumber = formattedAtoNumber;
+      if (matchedSchool) {
+        const schoolUpdateRes = await SchoolManager.updateSchool(matchedSchool.id, {
+          name: cleanSchoolName,
+          atoNumber: formattedAtoNumber || undefined,
+          operatingAirfield: airfield.trim() || undefined,
+          location: location.trim() || undefined,
+          contactEmail: trimmedEmail,
+          contactPhone: phone.trim() || undefined,
+          notes: bio.trim() || undefined,
+        });
+        if (schoolUpdateRes.error) {
+          setDetailsError(schoolUpdateRes.error);
+          setIsSavingDetails(false);
+          return;
+        }
+        if (schoolUpdateRes.school) {
+          syncedSchoolDisplayName = schoolUpdateRes.school.displayName;
+          syncedAtoNumber = schoolUpdateRes.school.atoNumber || "";
+        }
+      }
+
+      // Update the active ATO user profile
+      const updatedAto = UserManager.updateUser(
+        activeAto.id,
+        {
+          name: trimmedName,
+          companyTitle: companyTitle.trim() || undefined,
+          email: trimmedEmail,
+          phone: phone.trim() || undefined,
+          flightSchool: syncedSchoolDisplayName,
+          ato_name: cleanSchoolName,
+          ato_id: syncedAtoNumber || undefined,
+          cfiLicenseNumber: cfiLicense.trim() || undefined,
+          operatingAirfield: airfield.trim() || undefined,
+          location: location.trim() || undefined,
+          primaryHelicopter: fleet.trim() || undefined,
+          bio: bio.trim() || undefined,
+        },
+        activeAto
+      );
+
+      // Propagate school-level identity changes to associated students and sibling ATO staff
+      const schoolIdentityChanged =
+        syncedSchoolDisplayName !== previousSchoolRaw ||
+        syncedAtoNumber !== previousAtoId ||
+        airfield.trim() !== previousAirfield ||
+        location.trim() !== previousLocation;
+
+      if (schoolIdentityChanged) {
+        associatedUsersMap.forEach((member) => {
+          if (member.id === activeAto.id) return;
+          const memberPatch: Partial<UserProfile> = {
+            flightSchool: syncedSchoolDisplayName,
+            ato_name: cleanSchoolName,
+            ato_id: syncedAtoNumber || undefined,
+          };
+          if (member.role === "ATO_MANAGER") {
+            if (airfield.trim()) memberPatch.operatingAirfield = airfield.trim();
+            if (location.trim()) memberPatch.location = location.trim();
+          }
+          try {
+            UserManager.updateUser(member.id, memberPatch, activeAto);
+          } catch {
+            // Skip individual propagation errors so primary save still succeeds
+          }
+        });
+      }
+
+      if (updatedAto) {
+        ProfileManager.setActiveProfile(updatedAto);
+      }
+
+      syncData(true);
+      showToast("Your ATO profile and flight school details have been saved.");
+    } catch (err: any) {
+      setDetailsError(err?.message || "Failed to save profile changes.");
+      showToast(err?.message || "Failed to save profile changes.");
+    } finally {
+      setIsSavingDetails(false);
+    }
+  };
+
+  const handleUpdatePassword = (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordMsg(null);
+
+    const actualCurrent = activeAto.password || activeAto.initialPassword || "Rotorcraft2026!";
+    if (currentPassword !== actualCurrent) {
+      setPasswordMsg({ type: "error", text: "Current password does not match system records." });
+      return;
+    }
+    if (newPassword.length < 8) {
+      setPasswordMsg({ type: "error", text: "New password must be at least 8 characters long." });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordMsg({ type: "error", text: "New password and confirmation do not match." });
       return;
     }
 
     try {
-      UserManager.updateUser(activeAto.id, {
-        name: cfiName.trim(),
-        email: email.trim(),
-        phone: phone.trim(),
-        flightSchool: flightSchoolName.trim(),
-        ato_name: flightSchoolName.trim().replace(/\s*\[.*\]$/, ""),
-        ato_id: atoNumber.trim(),
-        cfiLicenseNumber: cfiLicense.trim(),
-        operatingAirfield: airfield.trim(),
-        primaryHelicopter: fleet.trim(),
-        bio: bio.trim(),
-      });
-      showToast("ATO Flight School credentials saved successfully.");
+      const updated = UserManager.updateUser(activeAto.id, { password: newPassword }, activeAto);
+      if (updated) {
+        ProfileManager.setActiveProfile(updated);
+        setActiveAto(updated);
+      }
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordMsg({ type: "success", text: "Password updated successfully." });
+      showToast("Your account password has been updated.");
     } catch (err: any) {
-      showToast(err.message || "Failed to save profile changes.");
+      setPasswordMsg({ type: "error", text: err?.message || "Failed to update password." });
     }
   };
 
@@ -293,18 +530,30 @@ export default function AtoAccountPage() {
         />
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-mono font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
                 Approved Training Organization (ATO)
               </span>
-              <span className="text-xs text-slate-400">•</span>
-              <span className="text-xs font-mono text-slate-500">{activeAto.ato_id || "ATO 0184"}</span>
+              {activeAto.ato_id && (
+                <>
+                  <span className="text-xs text-slate-400">•</span>
+                  <span className="text-xs font-mono text-slate-500">{activeAto.ato_id}</span>
+                </>
+              )}
+              {activeAto.companyTitle && (
+                <>
+                  <span className="text-xs text-slate-400">•</span>
+                  <span className="text-xs font-medium text-indigo-600 dark:text-cyan-300">
+                    {activeAto.companyTitle}
+                  </span>
+                </>
+              )}
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight mt-1 flex items-center gap-2.5">
               <span>{flightSchoolName || "Flight School Profile"}</span>
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Flight academy accreditation governance, membership extensions, and student syllabus subject registration.
+              Manage your personal profile, company title, flight school accreditation details, student memberships, and syllabus registers.
             </p>
           </div>
 
@@ -327,14 +576,14 @@ export default function AtoAccountPage() {
             ) : (
               <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 shadow-xs">
                 <div className="w-8 h-8 rounded-lg bg-slate-200 dark:bg-slate-800 flex items-center justify-center text-slate-500">
-                  <Lock className="w-4 h-4" />
+                  <Building2 className="w-4 h-4" />
                 </div>
                 <div>
-                  <div className="text-[11px] font-bold font-mono uppercase tracking-wider text-slate-500">
+                  <div className="text-[11px] font-bold font-mono uppercase tracking-wider text-slate-600 dark:text-slate-300">
                     Standard ATO Mode
                   </div>
-                  <div className="text-[10px] text-slate-400">
-                    Super ATO features locked by Admin
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                    Profile &amp; school details editable
                   </div>
                 </div>
               </div>
@@ -347,9 +596,9 @@ export default function AtoAccountPage() {
           <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs flex items-start gap-3">
             <AlertTriangle className="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <div className="font-bold">Super ATO Elevation Required for Sensitive Modifications</div>
+              <div className="font-bold">Standard ATO Permissions</div>
               <p className="text-slate-600 dark:text-slate-400 text-[11px] leading-relaxed">
-                Editing your official flight school accreditation details, extending student ground school memberships, and modifying individual student subject registers are restricted in standard ATO mode. A Rotorcraft Academy Super Admin can toggle your account to <span className="font-semibold text-amber-600 dark:text-amber-400">Super ATO</span> via the Super Admin Console.
+                You can freely edit your personal profile, company title, and flight school details below. Extending student ground school memberships and modifying individual student subject registers require <span className="font-semibold text-amber-600 dark:text-amber-400">Super ATO</span> elevation from a Rotorcraft Academy Super Admin.
               </p>
             </div>
           </div>
@@ -379,7 +628,7 @@ export default function AtoAccountPage() {
             }`}
           >
             <Building2 className="w-3.5 h-3.5" />
-            <span>Flight School Details</span>
+            <span>Profile &amp; Flight School Details</span>
           </button>
 
           <button
@@ -435,95 +684,83 @@ export default function AtoAccountPage() {
           </button>
         </div>
 
-        {/* TAB 1: FLIGHT SCHOOL DETAILS */}
+        {/* TAB 1: PROFILE & FLIGHT SCHOOL DETAILS */}
         {activeTab === "DETAILS" && (
           <form onSubmit={handleSaveAtoDetails} className="space-y-6">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-6 shadow-xs">
+            {detailsError && (
+              <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-rose-500 flex-shrink-0" />
+                <span>{detailsError}</span>
+              </div>
+            )}
+
+            {/* Personal & Role Information Card */}
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-5 shadow-xs">
               <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
                 <div>
                   <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <Building2 className="w-4 h-4 text-cyan-600" />
-                    <span>ATO Institutional Credentials & Accreditation</span>
+                    <User className="w-4 h-4 text-cyan-600" />
+                    <span>Personal &amp; Role Information</span>
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Official flight training organization parameters recorded on SACAA CAR Part 61 audit logs.
+                    Your contact information, company title, and SACAA instructor credentials.
                   </p>
                 </div>
-                {!isSuperAto && (
-                  <span className="text-[11px] font-mono text-slate-400 flex items-center gap-1">
-                    <Lock className="w-3 h-3 text-slate-400" /> Read-only Mode
-                  </span>
-                )}
+                <span className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                  <Edit3 className="w-3 h-3" /> Editable
+                </span>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Flight School Official Name
-                  </label>
-                  <input
-                    type="text"
-                    value={flightSchoolName}
-                    onChange={(e) => setFlightSchoolName(e.target.value)}
-                    disabled={!isSuperAto}
-                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500 disabled:opacity-60 disabled:cursor-not-allowed"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    SACAA ATO Accreditation Number
-                  </label>
-                  <input
-                    type="text"
-                    value={atoNumber}
-                    onChange={(e) => setAtoNumber(e.target.value)}
-                    disabled={!isSuperAto}
-                    placeholder="e.g. ATO 0184"
-                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500 disabled:opacity-60 disabled:cursor-not-allowed"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Chief Flight Instructor (CFI) / Manager Name
+                    Full Name <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="text"
                     value={cfiName}
-                    onChange={(e) => setCfiName(e.target.value)}
-                    disabled={!isSuperAto}
-                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500 disabled:opacity-60 disabled:cursor-not-allowed"
+                    onChange={(e) => {
+                      setCfiName(e.target.value);
+                      markFormDirty();
+                    }}
+                    placeholder="e.g. Capt. Sarah van der Merwe"
+                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
                     required
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    CFI Pilot License / SACAA Instructor Number
+                    Company Title / Position
                   </label>
-                  <input
-                    type="text"
-                    value={cfiLicense}
-                    onChange={(e) => setCfiLicense(e.target.value)}
-                    disabled={!isSuperAto}
-                    placeholder="e.g. SACAA-CPL-H-048911"
-                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500 disabled:opacity-60 disabled:cursor-not-allowed"
-                  />
+                  <div className="relative">
+                    <Briefcase className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={companyTitle}
+                      onChange={(e) => {
+                        setCompanyTitle(e.target.value);
+                        markFormDirty();
+                      }}
+                      placeholder="e.g. Chief Flight Instructor (CFI), Head of Training, Operations Manager"
+                      className="w-full text-xs pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                    />
+                  </div>
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    CFI Direct Contact Email
+                    Direct Contact Email <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    disabled={!isSuperAto}
-                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500 disabled:opacity-60 disabled:cursor-not-allowed"
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      markFormDirty();
+                    }}
+                    placeholder="e.g. cfi@flightschool.co.za"
+                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
                     required
                   />
                 </div>
@@ -535,10 +772,78 @@ export default function AtoAccountPage() {
                   <input
                     type="text"
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    disabled={!isSuperAto}
+                    onChange={(e) => {
+                      setPhone(e.target.value);
+                      markFormDirty();
+                    }}
                     placeholder="+27 82 000 0000"
-                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500 disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Pilot License / SACAA Instructor Number
+                  </label>
+                  <input
+                    type="text"
+                    value={cfiLicense}
+                    onChange={(e) => {
+                      setCfiLicense(e.target.value);
+                      markFormDirty();
+                    }}
+                    placeholder="e.g. SACAA-CPL-H-048911"
+                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Company / Flight School Credentials Card */}
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-6 shadow-xs">
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <Building2 className="w-4 h-4 text-cyan-600" />
+                    <span>Company &amp; Flight School Details</span>
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Official flight training organization details synced across your student roster, clearance certificates, and school directory.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Company / Flight School Name <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={flightSchoolName}
+                    onChange={(e) => {
+                      setFlightSchoolName(e.target.value);
+                      markFormDirty();
+                    }}
+                    placeholder="e.g. Henley Air Flight Training"
+                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    SACAA ATO Accreditation Number
+                  </label>
+                  <input
+                    type="text"
+                    value={atoNumber}
+                    onChange={(e) => {
+                      setAtoNumber(e.target.value);
+                      markFormDirty();
+                    }}
+                    placeholder="e.g. ATO 0184"
+                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
                   />
                 </div>
 
@@ -549,55 +854,96 @@ export default function AtoAccountPage() {
                   <input
                     type="text"
                     value={airfield}
-                    onChange={(e) => setAirfield(e.target.value)}
-                    disabled={!isSuperAto}
+                    onChange={(e) => {
+                      setAirfield(e.target.value);
+                      markFormDirty();
+                    }}
                     placeholder="e.g. Wonderboom National Airport (FAWB)"
-                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500 disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
                   />
                 </div>
 
                 <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    City / Region / Location
+                  </label>
+                  <div className="relative">
+                    <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={location}
+                      onChange={(e) => {
+                        setLocation(e.target.value);
+                        markFormDirty();
+                      }}
+                      placeholder="e.g. Johannesburg, Gauteng"
+                      className="w-full text-xs pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="md:col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Primary Helicopter Training Fleet
                   </label>
                   <input
                     type="text"
                     value={fleet}
-                    onChange={(e) => setFleet(e.target.value)}
-                    disabled={!isSuperAto}
+                    onChange={(e) => {
+                      setFleet(e.target.value);
+                      markFormDirty();
+                    }}
                     placeholder="e.g. Robinson R44 Raven II, Guimbal Cabri G2, Bell 206"
-                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500 disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
                   />
                 </div>
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Flight School Ground School Philosophy & Student Notes
+                  Flight School Ground School Philosophy &amp; Student Notes
                 </label>
                 <textarea
                   rows={3}
                   value={bio}
-                  onChange={(e) => setBio(e.target.value)}
-                  disabled={!isSuperAto}
+                  onChange={(e) => {
+                    setBio(e.target.value);
+                    markFormDirty();
+                  }}
                   placeholder="Outline your flight school's theoretical ground school syllabus goals, pass mark expectations, and rotorcraft training methodology..."
-                  className="w-full text-xs p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500 disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="w-full text-xs p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
                 />
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <span className="text-[11px] text-slate-500">
-                  {isSuperAto ? "Changes will update across all student and instructor clearance reports." : "Super ATO privileges are required to save changes."}
+                  {isFormDirty
+                    ? "You have unsaved changes. Click Save Changes to apply across your portal and clearance reports."
+                    : "Changes will sync across your profile, student roster, and clearance reports."}
                 </span>
 
-                <button
-                  type="submit"
-                  disabled={!isSuperAto}
-                  className="px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-xs transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-xs"
-                >
-                  <Save className="w-4 h-4" />
-                  <span>Save Flight School Changes</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  {isFormDirty && (
+                    <button
+                      type="button"
+                      onClick={() => applyFormFromAto(activeAto)}
+                      disabled={isSavingDetails}
+                      className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-semibold text-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Reset</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={isSavingDetails}
+                    className="px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-xs transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-xs"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>{isSavingDetails ? "Saving Changes..." : "Save Changes"}</span>
+                  </button>
+                </div>
               </div>
             </div>
           </form>
@@ -1168,11 +1514,16 @@ export default function AtoAccountPage() {
                           {staff.avatarInitials || staff.name?.slice(0, 2).toUpperCase() || "AT"}
                         </div>
                         <div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="font-bold text-xs text-slate-900 dark:text-white">{staff.name}</span>
                             {isPrimary && (
                               <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300">
                                 Current Active Account
+                              </span>
+                            )}
+                            {staff.companyTitle && (
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-cyan-300 border border-indigo-200/80 dark:border-indigo-800">
+                                {staff.companyTitle}
                               </span>
                             )}
                             <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
@@ -1180,7 +1531,8 @@ export default function AtoAccountPage() {
                             </span>
                           </div>
                           <p className="text-[11px] text-slate-500 font-mono mt-0.5">
-                            {staff.email} • {UserManager.canUserAddUsers(staff) ? "Can add users" : "Cant add users"} • {staff.cfiLicenseNumber || "SACAA-CPL-H"}
+                            {staff.email} • {UserManager.canUserAddUsers(staff) ? "Can add users" : "Cant add users"}
+                            {staff.cfiLicenseNumber ? ` • ${staff.cfiLicenseNumber}` : ""}
                           </p>
                         </div>
                       </div>
@@ -1226,19 +1578,25 @@ export default function AtoAccountPage() {
             <div className="border-b border-slate-100 dark:border-slate-800 pb-4">
               <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Key className="w-4 h-4 text-cyan-600" />
-                <span>ATO Authentication Credentials & Governance</span>
+                <span>ATO Authentication Credentials &amp; Governance</span>
               </h2>
               <p className="text-xs text-slate-500">
-                Flight school supervisor access keys and SACAA audit session protection.
+                Flight school supervisor access keys, password management, and SACAA audit session protection.
               </p>
             </div>
 
-            <div className="space-y-4 max-w-xl">
+            <div className="space-y-6 max-w-xl">
               <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 text-xs space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-slate-700 dark:text-slate-300">Registered CFI Email:</span>
+                  <span className="font-semibold text-slate-700 dark:text-slate-300">Registered Login Email:</span>
                   <span className="font-mono text-cyan-600 dark:text-cyan-400">{activeAto.email}</span>
                 </div>
+                {activeAto.companyTitle && (
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-slate-700 dark:text-slate-300">Company Title:</span>
+                    <span className="font-medium text-slate-800 dark:text-slate-200">{activeAto.companyTitle}</span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-slate-700 dark:text-slate-300">Initial Generated Password:</span>
                   <span className="font-mono text-slate-600 dark:text-slate-400">{activeAto.initialPassword || "Rotorcraft2026!"}</span>
@@ -1250,6 +1608,83 @@ export default function AtoAccountPage() {
                   </span>
                 </div>
               </div>
+
+              <form onSubmit={handleUpdatePassword} className="p-5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    Change Account Password
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowPasswords((prev) => !prev)}
+                    className="text-[11px] font-medium text-slate-500 hover:text-cyan-600 flex items-center gap-1 cursor-pointer"
+                  >
+                    {showPasswords ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    <span>{showPasswords ? "Hide" : "Show"}</span>
+                  </button>
+                </div>
+
+                {passwordMsg && (
+                  <div
+                    className={`p-3 rounded-lg text-xs font-medium ${
+                      passwordMsg.type === "success"
+                        ? "bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+                        : "bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300"
+                    }`}
+                  >
+                    {passwordMsg.text}
+                  </div>
+                )}
+
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Current Password
+                    </label>
+                    <input
+                      type={showPasswords ? "text" : "password"}
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      required
+                      className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      New Password (min 8 characters)
+                    </label>
+                    <input
+                      type={showPasswords ? "text" : "password"}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      required
+                      minLength={8}
+                      className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Confirm New Password
+                    </label>
+                    <input
+                      type={showPasswords ? "text" : "password"}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      required
+                      minLength={8}
+                      className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white font-semibold text-xs transition-colors flex items-center gap-2 cursor-pointer"
+                >
+                  <Key className="w-3.5 h-3.5" />
+                  <span>Update Password</span>
+                </button>
+              </form>
 
               <div className="p-4 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-100 dark:border-indigo-900/60 text-xs text-indigo-950 dark:text-indigo-200 space-y-1">
                 <div className="font-semibold flex items-center gap-1.5">

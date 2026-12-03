@@ -280,13 +280,17 @@ export function AtoSidebar() {
                   </div>
                   <div className="flex items-center gap-1 text-[10px] truncate">
                     {isSuperAto ? (
-                      <span className="font-mono font-bold text-amber-400 flex items-center gap-0.5">
+                      <span className="font-mono font-bold text-amber-400 flex items-center gap-0.5 flex-shrink-0">
                         <Sparkles className="w-2.5 h-2.5" /> Super ATO
                       </span>
                     ) : (
-                      <span className="font-mono text-cyan-400">ATO Manager</span>
+                      <span className="font-mono text-cyan-400 truncate">
+                        {activeAto?.companyTitle || "ATO Manager"}
+                      </span>
                     )}
-                    <span className="text-slate-500">• Settings</span>
+                    <span className="text-slate-500 truncate">
+                      {isSuperAto && activeAto?.companyTitle ? `• ${activeAto.companyTitle}` : "• Settings"}
+                    </span>
                   </div>
                 </div>
               </Link>
