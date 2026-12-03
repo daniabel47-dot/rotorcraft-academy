@@ -745,8 +745,127 @@ export function getRecommendedSubjects(subjects: Subject[] = SUBJECTS): Subject[
   });
 }
 
+const OVERVIEW_OVERRIDES_STORAGE_KEY = "rotorcraft_subject_overviews_overrides_v1";
+
+let cachedOverviewOverrides: Partial<Record<MandatorySubjectCode, SubjectOverviewContent>> | null = null;
+
+function readLocalOverrides(): Partial<Record<MandatorySubjectCode, SubjectOverviewContent>> {
+  if (typeof window === "undefined") return {};
+  if (cachedOverviewOverrides) return cachedOverviewOverrides;
+  try {
+    const raw = localStorage.getItem(OVERVIEW_OVERRIDES_STORAGE_KEY);
+    if (!raw) {
+      cachedOverviewOverrides = {};
+      return cachedOverviewOverrides;
+    }
+    const parsed = JSON.parse(raw);
+    cachedOverviewOverrides = parsed && typeof parsed === "object" ? parsed : {};
+    return cachedOverviewOverrides!;
+  } catch {
+    cachedOverviewOverrides = {};
+    return cachedOverviewOverrides;
+  }
+}
+
+function writeLocalOverrides(overrides: Partial<Record<MandatorySubjectCode, SubjectOverviewContent>>): void {
+  cachedOverviewOverrides = overrides;
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(OVERVIEW_OVERRIDES_STORAGE_KEY, JSON.stringify(overrides));
+    window.dispatchEvent(new Event("rotorcraft_overviews_updated"));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export const SubjectOverviewStore = {
+  getOverrides(): Partial<Record<MandatorySubjectCode, SubjectOverviewContent>> {
+    return readLocalOverrides();
+  },
+
+  hasOverride(code: SubjectCode): boolean {
+    const normalized = String(code || "").toUpperCase() as MandatorySubjectCode;
+    return Boolean(readLocalOverrides()[normalized]);
+  },
+
+  getDefaultOverview(code: SubjectCode): SubjectOverviewContent | null {
+    const normalized = String(code || "").toUpperCase() as MandatorySubjectCode;
+    return SUBJECT_OVERVIEWS[normalized] || null;
+  },
+
+  async fetchOverridesFromServer(): Promise<Partial<Record<MandatorySubjectCode, SubjectOverviewContent>>> {
+    if (typeof window === "undefined") return {};
+    try {
+      const res = await fetch("/api/subject-overviews", { cache: "no-store" });
+      if (!res.ok) return readLocalOverrides();
+      const data = await res.json();
+      const overrides =
+        data && data.overrides && typeof data.overrides === "object"
+          ? (data.overrides as Partial<Record<MandatorySubjectCode, SubjectOverviewContent>>)
+          : {};
+      writeLocalOverrides(overrides);
+      return overrides;
+    } catch {
+      return readLocalOverrides();
+    }
+  },
+
+  async saveOverview(
+    code: MandatorySubjectCode,
+    overview: SubjectOverviewContent
+  ): Promise<{ success: boolean; error?: string }> {
+    const normalized = String(code || "").toUpperCase() as MandatorySubjectCode;
+    const payload: SubjectOverviewContent = { ...overview, code: normalized };
+    const next = { ...readLocalOverrides(), [normalized]: payload };
+    writeLocalOverrides(next);
+
+    if (typeof window === "undefined") return { success: true };
+    try {
+      const res = await fetch("/api/subject-overviews", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ code: normalized, overview: payload }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return { success: false, error: err.error || "Failed to save overview to server." };
+      }
+      return { success: true };
+    } catch {
+      return { success: false, error: "Network error while saving overview." };
+    }
+  },
+
+  async resetOverview(code: MandatorySubjectCode): Promise<{ success: boolean; error?: string }> {
+    const normalized = String(code || "").toUpperCase() as MandatorySubjectCode;
+    const next = { ...readLocalOverrides() };
+    delete next[normalized];
+    writeLocalOverrides(next);
+
+    if (typeof window === "undefined") return { success: true };
+    try {
+      const res = await fetch(`/api/subject-overviews?code=${encodeURIComponent(normalized)}`, {
+        method: "DELETE",
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return { success: false, error: err.error || "Failed to reset overview on server." };
+      }
+      return { success: true };
+    } catch {
+      return { success: false, error: "Network error while resetting overview." };
+    }
+  },
+};
+
 export function getSubjectOverviewMeta(code: SubjectCode): SubjectOverviewContent | null {
   const normalized = String(code || "").toUpperCase() as MandatorySubjectCode;
+  const overrides = readLocalOverrides();
+  if (overrides[normalized]) {
+    return overrides[normalized]!;
+  }
   return SUBJECT_OVERVIEWS[normalized] || null;
 }
 
@@ -826,5 +945,47 @@ export const SubjectOverviewProgress = {
     } catch {
       // ignore storage errors
     }
+  },
+
+  /**
+   * Computes overall Study Guide / Study Overview completion percentage across all active
+   * (non-coming-soon) assigned subjects for the navigation panel indicator.
+   */
+  getOverallCompletionStats(
+    userId: string | undefined,
+    assignedSubjects?: SubjectCode[]
+  ): { reviewedUnits: number; totalUnits: number; percentage: number; isComplete: boolean } {
+    const assignedSet =
+      assignedSubjects && assignedSubjects.length > 0 ? new Set(assignedSubjects) : null;
+
+    const activeSubjects = getRecommendedSubjects(SUBJECTS).filter(
+      (s) => !s.isComingSoon && (!assignedSet || assignedSet.has(s.code))
+    );
+
+    let totalUnits = 0;
+    let reviewedUnits = 0;
+
+    for (const s of activeSubjects) {
+      const meta = getSubjectOverviewMeta(s.code);
+      const validIds =
+        meta?.customSections && meta.customSections.length > 0
+          ? meta.customSections.map((sec) => sec.id)
+          : s.subTopics.map((sub) => sub.id);
+
+      totalUnits += validIds.length;
+      if (validIds.length > 0) {
+        const validSet = new Set(validIds);
+        const reviewed = this.getReviewedIds(userId, s.code).filter((id) => validSet.has(id));
+        reviewedUnits += reviewed.length;
+      }
+    }
+
+    const percentage = totalUnits > 0 ? Math.min(100, Math.round((reviewedUnits / totalUnits) * 100)) : 0;
+    return {
+      reviewedUnits,
+      totalUnits,
+      percentage,
+      isComplete: totalUnits > 0 && reviewedUnits >= totalUnits,
+    };
   },
 };

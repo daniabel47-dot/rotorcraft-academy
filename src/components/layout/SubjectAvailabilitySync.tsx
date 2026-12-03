@@ -2,11 +2,11 @@
 
 import { useEffect } from "react";
 import { applyLiveIndexedSubjects } from "@/lib/data/subjects";
+import { SubjectOverviewStore } from "@/lib/data/subjectOverviews";
 
 /**
- * Silently syncs live Knowledge Base indexed subjects once on mount and
- * whenever the Knowledge Base is updated, automatically unlocking any
- * "Coming Soon" subject (e.g., COM_H) the moment PDF resources are uploaded.
+ * Silently syncs live Knowledge Base indexed subjects and Super Admin Subject Overview
+ * overrides once on mount and whenever the Knowledge Base is updated.
  */
 export function SubjectAvailabilitySync() {
   useEffect(() => {
@@ -26,6 +26,7 @@ export function SubjectAvailabilitySync() {
     };
 
     syncFromKnowledgeBase();
+    SubjectOverviewStore.fetchOverridesFromServer();
 
     const handleUpdate = () => {
       syncFromKnowledgeBase();

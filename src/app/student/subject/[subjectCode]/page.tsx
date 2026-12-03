@@ -8,12 +8,14 @@ import {
   RECOMMENDED_STUDY_SEQUENCE,
   SubjectOverviewProgress,
   SubjectOverviewSection,
+  SubjectOverviewStore,
   getRecommendedSubjects,
   getSequenceNumber,
   getSubjectOverviewMeta,
 } from "@/lib/data/subjectOverviews";
 import { ProfileManager } from "@/lib/profileManager";
 import { TelemetryManager } from "@/lib/telemetry";
+import { UserManager } from "@/lib/userManager";
 import { formatExamDate, getSubjectScheduleInfo } from "@/lib/studyReminders";
 import { AltimetryCalculator, IsaTempCalculator } from "@/components/student/InteractiveMetCalculators";
 import {
@@ -55,6 +57,7 @@ import {
   Layers,
   Lightbulb,
   NotebookPen,
+  Pencil,
   Search,
   ShieldAlert,
   Sparkles,
@@ -68,8 +71,13 @@ export default function SubjectOverviewPage() {
 
   useEffect(() => {
     const onSubjectsUpdated = () => setSubjectVersion((v) => v + 1);
+    SubjectOverviewStore.fetchOverridesFromServer();
     window.addEventListener("rotorcraft_subjects_updated", onSubjectsUpdated);
-    return () => window.removeEventListener("rotorcraft_subjects_updated", onSubjectsUpdated);
+    window.addEventListener("rotorcraft_overviews_updated", onSubjectsUpdated);
+    return () => {
+      window.removeEventListener("rotorcraft_subjects_updated", onSubjectsUpdated);
+      window.removeEventListener("rotorcraft_overviews_updated", onSubjectsUpdated);
+    };
   }, []);
 
   const orderedSubjects = useMemo(() => {
@@ -78,7 +86,10 @@ export default function SubjectOverviewPage() {
   }, [subjectVersion]);
   const currentSubject =
     orderedSubjects.find((s) => s.code === rawCode) || orderedSubjects[0];
-  const overviewMeta = getSubjectOverviewMeta(currentSubject.code);
+  const overviewMeta = useMemo(() => {
+    void subjectVersion;
+    return getSubjectOverviewMeta(currentSubject.code);
+  }, [currentSubject.code, subjectVersion]);
   const seqNum = overviewMeta?.sequenceNumber ?? getSequenceNumber(currentSubject.code) ?? 1;
   const displayTitle = overviewMeta?.displayTitle || currentSubject.name;
 
@@ -409,13 +420,24 @@ export default function SubjectOverviewPage() {
           </span>
         </div>
 
-        <Link
-          href="/student/dashboard"
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-cyan-600 hover:border-cyan-400 transition-all self-start sm:self-auto shadow-2xs"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Back to Study Overview</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          {(profile?.role === "ADMIN" || UserManager.getCurrentUser()?.role === "ADMIN") && (
+            <Link
+              href={`/admin/overviews?subject=${currentSubject.code}`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-400/60 bg-emerald-50 dark:bg-emerald-950/50 text-xs font-bold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-all shadow-2xs"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span>Edit Overview (Admin)</span>
+            </Link>
+          )}
+          <Link
+            href="/student/dashboard"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-cyan-600 hover:border-cyan-400 transition-all shadow-2xs"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to Study Overview</span>
+          </Link>
+        </div>
       </div>
 
       {/* Compact 1 → 8 Sequence Switcher Strip */}

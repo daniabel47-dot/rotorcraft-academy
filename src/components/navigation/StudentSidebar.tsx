@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ProfileManager } from "@/lib/profileManager";
 import { SidebarManager } from "@/lib/sidebarManager";
+import { SubjectOverviewProgress } from "@/lib/data/subjectOverviews";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { 
   RotateCw, 
@@ -21,7 +22,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   X,
-  Lock
+  Lock,
+  CheckCircle2
 } from "lucide-react";
 
 export function StudentSidebar() {
@@ -29,12 +31,24 @@ export function StudentSidebar() {
   const [profile, setProfile] = useState(ProfileManager.getProfile());
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [overviewCompletion, setOverviewCompletion] = useState(() => ({
+    reviewedUnits: 0,
+    totalUnits: 0,
+    percentage: 0,
+    isComplete: false,
+  }));
 
   useEffect(() => {
     setIsCollapsed(SidebarManager.isCollapsed());
     setIsMobileOpen(SidebarManager.isMobileOpen());
 
-    const sync = () => setProfile(ProfileManager.getProfile());
+    const sync = () => {
+      const p = ProfileManager.getProfile();
+      setProfile(p);
+      setOverviewCompletion(
+        SubjectOverviewProgress.getOverallCompletionStats(p?.id, p?.assignedSubjects)
+      );
+    };
     const handleSidebarToggle = (e: any) => {
       setIsCollapsed(e.detail?.collapsed ?? SidebarManager.isCollapsed());
     };
@@ -45,11 +59,17 @@ export function StudentSidebar() {
     sync();
     window.addEventListener("rotorcraft_profile_updated", sync);
     window.addEventListener("rotorcraft_users_updated", sync);
+    window.addEventListener("rotorcraft_overview_progress_updated", sync);
+    window.addEventListener("rotorcraft_overviews_updated", sync);
+    window.addEventListener("rotorcraft_subjects_updated", sync);
     window.addEventListener("rotorcraft_sidebar_toggled", handleSidebarToggle);
     window.addEventListener("rotorcraft_sidebar_mobile_toggled", handleMobileToggle);
     return () => {
       window.removeEventListener("rotorcraft_profile_updated", sync);
       window.removeEventListener("rotorcraft_users_updated", sync);
+      window.removeEventListener("rotorcraft_overview_progress_updated", sync);
+      window.removeEventListener("rotorcraft_overviews_updated", sync);
+      window.removeEventListener("rotorcraft_subjects_updated", sync);
       window.removeEventListener("rotorcraft_sidebar_toggled", handleSidebarToggle);
       window.removeEventListener("rotorcraft_sidebar_mobile_toggled", handleMobileToggle);
     };
@@ -64,8 +84,23 @@ export function StudentSidebar() {
     setIsCollapsed(next);
   };
 
-  const navItems = [
-    { name: "Study Overview", href: "/student/dashboard", icon: Compass },
+  const navItems: {
+    name: string;
+    href: string;
+    icon: typeof Compass;
+    badge?: string;
+    isAi?: boolean;
+    isOverviewComplete?: boolean;
+    isOverviewProgress?: boolean;
+  }[] = [
+    {
+      name: "Study Overview",
+      href: "/student/dashboard",
+      icon: Compass,
+      badge: `${overviewCompletion.percentage}%`,
+      isOverviewProgress: true,
+      isOverviewComplete: overviewCompletion.isComplete,
+    },
     { name: "Practice Mode", href: "/student/practice", icon: BookOpenCheck, badge: "Instant" },
     { name: "SACAA Timed Mock", href: "/student/mock-exam", icon: Clock, badge: "75% Pass" },
     { name: "Weak Area Drill", href: "/student/weak-area-drill", icon: Target, badge: "Auto" },
@@ -264,7 +299,11 @@ export function StudentSidebar() {
                   <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-cyan-400 shadow-sm" />
                 )}
                 {item.badge && !isActive && (
-                  <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-cyan-400 ring-1 ring-indigo-900" />
+                  <span
+                    className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ring-1 ring-indigo-900 ${
+                      item.isOverviewComplete ? "bg-emerald-400" : "bg-cyan-400"
+                    }`}
+                  />
                 )}
               </Link>
             );
@@ -299,13 +338,25 @@ export function StudentSidebar() {
                 <>
                   {item.badge && (
                     <span
-                      className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold flex-shrink-0 ${
-                        isActive
+                      title={
+                        item.isOverviewProgress
+                          ? `${overviewCompletion.reviewedUnits}/${overviewCompletion.totalUnits} study guide sections reviewed`
+                          : undefined
+                      }
+                      className={`inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold flex-shrink-0 ${
+                        item.isOverviewComplete
+                          ? isActive
+                            ? "bg-emerald-950 text-emerald-300 border border-emerald-400/50 font-extrabold"
+                            : "bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 font-extrabold"
+                          : isActive
                           ? "bg-indigo-950 text-cyan-400"
                           : "bg-indigo-950 text-slate-300"
                       }`}
                     >
-                      {item.badge}
+                      {item.isOverviewComplete && (
+                        <CheckCircle2 className="w-3 h-3 text-emerald-400 flex-shrink-0" />
+                      )}
+                      <span>{item.badge}</span>
                     </span>
                   )}
                   {item.isAi && !isActive && (

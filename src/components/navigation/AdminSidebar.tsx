@@ -16,6 +16,7 @@ import {
   Database, 
   Sparkles, 
   BookMarked, 
+  BookOpen,
   Users, 
   Building2,
   PanelLeftClose,
@@ -170,6 +171,7 @@ export function AdminSidebar() {
     },
     { name: "RAG Question Generator", href: "/admin/questions/generator", icon: Sparkles, badge: "Draft" },
     { name: "RAG Knowledge Store", href: "/admin/knowledge-base", icon: BookMarked, badge: `${booksCount} Books` },
+    { name: "Study Overviews", href: "/admin/overviews", icon: BookOpen, badge: "8 Guides" },
     { name: "Admin Settings", href: "/admin/account", icon: User },
   ];
 
