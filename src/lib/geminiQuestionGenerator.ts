@@ -40,6 +40,7 @@ export interface GenerateQuestionsRequest {
   count?: number;
   focusTopic?: string;
   existingQuestionIds?: string[];
+  existingQuestionStems?: string[];
 }
 
 export interface GeneratedQuestionSource {
@@ -347,6 +348,7 @@ ${modeGuide}${focusBlock}${avoidBlock}
 9. VARIED CORRECT ANSWERS: Distribute which letter (A, B, C, or D) is correct across the ${count} question(s). Every question MUST have exactly 4 options (A, B, C, D) with EXACTLY ONE option having "is_correct": true.
 10. HIDDEN ADMIN AUDIT CITATION ONLY: For every question, populate the hidden admin audit fields "source_index" (integer [N] of the excerpt used), "source_quote" (concise 1–2 sentence helicopter-applicable verbatim quote from that excerpt, NEVER an aeroplane-only sentence), "source_page" (page number if given), and "syllabus_reference" (source title, chapter/regulation, and page). NEVER put these source citations, "the textbook", "the handbook", "the text", "Excerpt [N]", or chapter/page numbers inside "question_text", "options[].text", or "options[].explanation".
 11. ZERO "AI" WORDING: Never mention "AI", "Gemini", or "Google" anywhere in the output.
+12. ZERO CONCEPT DUPLICATION (MAXIMUM HIGH-YIELD BREADTH): Every single question in your output array MUST test a genuinely DIFFERENT aviation concept, regulation, numerical limit, formula, component, or aerodynamic/meteorological/physiological mechanism from the excerpts — NEVER write two paraphrased questions testing the exact same fact, number, or inspection/validity interval.
 
 Return ONLY a valid JSON array of exactly ${count} question object(s) matching this schema:
 [
@@ -466,7 +468,7 @@ Include exact regulatory numbers, values, and technical details directly from th
           fileSearch: {
             fileSearchStoreNames: [storeName],
             metadataFilter: `subject_code = "${req.subjectCode}"`,
-            topK: safeCount > 10 || resolvedDifficulty === "ADVANCED" ? 20 : 14,
+            topK: safeCount >= 5 || resolvedDifficulty === "ADVANCED" ? 20 : 14,
           },
         },
       ],
@@ -523,7 +525,83 @@ Include exact regulatory numbers, values, and technical details directly from th
       .replace(/[^a-z0-9]+/g, " ")
       .trim();
 
+  const GENERIC_STEM_STOPWORDS = new Set([
+    "the", "and", "for", "with", "that", "this", "from", "into", "during", "when",
+    "what", "which", "where", "how", "why", "who", "does", "are", "was", "were",
+    "must", "will", "would", "can", "may", "should", "under", "within", "between",
+    "helicopter", "helicopters", "rotorcraft", "pilot", "pilots", "flight", "flying",
+    "operations", "operational", "sacaa", "standard", "standards", "regulatory",
+    "requirements", "requirement", "following", "primary", "correct", "statement",
+  ]);
+
+  const extractStemFingerprint = (normText: string): { words: Set<string>; numbers: Set<string> } => {
+    const words = new Set<string>();
+    const numbers = new Set<string>();
+    for (const tok of normText.split(/\s+/)) {
+      if (!tok) continue;
+      if (/^\d+$/.test(tok)) {
+        numbers.add(tok);
+        words.add(tok);
+      } else if (tok.length >= 3 && !GENERIC_STEM_STOPWORDS.has(tok)) {
+        words.add(tok);
+      }
+    }
+    return { words, numbers };
+  };
+
   const seenQuestionStems = new Set<string>();
+  const seenFingerprints: { words: Set<string>; numbers: Set<string> }[] = [];
+
+  const isDuplicateOrNearDuplicateStem = (normText: string): boolean => {
+    if (!normText) return true;
+    if (seenQuestionStems.has(normText)) return true;
+    const fp = extractStemFingerprint(normText);
+    if (fp.words.size < 4) return false;
+
+    for (const existing of seenFingerprints) {
+      if (existing.words.size < 4) continue;
+      let overlap = 0;
+      fp.words.forEach((w) => {
+        if (existing.words.has(w)) overlap++;
+      });
+      const union = fp.words.size + existing.words.size - overlap;
+      const jaccard = union > 0 ? overlap / union : 0;
+
+      // If both stems specify concrete numerical problem inputs and share zero numbers, allow distinct worked problems
+      const bothNumeric = fp.numbers.size > 0 && existing.numbers.size > 0;
+      let sharedNums = 0;
+      if (bothNumeric) {
+        fp.numbers.forEach((n) => {
+          if (existing.numbers.has(n)) sharedNums++;
+        });
+      }
+      const threshold = bothNumeric && sharedNums === 0 ? 0.88 : 0.72;
+      if (jaccard >= threshold) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const registerStem = (normText: string) => {
+    if (!normText) return;
+    seenQuestionStems.add(normText);
+    seenFingerprints.push(extractStemFingerprint(normText));
+  };
+
+  const priorStemsList = (req.existingQuestionStems || [])
+    .map((s) => String(s || "").trim())
+    .filter(Boolean);
+  for (const s of priorStemsList) {
+    registerStem(normalizeStem(s));
+  }
+  const priorStemsAvoidDirective =
+    priorStemsList.length > 0
+      ? `ALREADY IN QUESTION BANK FOR THIS CHAPTER (DO NOT REPEAT OR PARAPHRASE ANY OF THESE TOPICS/QUESTIONS — TEST DIFFERENT FACTS FROM THE EXCERPTS): ${priorStemsList
+          .slice(0, 35)
+          .map((s, i) => `(${i + 1}) ${s.slice(0, 110)}`)
+          .join(" | ")}`
+      : "";
 
   const normalizeAndFilterBatch = (
     parsedItems: any[],
@@ -540,7 +618,8 @@ Include exact regulatory numbers, values, and technical details directly from th
       }
 
       const normStem = normalizeStem(item.question_text);
-      if (!normStem || seenQuestionStems.has(normStem)) {
+      if (isDuplicateOrNearDuplicateStem(normStem)) {
+        rejectedTerms.push("duplicate or near-duplicate question concept");
         continue;
       }
 
@@ -697,12 +776,15 @@ Include exact regulatory numbers, values, and technical details directly from th
       }
 
       const cleanNormStem = normalizeStem(sanitizedQuestion.question_text);
-      if (!cleanNormStem || seenQuestionStems.has(cleanNormStem)) {
+      if (isDuplicateOrNearDuplicateStem(cleanNormStem)) {
+        rejectedTerms.push("duplicate or near-duplicate question concept");
         continue;
       }
 
-      seenQuestionStems.add(normStem);
-      seenQuestionStems.add(cleanNormStem);
+      registerStem(normStem);
+      if (cleanNormStem !== normStem) {
+        registerStem(cleanNormStem);
+      }
       seq++;
       clean.push(sanitizedQuestion);
     }
@@ -711,6 +793,9 @@ Include exact regulatory numbers, values, and technical details directly from th
   };
 
   const runStage2 = async (neededCount: number, extraAvoidNotice?: string) => {
+    const combinedAvoidNotice = [priorStemsAvoidDirective, extraAvoidNotice]
+      .filter(Boolean)
+      .join("\n");
     const systemInstruction = buildAuthoringSystemInstruction({
       subjectCode: req.subjectCode,
       subjectName: subjectObj.name,
@@ -721,7 +806,7 @@ Include exact regulatory numbers, values, and technical details directly from th
       count: neededCount,
       focusTopic: req.focusTopic,
       bookDisplayName,
-      extraAvoidNotice,
+      extraAvoidNotice: combinedAvoidNotice || undefined,
     });
 
     const mockFormatDirective =

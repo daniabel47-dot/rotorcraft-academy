@@ -239,6 +239,34 @@ export async function POST(request: Request) {
       });
     }
 
+    if (action === "RESET_SUBJECT_CHAPTERS") {
+      const optionalSubjects = await loadOptionalSubjectsServer();
+      const rawCodes: string[] = Array.isArray(body.subjectCodes)
+        ? body.subjectCodes.map((c: unknown) => String(c || "").trim()).filter(Boolean)
+        : body.subjectCode
+        ? [String(body.subjectCode).trim()]
+        : [];
+
+      if (rawCodes.length === 0) {
+        return jsonResponse({ error: "subjectCode or subjectCodes is required." }, 400);
+      }
+
+      for (const code of rawCodes) {
+        delete nextStored.chaptersBySubject[code as SubjectCode];
+        nextStored.syncedSubjects = nextStored.syncedSubjects.filter((s) => s !== code);
+      }
+
+      await writeUniversalStore(CHAPTERS_STORE_KEY, CHAPTERS_FILE_NAME, nextStored);
+
+      return jsonResponse({
+        success: true,
+        resetSubjects: rawCodes,
+        chaptersBySubject: buildMergedChaptersMap(nextStored, optionalSubjects),
+        syncedSubjects: nextStored.syncedSubjects,
+        updatedAt: nextStored.updatedAt,
+      });
+    }
+
     return jsonResponse({ error: `Unknown chapters action: ${action}` }, 400);
   } catch (err: any) {
     console.error("POST /api/knowledge-base/chapters error:", err);

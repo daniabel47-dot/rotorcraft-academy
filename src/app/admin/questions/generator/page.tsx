@@ -254,11 +254,28 @@ export default function AdminQuestionGeneratorPage() {
     setGenerating(true);
 
     try {
-      const existingInBank = QuestionBankManager.getAllQuestions({
+      const allInBank = QuestionBankManager.getAllQuestions({
         includeDeactivated: true,
         includeDrafts: true,
-      }).map((q) => q.question_id);
+      });
+      const existingInBank = allInBank.map((q) => q.question_id);
       const existingInQueue = reviewQueue.map((item) => item.question.question_id);
+      const targetSubSet =
+        selectedSubTopicIds.length > 0 ? new Set(selectedSubTopicIds) : null;
+      const existingChapterStems = [
+        ...allInBank.filter(
+          (q) =>
+            q.subject_code === selectedSubject &&
+            (!targetSubSet || targetSubSet.has(q.sub_topic_id))
+        ),
+        ...reviewQueue
+          .map((item) => item.question)
+          .filter(
+            (q) =>
+              q.subject_code === selectedSubject &&
+              (!targetSubSet || targetSubSet.has(q.sub_topic_id))
+          ),
+      ].map((q) => q.question_text);
 
       const res = await fetch("/api/generate-question", {
         method: "POST",
@@ -274,6 +291,7 @@ export default function AdminQuestionGeneratorPage() {
           count: batchCount,
           focusTopic,
           existingQuestionIds: [...existingInBank, ...existingInQueue],
+          existingQuestionStems: existingChapterStems,
         }),
       });
 

@@ -18,6 +18,7 @@ export async function POST(req: NextRequest) {
       focusTopic,
       prompt,
       existingQuestionIds,
+      existingQuestionStems,
     } = body;
 
     if (!subjectCode) {
@@ -57,6 +58,9 @@ export async function POST(req: NextRequest) {
       focusTopic: focusTopic || prompt || "",
       existingQuestionIds: Array.isArray(existingQuestionIds)
         ? existingQuestionIds
+        : [],
+      existingQuestionStems: Array.isArray(existingQuestionStems)
+        ? existingQuestionStems.map((s: unknown) => String(s || "").trim()).filter(Boolean)
         : [],
     });
 
