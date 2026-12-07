@@ -25,11 +25,15 @@ import { loadMergedTextbookChapters } from "./textbookChapters";
 const GENERATOR_MODELS = Array.from(
   new Set([
     process.env.GEMINI_TUTOR_MODEL || "gemini-3.5-flash-lite",
-    "gemini-3.5-flash",
+    "gemini-3.1-flash-lite",
+    "gemini-4-hydrogen",
+    "gemini-3.6-flash",
     "gemini-3.8-flash",
-    "gemini-3.7-flash",
+    "gemini-2.5-flash-lite",
   ])
 );
+
+const modelCooldownUntil = new Map<string, number>();
 
 export interface GenerateQuestionsRequest {
   subjectCode: SubjectCode;
@@ -152,18 +156,39 @@ async function callWithFallback(
   model: string;
 }> {
   let lastError: unknown = null;
-  for (const candidateModel of GENERATOR_MODELS) {
+  const now = Date.now();
+  const readyModels = GENERATOR_MODELS.filter(
+    (m) => (modelCooldownUntil.get(m) || 0) <= now
+  );
+  const orderedModels =
+    readyModels.length > 0
+      ? readyModels
+      : [...GENERATOR_MODELS].sort(
+          (a, b) => (modelCooldownUntil.get(a) || 0) - (modelCooldownUntil.get(b) || 0)
+        );
+
+  for (const candidateModel of orderedModels) {
     try {
       const response = await ai.models.generateContent(buildRequest(candidateModel));
+      modelCooldownUntil.delete(candidateModel);
       return { response, model: candidateModel };
     } catch (err: any) {
       lastError = err;
       const msg = String(err?.message || "");
       const status = err?.status;
+      if (status === 404 || msg.includes("NOT_FOUND") || msg.includes("404")) {
+        modelCooldownUntil.set(candidateModel, Date.now() + 3600_000);
+      } else if (status === 429 || msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED")) {
+        const retryMatch = msg.match(/"retryDelay"\s*:\s*"(\d+)s"/i);
+        const retrySec = retryMatch ? parseInt(retryMatch[1], 10) : 35;
+        const coolMs = Math.min(900, Math.max(25, retrySec)) * 1000;
+        modelCooldownUntil.set(candidateModel, Date.now() + coolMs);
+      }
       const isRetryable =
         status === 503 ||
         status === 429 ||
         status === 404 ||
+        status === 400 ||
         err?.name === "TimeoutError" ||
         err?.name === "AbortError" ||
         msg.includes("503") ||
@@ -171,7 +196,8 @@ async function callWithFallback(
         msg.includes("429") ||
         msg.includes("NOT_FOUND") ||
         msg.includes("timeout") ||
-        msg.includes("high demand");
+        msg.includes("high demand") ||
+        msg.includes("not supported");
       if (!isRetryable) throw err;
     }
   }
@@ -410,7 +436,7 @@ export async function generateTextbookGroundedQuestions(
   }
 
   const MAX_BATCH_SIZE = 30;
-  const STAGE2_CHUNK_SIZE = 6;
+  const STAGE2_CHUNK_SIZE = 12;
   const safeCount = Math.min(MAX_BATCH_SIZE, Math.max(1, Math.floor(req.count || 3)));
   const resolvedDifficulty: DifficultyLevel =
     req.difficulty === "STANDARD" || req.difficulty === "ADVANCED" || req.difficulty === "EXAM_STANDARD"
