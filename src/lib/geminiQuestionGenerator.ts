@@ -29,7 +29,6 @@ const GENERATOR_MODELS = Array.from(
     "gemini-4-hydrogen",
     "gemini-3.6-flash",
     "gemini-3.8-flash",
-    "gemini-2.5-flash-lite",
   ])
 );
 
