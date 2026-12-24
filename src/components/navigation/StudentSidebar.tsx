@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import { ProfileManager } from "@/lib/profileManager";
 import { SidebarManager } from "@/lib/sidebarManager";
 import { SubjectOverviewProgress } from "@/lib/data/subjectOverviews";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { 
   Compass,
@@ -31,6 +30,7 @@ export function StudentSidebar() {
   const [profile, setProfile] = useState(ProfileManager.getProfile());
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [isDesktopViewport, setIsDesktopViewport] = useState(true);
   const [overviewCompletion, setOverviewCompletion] = useState(() => ({
     reviewedUnits: 0,
     totalUnits: 0,
@@ -41,6 +41,16 @@ export function StudentSidebar() {
   useEffect(() => {
     setIsCollapsed(SidebarManager.isCollapsed());
     setIsMobileOpen(SidebarManager.isMobileOpen());
+
+    const mediaQuery = window.matchMedia("(min-width: 768px)");
+    const syncViewport = () => {
+      const desktop = mediaQuery.matches;
+      setIsDesktopViewport(desktop);
+      if (desktop && SidebarManager.isMobileOpen()) {
+        SidebarManager.setMobileOpen(false);
+      }
+    };
+    syncViewport();
 
     const sync = () => {
       const p = ProfileManager.getProfile();
@@ -57,6 +67,8 @@ export function StudentSidebar() {
     };
 
     sync();
+    mediaQuery.addEventListener("change", syncViewport);
+    window.addEventListener("orientationchange", syncViewport);
     window.addEventListener("rotorcraft_profile_updated", sync);
     window.addEventListener("rotorcraft_users_updated", sync);
     window.addEventListener("rotorcraft_overview_progress_updated", sync);
@@ -65,6 +77,8 @@ export function StudentSidebar() {
     window.addEventListener("rotorcraft_sidebar_toggled", handleSidebarToggle);
     window.addEventListener("rotorcraft_sidebar_mobile_toggled", handleMobileToggle);
     return () => {
+      mediaQuery.removeEventListener("change", syncViewport);
+      window.removeEventListener("orientationchange", syncViewport);
       window.removeEventListener("rotorcraft_profile_updated", sync);
       window.removeEventListener("rotorcraft_users_updated", sync);
       window.removeEventListener("rotorcraft_overview_progress_updated", sync);
@@ -83,6 +97,8 @@ export function StudentSidebar() {
     const next = SidebarManager.toggle();
     setIsCollapsed(next);
   };
+
+  const effectiveCollapsed = isCollapsed && isDesktopViewport;
 
   const navItems: {
     name: string;
@@ -126,19 +142,19 @@ export function StudentSidebar() {
         className={`fixed inset-y-0 left-0 z-50 md:static md:z-30 h-[100dvh] max-h-[100dvh] bg-indigo-900 text-slate-200 flex flex-col border-r border-indigo-950 select-none overflow-hidden transition-all duration-300 ease-in-out ${
           isMobileOpen ? "translate-x-0 w-64 shadow-2xl" : "-translate-x-full md:translate-x-0"
         } ${
-          isCollapsed ? "md:w-20" : "md:w-64"
+          effectiveCollapsed ? "md:w-20" : "md:w-64"
         }`}
       >
         {/* Brand Header */}
-        <div className={`flex-shrink-0 border-b border-indigo-800/60 ${isCollapsed ? "p-3 flex flex-col items-center gap-2" : "p-4 sm:p-5 flex items-center justify-between"}`}>
+        <div className={`flex-shrink-0 border-b border-indigo-800/60 ${effectiveCollapsed ? "p-3 flex flex-col items-center gap-2" : "p-3.5 sm:p-4 flex items-center justify-between"}`}>
           <Link 
             href="/student/dashboard" 
             onClick={closeMobile}
             title="Rotorcraft Academy PPL(H) Portal"
             className="flex items-center gap-3 group"
           >
-            <BrandLogo size={isCollapsed ? "sm" : "md"} surface="dark" />
-            {!isCollapsed && (
+            <BrandLogo size={effectiveCollapsed ? "sm" : "md"} surface="dark" />
+            {!effectiveCollapsed && (
               <div className="overflow-hidden">
                 <div className="text-sm font-bold tracking-tight text-white flex items-center gap-1.5 whitespace-nowrap">
                   ROTORCRAFT<span className="text-cyan-400">ACADEMY</span>
@@ -165,13 +181,13 @@ export function StudentSidebar() {
             <button
               type="button"
               onClick={toggleCollapse}
-              title={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar (Pushable Icons Only)"}
-              aria-label={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+              title={effectiveCollapsed ? "Expand Sidebar" : "Collapse Sidebar (Pushable Icons Only)"}
+              aria-label={effectiveCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
               className={`hidden md:flex p-2 rounded-xl text-slate-300 hover:text-cyan-400 hover:bg-indigo-800 transition-all items-center justify-center cursor-pointer ${
-                isCollapsed ? "w-10 h-8" : ""
+                effectiveCollapsed ? "w-10 h-8" : ""
               }`}
             >
-              {isCollapsed ? (
+              {effectiveCollapsed ? (
                 <PanelLeftOpen className="w-5 h-5 text-cyan-400" />
               ) : (
                 <PanelLeftClose className="w-5 h-5" />
@@ -180,85 +196,86 @@ export function StudentSidebar() {
           </div>
         </div>
 
-      {/* Active Pass Countdown Banner / Pushable Icon */}
-      {isCollapsed ? (
-        <div className="flex-shrink-0 py-2.5 flex justify-center">
-          <Link
-            href="/student/account"
-            title={`Active Pass: ${daysRemaining} Days Remaining (SACAA PPL(H) Ground - ${
-              profile.status === "SUSPENDED" ? "Suspended" : profile.status === "PAUSED" ? "Paused" : "Active"
-            })`}
-            className="w-11 h-11 rounded-xl flex items-center justify-center bg-indigo-950/80 border border-cyan-500/30 hover:border-cyan-400 hover:bg-indigo-950 text-cyan-400 hover:scale-105 transition-all relative group cursor-pointer shadow-inner"
-          >
-            <Flame className={`w-5 h-5 animate-pulse ${
-              profile.status === "SUSPENDED" ? "text-red-400" : profile.status === "PAUSED" ? "text-amber-400" : isExpiringSoon ? "text-amber-400" : "text-cyan-400"
-            }`} />
-            <span className={`absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full ring-2 ring-indigo-900 ${
-              profile.status === "SUSPENDED" ? "bg-red-500" : profile.status === "PAUSED" ? "bg-amber-500" : isExpiringSoon ? "bg-amber-400" : "bg-emerald-400"
-            }`} />
-          </Link>
-        </div>
-      ) : (
-        <div className={`flex-shrink-0 mx-3 mt-3 mb-2 p-2.5 rounded-lg border transition-all ${
-          profile.status === "SUSPENDED"
-            ? "bg-red-950/40 border-red-500/40"
-            : profile.status === "PAUSED"
-            ? "bg-amber-950/40 border-amber-500/40"
-            : isExpiringSoon
-            ? "bg-amber-950/40 border-amber-500/50"
-            : "bg-indigo-950/60 border-cyan-500/30"
-        }`}>
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-slate-400 font-medium">
-              {profile.status === "REVOKED" || profile.status === "SUSPENDED" ? "Account Status" : profile.status === "PAUSED" ? "License Status" : "Active Pass"}
-            </span>
-            <span className={`flex items-center gap-1 font-mono text-[11px] font-bold ${
-              profile.status === "REVOKED" || profile.status === "SUSPENDED" ? "text-red-400" : profile.status === "PAUSED" ? "text-amber-400" : isExpiringSoon ? "text-amber-400" : "text-cyan-400"
-            }`}>
-              <Flame className="w-3 h-3 animate-pulse" />
-              {profile.status === "REVOKED" || profile.status === "SUSPENDED" ? "Revoked" : profile.status === "PAUSED" ? (daysRemaining <= 0 ? "Expired" : "Paused") : `${daysRemaining} Days`}
-            </span>
+      {/* Navigation - Dedicated Scrollable Middle Section */}
+      <nav className={`flex-1 min-h-0 py-2 space-y-1.5 overflow-y-auto overscroll-contain ${effectiveCollapsed ? "px-2" : "px-3"}`}>
+        {/* Active Pass Countdown Banner / Pushable Icon */}
+        {effectiveCollapsed ? (
+          <div className="py-1.5 flex justify-center">
+            <Link
+              href="/student/account"
+              onClick={closeMobile}
+              title={`Active Pass: ${daysRemaining} Days Remaining (SACAA PPL(H) Ground - ${
+                profile.status === "SUSPENDED" ? "Suspended" : profile.status === "PAUSED" ? "Paused" : "Active"
+              })`}
+              className="w-11 h-11 rounded-xl flex items-center justify-center bg-indigo-950/80 border border-cyan-500/30 hover:border-cyan-400 hover:bg-indigo-950 text-cyan-400 hover:scale-105 transition-all relative group cursor-pointer shadow-inner"
+            >
+              <Flame className={`w-5 h-5 animate-pulse ${
+                profile.status === "SUSPENDED" ? "text-red-400" : profile.status === "PAUSED" ? "text-amber-400" : isExpiringSoon ? "text-amber-400" : "text-cyan-400"
+              }`} />
+              <span className={`absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full ring-2 ring-indigo-900 ${
+                profile.status === "SUSPENDED" ? "bg-red-500" : profile.status === "PAUSED" ? "bg-amber-500" : isExpiringSoon ? "bg-amber-400" : "bg-emerald-400"
+              }`} />
+            </Link>
           </div>
-          <div className="mt-2 w-full bg-indigo-900 rounded-full h-1.5 overflow-hidden">
-            <div 
-              className={`h-1.5 rounded-full ${
-                profile.status === "REVOKED" || profile.status === "SUSPENDED" ? "bg-red-500" : profile.status === "PAUSED" ? "bg-amber-500" : isExpiringSoon ? "bg-amber-400" : "bg-cyan-400"
-              }`} 
-              style={{ width: `${Math.min(100, Math.max(5, (daysRemaining / 180) * 100))}%` }}
-            ></div>
-          </div>
-          <div className="mt-1.5 text-[10px] text-slate-400 flex justify-between">
-            <span>SACAA PPL(H) Ground</span>
-            {profile.status === "REVOKED" || profile.status === "SUSPENDED" ? (
-              <span className="text-red-400 font-bold">Revoked</span>
-            ) : profile.status === "PAUSED" ? (
-              <span className="text-amber-400 font-bold">{daysRemaining <= 0 ? "Expired (0d)" : "Paused"}</span>
-            ) : isExpiringSoon ? (
-              <span className="text-amber-400 font-bold">{daysRemaining}d Left</span>
-            ) : (
-              <span className="text-emerald-400 font-semibold">{daysRemaining}d Left</span>
+        ) : (
+          <div className={`mb-2 p-2.5 rounded-lg border transition-all ${
+            profile.status === "SUSPENDED"
+              ? "bg-red-950/40 border-red-500/40"
+              : profile.status === "PAUSED"
+              ? "bg-amber-950/40 border-amber-500/40"
+              : isExpiringSoon
+              ? "bg-amber-950/40 border-amber-500/50"
+              : "bg-indigo-950/60 border-cyan-500/30"
+          }`}>
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-400 font-medium">
+                {profile.status === "REVOKED" || profile.status === "SUSPENDED" ? "Account Status" : profile.status === "PAUSED" ? "License Status" : "Active Pass"}
+              </span>
+              <span className={`flex items-center gap-1 font-mono text-[11px] font-bold ${
+                profile.status === "REVOKED" || profile.status === "SUSPENDED" ? "text-red-400" : profile.status === "PAUSED" ? "text-amber-400" : isExpiringSoon ? "text-amber-400" : "text-cyan-400"
+              }`}>
+                <Flame className="w-3 h-3 animate-pulse" />
+                {profile.status === "REVOKED" || profile.status === "SUSPENDED" ? "Revoked" : profile.status === "PAUSED" ? (daysRemaining <= 0 ? "Expired" : "Paused") : `${daysRemaining} Days`}
+              </span>
+            </div>
+            <div className="mt-2 w-full bg-indigo-900 rounded-full h-1.5 overflow-hidden">
+              <div 
+                className={`h-1.5 rounded-full ${
+                  profile.status === "REVOKED" || profile.status === "SUSPENDED" ? "bg-red-500" : profile.status === "PAUSED" ? "bg-amber-500" : isExpiringSoon ? "bg-amber-400" : "bg-cyan-400"
+                }`} 
+                style={{ width: `${Math.min(100, Math.max(5, (daysRemaining / 180) * 100))}%` }}
+              ></div>
+            </div>
+            <div className="mt-1.5 text-[10px] text-slate-400 flex justify-between">
+              <span>SACAA PPL(H) Ground</span>
+              {profile.status === "REVOKED" || profile.status === "SUSPENDED" ? (
+                <span className="text-red-400 font-bold">Revoked</span>
+              ) : profile.status === "PAUSED" ? (
+                <span className="text-amber-400 font-bold">{daysRemaining <= 0 ? "Expired (0d)" : "Paused"}</span>
+              ) : isExpiringSoon ? (
+                <span className="text-amber-400 font-bold">{daysRemaining}d Left</span>
+              ) : (
+                <span className="text-emerald-400 font-semibold">{daysRemaining}d Left</span>
+              )}
+            </div>
+            {isExpiringSoon && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof window !== "undefined") {
+                    window.dispatchEvent(new CustomEvent("rotorcraft_open_contact_ato", { detail: { mode: "REQUEST" } }));
+                  }
+                }}
+                className="w-full text-left mt-2 pt-2 border-t border-indigo-800/60 text-[10px] text-amber-300 hover:text-amber-200 font-medium leading-tight cursor-pointer transition-colors block"
+                title="Click to request pass extension from your ATO or extend directly"
+              >
+                ⚠️ Contact your ATO for additional days
+              </button>
             )}
           </div>
-          {isExpiringSoon && (
-            <button
-              type="button"
-              onClick={() => {
-                if (typeof window !== "undefined") {
-                  window.dispatchEvent(new CustomEvent("rotorcraft_open_contact_ato", { detail: { mode: "REQUEST" } }));
-                }
-              }}
-              className="w-full text-left mt-2 pt-2 border-t border-indigo-800/60 text-[10px] text-amber-300 hover:text-amber-200 font-medium leading-tight cursor-pointer transition-colors block"
-              title="Click to request pass extension from your ATO or extend directly"
-            >
-              ⚠️ Contact your ATO for additional days
-            </button>
-          )}
-        </div>
-      )}
+        )}
 
-      {/* Navigation - Dedicated Scrollable Middle Section */}
-      <nav className={`flex-1 min-h-0 py-2 space-y-1.5 overflow-y-auto ${isCollapsed ? "px-2" : "px-3"}`}>
-        {!isCollapsed && (
+        {!effectiveCollapsed && (
           <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
             Flight Exam Engine
           </div>
@@ -270,7 +287,7 @@ export function StudentSidebar() {
             (item.href === "/student/analytics" && pathname.startsWith("/student/history"));
           const Icon = item.icon;
           
-          if (isCollapsed) {
+          if (effectiveCollapsed) {
             return (
               <Link
                 key={item.href}
@@ -391,20 +408,13 @@ export function StudentSidebar() {
 
           return (
             <div className={`flex-shrink-0 mt-auto border-t border-indigo-800/60 bg-indigo-950/80 ${
-              isCollapsed ? "p-2.5 space-y-2 flex flex-col items-center" : "p-3 space-y-2.5"
+              effectiveCollapsed ? "p-2.5 space-y-2 flex flex-col items-center" : "p-3"
             }`}>
-              {/* Cockpit Theme Mode Switcher */}
-              {isCollapsed ? (
-                <ThemeToggle variant="icon-only" className="mx-auto" />
-              ) : (
-                <ThemeToggle className="w-full justify-center bg-indigo-900 border-indigo-700/80 text-cyan-300 hover:bg-indigo-850" />
-              )}
-
-              {isCollapsed ? (
+              {effectiveCollapsed ? (
                 <>
-                  <div className="w-8 h-px bg-indigo-800/60 my-1" />
                   <Link 
                     href={profileHref} 
+                    onClick={closeMobile}
                     title={`${profile.name} (${roleLabel}) - Account Settings`}
                     aria-label="Access & Account Profile"
                     className="w-10 h-10 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center font-bold text-xs hover:scale-105 transition-all cursor-pointer"
@@ -413,6 +423,7 @@ export function StudentSidebar() {
                   </Link>
                   <Link 
                     href="/login" 
+                    onClick={closeMobile}
                     title="Sign Out / Switch Account"
                     aria-label="Sign Out / Switch Account"
                     className="w-10 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-400 hover:bg-indigo-800/60 transition-colors cursor-pointer"
@@ -421,22 +432,20 @@ export function StudentSidebar() {
                   </Link>
                 </>
               ) : (
-                <>
-                  <div className="pt-2 flex items-center justify-between px-1 text-xs text-slate-400 border-t border-indigo-900/60">
-                    <Link href={profileHref} className="flex items-center gap-2 hover:opacity-80 transition-opacity">
-                      <div className="w-7 h-7 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center font-bold text-xs flex-shrink-0">
-                        {profile.avatarInitials || "ST"}
-                      </div>
-                      <div className="truncate w-32">
-                        <div className="font-semibold text-slate-200 text-[11px] truncate">{profile.name}</div>
-                        <div className={`text-[10px] truncate ${roleColor}`}>{roleLabel}</div>
-                      </div>
-                    </Link>
-                    <Link href="/login" title="Sign Out / Switch Account">
-                      <LogOut className="w-4 h-4 text-slate-400 hover:text-red-400 transition-colors" />
-                    </Link>
-                  </div>
-                </>
+                <div className="flex items-center justify-between px-1 text-xs text-slate-400">
+                  <Link href={profileHref} onClick={closeMobile} className="flex items-center gap-2 hover:opacity-80 transition-opacity min-w-0 flex-1 pr-1">
+                    <div className="w-7 h-7 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center font-bold text-xs flex-shrink-0">
+                      {profile.avatarInitials || "ST"}
+                    </div>
+                    <div className="truncate min-w-0">
+                      <div className="font-semibold text-slate-200 text-[11px] truncate">{profile.name}</div>
+                      <div className={`text-[10px] truncate ${roleColor}`}>{roleLabel}</div>
+                    </div>
+                  </Link>
+                  <Link href="/login" onClick={closeMobile} title="Sign Out / Switch Account" className="p-1.5 hover:bg-indigo-900 rounded transition-colors flex-shrink-0">
+                    <LogOut className="w-4 h-4 text-slate-400 hover:text-red-400 transition-colors" />
+                  </Link>
+                </div>
               )}
             </div>
           );

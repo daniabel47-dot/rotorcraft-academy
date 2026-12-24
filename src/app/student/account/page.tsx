@@ -8,6 +8,7 @@ import { openContactAtoModal } from "@/components/student/ContactAtoModal";
 import { SUBJECTS } from "@/lib/data/subjects";
 import { getRecommendedSubjects, getSubjectOverviewMeta } from "@/lib/data/subjectOverviews";
 import { formatExamDate, getSubjectScheduleInfo } from "@/lib/studyReminders";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { SubjectCode, UserProfile } from "@/types";
 import { 
   User, 
@@ -265,6 +266,26 @@ export default function StudentAccountPage() {
             )}
           </div>
         )}
+      </div>
+
+      {/* Display Appearance (Day / Night Mode) */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 p-5 sm:p-6 shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-indigo-950/80 border border-amber-200/80 dark:border-indigo-800/80 text-amber-500 dark:text-cyan-400 flex items-center justify-center flex-shrink-0">
+            <Sun className="w-5 h-5" />
+          </div>
+          <div>
+            <h2 className="text-sm font-bold text-indigo-950 dark:text-white">
+              Display Appearance (Day / Night Mode)
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Choose between bright Day Mode and low-glare Night Mode for your cockpit study environment.
+            </p>
+          </div>
+        </div>
+        <div className="flex-shrink-0 self-start sm:self-center">
+          <ThemeToggle variant="segmented" />
+        </div>
       </div>
 
       {/* Save Success Alert */}

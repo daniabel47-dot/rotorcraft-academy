@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { SidebarManager } from "@/lib/sidebarManager";
 import { UserManager } from "@/lib/userManager";
@@ -25,12 +24,23 @@ export function AtoSidebar() {
   const pathname = usePathname();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [isDesktopViewport, setIsDesktopViewport] = useState(true);
   const [activeAto, setActiveAto] = useState(() => UserManager.getActiveAtoUser());
   const [activeStudentCount, setActiveStudentCount] = useState(0);
 
   useEffect(() => {
     setIsCollapsed(SidebarManager.isCollapsed());
     setIsMobileOpen(SidebarManager.isMobileOpen());
+
+    const mediaQuery = window.matchMedia("(min-width: 768px)");
+    const syncViewport = () => {
+      const desktop = mediaQuery.matches;
+      setIsDesktopViewport(desktop);
+      if (desktop && SidebarManager.isMobileOpen()) {
+        SidebarManager.setMobileOpen(false);
+      }
+    };
+    syncViewport();
 
     const syncAtoData = () => {
       setActiveAto(UserManager.getActiveAtoUser());
@@ -47,11 +57,15 @@ export function AtoSidebar() {
       setIsMobileOpen(e.detail?.open ?? SidebarManager.isMobileOpen());
     };
 
+    mediaQuery.addEventListener("change", syncViewport);
+    window.addEventListener("orientationchange", syncViewport);
     window.addEventListener("rotorcraft_sidebar_toggled", handleSidebarToggle);
     window.addEventListener("rotorcraft_sidebar_mobile_toggled", handleMobileToggle);
     window.addEventListener("rotorcraft_users_updated", syncAtoData);
     window.addEventListener("rotorcraft_profile_updated", syncAtoData);
     return () => {
+      mediaQuery.removeEventListener("change", syncViewport);
+      window.removeEventListener("orientationchange", syncViewport);
       window.removeEventListener("rotorcraft_sidebar_toggled", handleSidebarToggle);
       window.removeEventListener("rotorcraft_sidebar_mobile_toggled", handleMobileToggle);
       window.removeEventListener("rotorcraft_users_updated", syncAtoData);
@@ -67,6 +81,8 @@ export function AtoSidebar() {
     const next = SidebarManager.toggle();
     setIsCollapsed(next);
   };
+
+  const effectiveCollapsed = isCollapsed && isDesktopViewport;
 
   const isSuperAto = activeAto ? UserManager.isSuperAto(activeAto) : false;
 
@@ -96,19 +112,19 @@ export function AtoSidebar() {
         className={`fixed inset-y-0 left-0 z-50 md:static md:z-30 h-[100dvh] max-h-[100dvh] bg-indigo-900 text-slate-200 flex flex-col border-r border-indigo-950 select-none overflow-hidden transition-all duration-300 ease-in-out ${
           isMobileOpen ? "translate-x-0 w-64 shadow-2xl" : "-translate-x-full md:translate-x-0"
         } ${
-          isCollapsed ? "md:w-20" : "md:w-64"
+          effectiveCollapsed ? "md:w-20" : "md:w-64"
         }`}
       >
         {/* Brand Header */}
-        <div className={`flex-shrink-0 border-b border-indigo-800/60 ${isCollapsed ? "p-3 flex flex-col items-center gap-2" : "p-4 sm:p-5 flex items-center justify-between"}`}>
+        <div className={`flex-shrink-0 border-b border-indigo-800/60 ${effectiveCollapsed ? "p-3 flex flex-col items-center gap-2" : "p-3.5 sm:p-4 flex items-center justify-between"}`}>
           <Link 
             href="/ato/dashboard" 
             onClick={closeMobile}
             title="Rotorcraft Academy ATO Flight School Portal"
             className="flex items-center gap-3 group"
           >
-            <BrandLogo size={isCollapsed ? "sm" : "md"} surface="dark" />
-            {!isCollapsed && (
+            <BrandLogo size={effectiveCollapsed ? "sm" : "md"} surface="dark" />
+            {!effectiveCollapsed && (
               <div className="overflow-hidden">
                 <div className="text-sm font-bold tracking-tight text-white flex items-center gap-1.5 whitespace-nowrap">
                   ROTORCRAFT<span className="text-cyan-400">ATO</span>
@@ -135,13 +151,13 @@ export function AtoSidebar() {
             <button
               type="button"
               onClick={toggleCollapse}
-              title={isCollapsed ? "Expand Sidebar" : "Quick Close / Collapse Sidebar"}
-              aria-label={isCollapsed ? "Expand Sidebar" : "Quick Close Sidebar"}
+              title={effectiveCollapsed ? "Expand Sidebar" : "Quick Close / Collapse Sidebar"}
+              aria-label={effectiveCollapsed ? "Expand Sidebar" : "Quick Close Sidebar"}
               className={`hidden md:flex p-2 rounded-xl text-slate-300 hover:text-cyan-400 hover:bg-indigo-800 transition-all items-center justify-center cursor-pointer ${
-                isCollapsed ? "w-10 h-8" : ""
+                effectiveCollapsed ? "w-10 h-8" : ""
               }`}
             >
-              {isCollapsed ? (
+              {effectiveCollapsed ? (
                 <PanelLeftOpen className="w-5 h-5 text-cyan-400" />
               ) : (
                 <PanelLeftClose className="w-5 h-5" />
@@ -150,18 +166,17 @@ export function AtoSidebar() {
           </div>
         </div>
 
-      {!isCollapsed && (
-        <div className="mx-3 mt-3 px-2.5 py-1.5 rounded-lg bg-indigo-950/80 text-[11px] text-slate-300 border border-indigo-800/80 font-mono flex items-center justify-between">
-          <span>{activeAto.ato_id ? activeAto.ato_id.replace("_", " ") : "ATO"}</span>
-          <span className="text-cyan-400 font-semibold truncate max-w-[130px]" title={activeAto.flightSchool || activeAto.ato_name || "Flight Academy"}>
-            {activeAto.ato_name || (activeAto.flightSchool ? activeAto.flightSchool.replace(/\s*\[.*\]$/, "") : "Flight Academy")}
-          </span>
-        </div>
-      )}
-
       {/* Nav */}
-      <nav className={`flex-1 min-h-0 py-3 space-y-1.5 overflow-y-auto ${isCollapsed ? "px-2" : "px-3"}`}>
-        {!isCollapsed && (
+      <nav className={`flex-1 min-h-0 py-3 space-y-1.5 overflow-y-auto overscroll-contain ${effectiveCollapsed ? "px-2" : "px-3"}`}>
+        {!effectiveCollapsed && (
+          <div className="mb-2.5 px-2.5 py-1.5 rounded-lg bg-indigo-950/80 text-[11px] text-slate-300 border border-indigo-800/80 font-mono flex items-center justify-between">
+            <span>{activeAto.ato_id ? activeAto.ato_id.replace("_", " ") : "ATO"}</span>
+            <span className="text-cyan-400 font-semibold truncate max-w-[130px]" title={activeAto.flightSchool || activeAto.ato_name || "Flight Academy"}>
+              {activeAto.ato_name || (activeAto.flightSchool ? activeAto.flightSchool.replace(/\s*\[.*\]$/, "") : "Flight Academy")}
+            </span>
+          </div>
+        )}
+        {!effectiveCollapsed && (
           <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
             Cohort Supervision
           </div>
@@ -170,7 +185,7 @@ export function AtoSidebar() {
           const isActive = pathname === item.href;
           const Icon = item.icon;
 
-          if (isCollapsed) {
+          if (effectiveCollapsed) {
             return (
               <Link
                 key={item.href}
@@ -227,12 +242,10 @@ export function AtoSidebar() {
 
       {/* ATO Account & Profile Footer Section */}
       <div className={`flex-shrink-0 mt-auto border-t border-indigo-800/60 bg-indigo-950/80 ${
-        isCollapsed ? "p-2.5 space-y-2 flex flex-col items-center" : "p-3 space-y-2"
+        effectiveCollapsed ? "p-2.5 space-y-2 flex flex-col items-center" : "p-3"
       }`}>
-        {isCollapsed ? (
+        {effectiveCollapsed ? (
           <>
-            <ThemeToggle variant="icon-only" className="mx-auto" />
-            <div className="w-8 h-px bg-indigo-800/60 my-1" />
             <Link
               href="/ato/account"
               onClick={closeMobile}
@@ -257,53 +270,49 @@ export function AtoSidebar() {
             </Link>
           </>
         ) : (
-          <>
-            <ThemeToggle className="w-full justify-center bg-indigo-900 border-indigo-700/80 text-cyan-300" />
-            
-            {/* Account & Profile Interactive Card */}
-            <div className="pt-2 flex items-center justify-between px-1 text-xs border-t border-indigo-900/60">
-              <Link 
-                href="/ato/account" 
-                onClick={closeMobile}
-                className="flex items-center gap-2 hover:opacity-90 transition-opacity truncate flex-1 min-w-0 pr-1 group"
-              >
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs flex-shrink-0 transition-transform group-hover:scale-105 ${
-                  isSuperAto 
-                    ? "bg-amber-500/25 border border-amber-400 text-amber-300 ring-2 ring-amber-400/20" 
-                    : "bg-indigo-800 border border-indigo-700 text-cyan-300"
-                }`}>
-                  {activeAto?.avatarInitials || "AT"}
+          /* Account & Profile Interactive Card */
+          <div className="flex items-center justify-between px-1 text-xs">
+            <Link 
+              href="/ato/account" 
+              onClick={closeMobile}
+              className="flex items-center gap-2 hover:opacity-90 transition-opacity truncate flex-1 min-w-0 pr-1 group"
+            >
+              <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs flex-shrink-0 transition-transform group-hover:scale-105 ${
+                isSuperAto 
+                  ? "bg-amber-500/25 border border-amber-400 text-amber-300 ring-2 ring-amber-400/20" 
+                  : "bg-indigo-800 border border-indigo-700 text-cyan-300"
+              }`}>
+                {activeAto?.avatarInitials || "AT"}
+              </div>
+              <div className="truncate min-w-0">
+                <div className="font-semibold text-slate-200 text-[11px] truncate flex items-center gap-1">
+                  <span>{activeAto?.name || "ATO Flight School"}</span>
                 </div>
-                <div className="truncate min-w-0">
-                  <div className="font-semibold text-slate-200 text-[11px] truncate flex items-center gap-1">
-                    <span>{activeAto?.name || "ATO Flight School"}</span>
-                  </div>
-                  <div className="flex items-center gap-1 text-[10px] truncate">
-                    {isSuperAto ? (
-                      <span className="font-mono font-bold text-amber-400 flex items-center gap-0.5 flex-shrink-0">
-                        <Sparkles className="w-2.5 h-2.5" /> Super ATO
-                      </span>
-                    ) : (
-                      <span className="font-mono text-cyan-400 truncate">
-                        {activeAto?.companyTitle || "ATO Manager"}
-                      </span>
-                    )}
-                    <span className="text-slate-500 truncate">
-                      {isSuperAto && activeAto?.companyTitle ? `• ${activeAto.companyTitle}` : "• Settings"}
+                <div className="flex items-center gap-1 text-[10px] truncate">
+                  {isSuperAto ? (
+                    <span className="font-mono font-bold text-amber-400 flex items-center gap-0.5 flex-shrink-0">
+                      <Sparkles className="w-2.5 h-2.5" /> Super ATO
                     </span>
-                  </div>
+                  ) : (
+                    <span className="font-mono text-cyan-400 truncate">
+                      {activeAto?.companyTitle || "ATO Manager"}
+                    </span>
+                  )}
+                  <span className="text-slate-500 truncate">
+                    {isSuperAto && activeAto?.companyTitle ? `• ${activeAto.companyTitle}` : "• Settings"}
+                  </span>
                 </div>
-              </Link>
-              <Link 
-                href="/login" 
-                onClick={closeMobile}
-                title="Sign Out / Switch Account"
-                className="hover:text-red-400 p-1.5 hover:bg-indigo-900 rounded transition-colors text-slate-400 flex-shrink-0"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-          </>
+              </div>
+            </Link>
+            <Link 
+              href="/login" 
+              onClick={closeMobile}
+              title="Sign Out / Switch Account"
+              className="hover:text-red-400 p-1.5 hover:bg-indigo-900 rounded transition-colors text-slate-400 flex-shrink-0"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </Link>
+          </div>
         )}
       </div>
     </aside>
