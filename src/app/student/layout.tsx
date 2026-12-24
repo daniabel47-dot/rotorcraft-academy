@@ -10,6 +10,7 @@ import { UserManager } from "@/lib/userManager";
 import { QuestionBankManager } from "@/lib/questionBank";
 import { FlaggedQuestionManager } from "@/lib/flaggedQuestions";
 import { TelemetryManager } from "@/lib/telemetry";
+import { StudentNotesManager } from "@/lib/studentNotes";
 import { SidebarManager } from "@/lib/sidebarManager";
 import { ContactAtoModal } from "@/components/student/ContactAtoModal";
 import { UserProfile } from "@/types";
@@ -54,6 +55,7 @@ export default function StudentLayout({
     refreshFromServer();
     if (active?.id) {
       TelemetryManager.syncWithServer(active.id);
+      StudentNotesManager.syncWithServer(active.id);
     }
 
     const syncInterval = setInterval(refreshFromServer, 30000);

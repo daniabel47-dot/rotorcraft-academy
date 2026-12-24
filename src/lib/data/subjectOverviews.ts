@@ -1336,6 +1336,7 @@ export const SubjectOverviewProgress = {
     if (typeof window === "undefined") return;
     try {
       localStorage.setItem(safeKey(NOTES_STORAGE_PREFIX, userId, subjectCode), notes);
+      window.dispatchEvent(new Event("rotorcraft_study_notes_updated"));
     } catch {
       // ignore storage errors
     }

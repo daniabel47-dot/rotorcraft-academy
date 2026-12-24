@@ -6,9 +6,11 @@ import { usePathname } from "next/navigation";
 import { ProfileManager } from "@/lib/profileManager";
 import { SidebarManager } from "@/lib/sidebarManager";
 import { SubjectOverviewProgress } from "@/lib/data/subjectOverviews";
+import { StudentNotesManager, STUDY_NOTES_UPDATED_EVENT } from "@/lib/studentNotes";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { 
   Compass,
+  NotebookPen,
   BookOpenCheck, 
   Clock, 
   Target, 
@@ -37,6 +39,7 @@ export function StudentSidebar() {
     percentage: 0,
     isComplete: false,
   }));
+  const [notesCount, setNotesCount] = useState(0);
 
   useEffect(() => {
     setIsCollapsed(SidebarManager.isCollapsed());
@@ -58,6 +61,7 @@ export function StudentSidebar() {
       setOverviewCompletion(
         SubjectOverviewProgress.getOverallCompletionStats(p?.id, p?.assignedSubjects)
       );
+      setNotesCount(StudentNotesManager.getTotalNoteCount(p?.id, p?.assignedSubjects));
     };
     const handleSidebarToggle = (e: any) => {
       setIsCollapsed(e.detail?.collapsed ?? SidebarManager.isCollapsed());
@@ -74,6 +78,7 @@ export function StudentSidebar() {
     window.addEventListener("rotorcraft_overview_progress_updated", sync);
     window.addEventListener("rotorcraft_overviews_updated", sync);
     window.addEventListener("rotorcraft_subjects_updated", sync);
+    window.addEventListener(STUDY_NOTES_UPDATED_EVENT, sync);
     window.addEventListener("rotorcraft_sidebar_toggled", handleSidebarToggle);
     window.addEventListener("rotorcraft_sidebar_mobile_toggled", handleMobileToggle);
     return () => {
@@ -84,6 +89,7 @@ export function StudentSidebar() {
       window.removeEventListener("rotorcraft_overview_progress_updated", sync);
       window.removeEventListener("rotorcraft_overviews_updated", sync);
       window.removeEventListener("rotorcraft_subjects_updated", sync);
+      window.removeEventListener(STUDY_NOTES_UPDATED_EVENT, sync);
       window.removeEventListener("rotorcraft_sidebar_toggled", handleSidebarToggle);
       window.removeEventListener("rotorcraft_sidebar_mobile_toggled", handleMobileToggle);
     };
@@ -116,6 +122,12 @@ export function StudentSidebar() {
       badge: `${overviewCompletion.percentage}%`,
       isOverviewProgress: true,
       isOverviewComplete: overviewCompletion.isComplete,
+    },
+    {
+      name: "Study Notes",
+      href: "/student/notes",
+      icon: NotebookPen,
+      badge: notesCount > 0 ? String(notesCount) : undefined,
     },
     { name: "Practice Mode", href: "/student/practice", icon: BookOpenCheck, badge: "Instant" },
     { name: "SACAA Timed Mock", href: "/student/mock-exam", icon: Clock, badge: "75% Pass" },

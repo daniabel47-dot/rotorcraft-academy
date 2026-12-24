@@ -14,6 +14,7 @@ import {
   getSubjectOverviewMeta,
 } from "@/lib/data/subjectOverviews";
 import { ProfileManager } from "@/lib/profileManager";
+import { StudentNotesManager, STUDY_NOTES_UPDATED_EVENT } from "@/lib/studentNotes";
 import { TelemetryManager } from "@/lib/telemetry";
 import { UserManager } from "@/lib/userManager";
 import { formatExamDate, getSubjectScheduleInfo } from "@/lib/studyReminders";
@@ -161,9 +162,11 @@ export default function SubjectOverviewPage() {
 
     window.addEventListener("rotorcraft_profile_updated", sync);
     window.addEventListener("rotorcraft_overview_progress_updated", sync);
+    window.addEventListener(STUDY_NOTES_UPDATED_EVENT, sync);
     return () => {
       window.removeEventListener("rotorcraft_profile_updated", sync);
       window.removeEventListener("rotorcraft_overview_progress_updated", sync);
+      window.removeEventListener(STUDY_NOTES_UPDATED_EVENT, sync);
     };
   }, [currentSubject.code, sections, overviewMeta?.contentStatus]);
 
@@ -305,7 +308,7 @@ export default function SubjectOverviewPage() {
 
   const handleNotesChange = (value: string) => {
     setNotes(value);
-    SubjectOverviewProgress.saveNotes(profile?.id, currentSubject.code, value);
+    StudentNotesManager.saveOverviewNote(profile?.id, currentSubject.code, value);
     setNotesSavedAt("Saved");
   };
 
@@ -1629,16 +1632,24 @@ export default function SubjectOverviewPage() {
 
           {/* Personal Study Notes Scratchpad */}
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 p-5 shadow-card space-y-2.5">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-black uppercase tracking-wider text-indigo-950 dark:text-white flex items-center gap-1.5">
                 <NotebookPen className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
                 <span>My Study Notes</span>
               </h3>
-              {notesSavedAt && (
-                <span className="font-mono text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                  {notesSavedAt}
-                </span>
-              )}
+              <div className="flex items-center gap-2">
+                {notesSavedAt && (
+                  <span className="font-mono text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                    {notesSavedAt}
+                  </span>
+                )}
+                <Link
+                  href={`/student/notes?subject=${currentSubject.code}`}
+                  className="text-[10px] font-bold text-cyan-600 dark:text-cyan-400 hover:underline whitespace-nowrap"
+                >
+                  All Notes →
+                </Link>
+              </div>
             </div>
             <textarea
               id="subject-overview-notes"
