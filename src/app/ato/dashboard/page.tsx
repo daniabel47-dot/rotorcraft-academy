@@ -29,7 +29,12 @@ import { StudentPerformanceDossierModal } from "@/components/dossier/StudentPerf
 import { AtoSubjectReportModal } from "@/components/ato/AtoSubjectReportModal";
 import { AddUsersPermissionRequestsBanner } from "@/components/ato/AddUsersPermissionRequestsBanner";
 import { SUBJECTS } from "@/lib/data/subjects";
-import { Clock, Check, Send } from "lucide-react";
+import { Clock, Check, Send, RotateCcw } from "lucide-react";
+import {
+  OverviewSectionMeta,
+  UserActivitySummary,
+  formatRelativeOnlineTime,
+} from "@/lib/userActivity";
 
 export default function AtoDashboardPage() {
   const [students, setStudents] = React.useState<AtoStudentSummary[]>([]);
@@ -40,7 +45,45 @@ export default function AtoDashboardPage() {
   const [showAllSubjects, setShowAllSubjects] = React.useState(false);
   const [pendingRequests, setPendingRequests] = React.useState<AdminNotification[]>([]);
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
+  const [activityByUserId, setActivityByUserId] = React.useState<Record<string, UserActivitySummary>>({});
+  const [sectionsBySubject, setSectionsBySubject] = React.useState<Record<string, OverviewSectionMeta[]>>({});
+  const [isRefreshingActivity, setIsRefreshingActivity] = React.useState(false);
   const canAddStudents = UserManager.canUserAddUsers(activeAto);
+
+  const fetchCohortActivity = React.useCallback(async (userIds: string[]) => {
+    const cleanIds = Array.from(new Set(userIds.filter(Boolean)));
+    if (cleanIds.length === 0) return;
+    try {
+      const res = await fetch(
+        `/api/admin/user-activity?userIds=${encodeURIComponent(cleanIds.join(","))}`,
+        { cache: "no-store" }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.activityByUserId && typeof data.activityByUserId === "object") {
+          setActivityByUserId(data.activityByUserId);
+        }
+        if (data?.sectionsBySubject && typeof data.sectionsBySubject === "object") {
+          setSectionsBySubject(data.sectionsBySubject);
+        }
+      }
+    } catch {
+      // non-fatal
+    }
+  }, []);
+
+  const handleRefreshActivity = async () => {
+    setIsRefreshingActivity(true);
+    try {
+      const ids = [
+        ...students.map((s) => s.id),
+        ...(seatStats.allAtoStaff || []).map((st) => st.id),
+      ];
+      await fetchCohortActivity(ids);
+    } finally {
+      setIsRefreshingActivity(false);
+    }
+  };
 
   const handleRequestAddUsersFromDashboard = () => {
     if (!activeAto?.id) return;
@@ -56,7 +99,8 @@ export default function AtoDashboardPage() {
     const sync = () => {
       const ato = UserManager.getActiveAtoUser();
       setActiveAto(ato);
-      setSeatStats(UserManager.getAtoSeatStats(ato));
+      const nextSeatStats = UserManager.getAtoSeatStats(ato);
+      setSeatStats(nextSeatStats);
       setPendingRequests(AdminNotificationManager.getPendingExtensionRequests(ato?.flightSchool || ato?.ato_name));
 
       const cadetUsers = UserManager.getStudentsForAto(ato);
@@ -135,20 +179,36 @@ export default function AtoDashboardPage() {
       });
 
       setStudents(mapped);
+      const activityIds = [
+        ...mapped.map((s) => s.id),
+        ...(nextSeatStats.allAtoStaff || []).map((st) => st.id),
+      ];
+      fetchCohortActivity(activityIds);
     };
 
     sync();
+    const interval = setInterval(() => {
+      const ato = UserManager.getActiveAtoUser();
+      const cadetUsers = UserManager.getStudentsForAto(ato);
+      const stats = UserManager.getAtoSeatStats(ato);
+      fetchCohortActivity([
+        ...cadetUsers.map((u) => u.id),
+        ...(stats.allAtoStaff || []).map((st) => st.id),
+      ]);
+    }, 45_000);
+
     window.addEventListener("rotorcraft_telemetry_updated", sync);
     window.addEventListener("rotorcraft_profile_updated", sync);
     window.addEventListener("rotorcraft_users_updated", sync);
     window.addEventListener("rotorcraft_admin_notifications_updated", sync);
     return () => {
+      clearInterval(interval);
       window.removeEventListener("rotorcraft_telemetry_updated", sync);
       window.removeEventListener("rotorcraft_profile_updated", sync);
       window.removeEventListener("rotorcraft_users_updated", sync);
       window.removeEventListener("rotorcraft_admin_notifications_updated", sync);
     };
-  }, []);
+  }, [fetchCohortActivity]);
 
   const handleApproveExtension = (req: AdminNotification) => {
     const userIdentifier = req.userId || req.userEmail || req.userName;
@@ -167,6 +227,10 @@ export default function AtoDashboardPage() {
     : "0.0";
   const totalMocks = students.reduce((acc, s) => acc + s.completedMocks, 0);
   const clearedStudents = students.filter((s) => s.readiness_status === "EXAM_READY").length;
+  const onlineStudentsCount = students.filter((s) => activityByUserId[s.id]?.isOnlineNow).length;
+  const overviewsCompletedStudentsCount = students.filter(
+    (s) => activityByUserId[s.id]?.overviewProgress?.isComplete
+  ).length;
 
   const subjectDeficitAnalysis = React.useMemo(() => {
     if (students.length === 0) return [];
@@ -337,9 +401,26 @@ export default function AtoDashboardPage() {
             <span>Enrolled Students</span>
             <Users className="w-4 h-4 text-cyan-600" />
           </div>
-          <div className="font-mono text-3xl font-black text-indigo-950">{seatStats.studentSeatsUsed}</div>
+          <div className="flex items-baseline justify-between gap-2">
+            <div className="font-mono text-3xl font-black text-indigo-950">{seatStats.studentSeatsUsed}</div>
+            <span
+              className={`inline-flex items-center gap-1.5 font-mono text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                onlineStudentsCount > 0
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  : "bg-slate-100 text-slate-500 border-slate-200"
+              }`}
+              title="Students currently active on the platform"
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  onlineStudentsCount > 0 ? "bg-emerald-500 animate-pulse" : "bg-slate-400"
+                }`}
+              />
+              {onlineStudentsCount} Online
+            </span>
+          </div>
           <div className="text-[11px] text-slate-400 mt-1">
-            {seatStats.studentSeatsUsed} of {seatStats.studentSeatsTotal} students • {seatStats.atoSeatsUsed} of {seatStats.atoSeatsTotal} ATOs
+            {seatStats.studentSeatsUsed} of {seatStats.studentSeatsTotal} students • {overviewsCompletedStudentsCount}/{totalStudents} overviews done
           </div>
         </div>
 
@@ -562,21 +643,49 @@ export default function AtoDashboardPage() {
 
       {/* Student Roster Data Table (PRD 9.5) */}
       <div className="bg-white rounded-2xl border border-canvas-border shadow-card overflow-hidden">
-        <div className="p-6 border-b border-canvas-border flex items-center justify-between">
+        <div className="p-6 border-b border-canvas-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-indigo-950">
-              Active Student Cohort Roster & Sign-off Eligibility
-            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-bold text-indigo-950">
+                Active Student Cohort Roster & Sign-off Eligibility
+              </h2>
+              <span
+                className={`inline-flex items-center gap-1.5 font-mono text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                  onlineStudentsCount > 0
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    : "bg-slate-100 text-slate-500 border-slate-200"
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    onlineStudentsCount > 0 ? "bg-emerald-500 animate-pulse" : "bg-slate-400"
+                  }`}
+                />
+                {onlineStudentsCount} Online Now
+              </span>
+            </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Clearance certification is unlocked automatically when overall average is ≥ 75%.
+              Live online status, Study Overview completion, and automatic clearance certification (overall average ≥ 75%).
             </p>
           </div>
-          <Link
-            href="/ato/reports"
-            className="text-xs font-bold text-cyan-600 hover:underline flex items-center gap-1"
-          >
-            Batch Clearance <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
+          <div className="flex items-center gap-3 self-start sm:self-center">
+            <button
+              type="button"
+              onClick={handleRefreshActivity}
+              disabled={isRefreshingActivity}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs transition-colors cursor-pointer disabled:opacity-60"
+              title="Refresh live online status and Study Overview progress"
+            >
+              <RotateCcw className={`w-3.5 h-3.5 text-cyan-600 ${isRefreshingActivity ? "animate-spin" : ""}`} />
+              <span>{isRefreshingActivity ? "Refreshing..." : "Refresh Activity"}</span>
+            </button>
+            <Link
+              href="/ato/reports"
+              className="text-xs font-bold text-cyan-600 hover:underline flex items-center gap-1"
+            >
+              Batch Clearance <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
@@ -584,6 +693,7 @@ export default function AtoDashboardPage() {
             <thead>
               <tr className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200 uppercase tracking-wider text-[11px]">
                 <th className="py-3.5 px-6">Student</th>
+                <th className="py-3.5 px-4">Online &amp; Overviews</th>
                 <th className="py-3.5 px-4">Pass Expiry</th>
                 <th className="py-3.5 px-4 text-center">Mocks</th>
                 <th className="py-3.5 px-4 text-center">Study Time</th>
@@ -596,7 +706,7 @@ export default function AtoDashboardPage() {
             <tbody className="divide-y divide-slate-100">
               {students.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-500">
+                  <td colSpan={9} className="py-12 text-center text-slate-500">
                     <Users className="w-8 h-8 text-slate-400 mx-auto mb-2" />
                     <p className="font-semibold text-sm text-slate-700">No Students Currently Enrolled</p>
                     <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
@@ -620,6 +730,9 @@ export default function AtoDashboardPage() {
                 const deficitList = SUBJECTS.filter(
                   (subj) => (student.subject_scores[subj.code] ?? 0) < 75
                 );
+                const act = activityByUserId[student.id];
+                const lastOnlineLabel = formatRelativeOnlineTime(act?.lastOnlineAt, act?.isOnlineNow, "Never");
+                const ov = act?.overviewProgress;
                 return (
                   <tr key={student.id} className="hover:bg-slate-50/80 transition-colors">
                     <td className="py-4 px-6">
@@ -627,12 +740,92 @@ export default function AtoDashboardPage() {
                         type="button"
                         onClick={() => setDossierStudent(student)}
                         className="font-bold text-slate-900 text-sm hover:text-cyan-600 transition-colors flex items-center gap-1.5 cursor-pointer text-left group"
-                        title="Click student name to view 8-subject performance & test records"
+                        title="Click student name to view 8-subject performance, Study Overview sections & test records"
                       >
                         <span className="group-hover:underline">{student.name}</span>
                         <ExternalLink className="w-3 h-3 text-slate-400 group-hover:text-cyan-500 opacity-60" />
                       </button>
                       <div className="text-[11px] text-slate-500 font-mono">{student.email}</div>
+                    </td>
+                    <td className="py-4 px-4">
+                      <div className="space-y-1.5 min-w-[155px]">
+                        <div
+                          className="flex items-center gap-1.5 text-[11px]"
+                          title={
+                            act?.lastOnlineAt
+                              ? `Last online: ${new Date(act.lastOnlineAt).toLocaleString()}${act.lastDeviceLabel ? ` • ${act.lastDeviceLabel}` : ""}`
+                              : "No recorded sign-in yet"
+                          }
+                        >
+                          <span
+                            className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                              act?.isOnlineNow
+                                ? "bg-emerald-500 animate-pulse"
+                                : act?.lastOnlineAt
+                                ? "bg-cyan-500/70"
+                                : "bg-slate-300"
+                            }`}
+                          />
+                          <span
+                            className={`font-mono font-bold ${
+                              act?.isOnlineNow
+                                ? "text-emerald-600"
+                                : act?.lastOnlineAt
+                                ? "text-slate-700"
+                                : "text-slate-400"
+                            }`}
+                          >
+                            {lastOnlineLabel}
+                          </span>
+                        </div>
+
+                        {ov ? (
+                          <button
+                            type="button"
+                            onClick={() => setDossierStudent(student)}
+                            className="w-full text-left group cursor-pointer"
+                            title="Click to inspect per-subject Study Overview sections in Student Dossier"
+                          >
+                            <div className="flex items-center justify-between gap-2 text-[10px] font-mono">
+                              <span className="flex items-center gap-1 font-bold text-slate-600 group-hover:text-cyan-600">
+                                <BookOpen className="w-3 h-3 text-cyan-600" />
+                                <span>
+                                  {ov.isComplete
+                                    ? "Overviews Done ✓"
+                                    : `Overviews ${ov.completedSubjects}/${ov.totalSubjects}`}
+                                </span>
+                              </span>
+                              <span
+                                className={`font-bold ${
+                                  ov.isComplete
+                                    ? "text-emerald-600"
+                                    : ov.percentage > 0
+                                    ? "text-cyan-600"
+                                    : "text-slate-400"
+                                }`}
+                              >
+                                {ov.percentage}%
+                              </span>
+                            </div>
+                            <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden mt-1">
+                              <div
+                                className={`h-full rounded-full transition-all ${
+                                  ov.isComplete
+                                    ? "bg-emerald-500"
+                                    : ov.percentage > 0
+                                    ? "bg-cyan-500"
+                                    : "bg-slate-300"
+                                }`}
+                                style={{ width: `${ov.percentage}%` }}
+                              />
+                            </div>
+                          </button>
+                        ) : (
+                          <div className="text-[10px] text-slate-400 font-mono">
+                            Loading overviews...
+                          </div>
+                        )}
+                      </div>
                     </td>
                     <td className="py-4 px-4 font-mono text-slate-600">
                       {student.daysRemaining} days left
@@ -725,6 +918,8 @@ export default function AtoDashboardPage() {
         student={dossierStudent}
         isOpen={!!dossierStudent}
         onClose={() => setDossierStudent(null)}
+        activityInfo={dossierStudent ? activityByUserId[dossierStudent.id] || null : null}
+        sectionsBySubject={sectionsBySubject}
       />
 
       {/* Full Subject Performance & Diagnostic Report Modal */}

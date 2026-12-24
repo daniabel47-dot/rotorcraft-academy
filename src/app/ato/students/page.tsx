@@ -47,6 +47,11 @@ import { UserTemplateGuideModal } from "@/components/admin/UserTemplateGuideModa
 import { AddUsersPermissionRequestsBanner } from "@/components/ato/AddUsersPermissionRequestsBanner";
 import { downloadUserImportTemplate, parseCSVToRows } from "@/lib/userTemplate";
 import { formatExamDate, getSubjectScheduleInfo } from "@/lib/studyReminders";
+import {
+  OverviewSectionMeta,
+  UserActivitySummary,
+  formatRelativeOnlineTime,
+} from "@/lib/userActivity";
 
 const ALL_PPLH_SUBJECTS: { code: SubjectCode; name: string; shortName: string }[] = [
   { code: "POF_H", name: "Helicopter Principles of Flight", shortName: "Principles of Flight" },
@@ -120,10 +125,51 @@ export default function AtoStudentsPage() {
   // Affiliated Independent Students (Registered with school but pending access approval)
   const [affiliatedStudents, setAffiliatedStudents] = useState<UserProfile[]>([]);
 
+  // Live Online Status & Study Overview Completion Tracking for ATO Cohort & Staff
+  const [activityByUserId, setActivityByUserId] = useState<Record<string, UserActivitySummary>>({});
+  const [sectionsBySubject, setSectionsBySubject] = useState<Record<string, OverviewSectionMeta[]>>({});
+  const [isRefreshingActivity, setIsRefreshingActivity] = useState(false);
+
+  const fetchRosterActivity = async (userIds: string[]) => {
+    const cleanIds = Array.from(new Set(userIds.filter(Boolean)));
+    if (cleanIds.length === 0) return;
+    try {
+      const res = await fetch(
+        `/api/admin/user-activity?userIds=${encodeURIComponent(cleanIds.join(","))}`,
+        { cache: "no-store" }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.activityByUserId && typeof data.activityByUserId === "object") {
+          setActivityByUserId(data.activityByUserId);
+        }
+        if (data?.sectionsBySubject && typeof data.sectionsBySubject === "object") {
+          setSectionsBySubject(data.sectionsBySubject);
+        }
+      }
+    } catch {
+      // non-fatal
+    }
+  };
+
+  const handleRefreshActivity = async () => {
+    setIsRefreshingActivity(true);
+    try {
+      const ids = [
+        ...students.map((s) => s.id),
+        ...(seatStats.allAtoStaff || []).map((st) => st.id),
+      ];
+      await fetchRosterActivity(ids);
+    } finally {
+      setIsRefreshingActivity(false);
+    }
+  };
+
   const loadStudents = () => {
     const currentAto = UserManager.getActiveAtoUser();
     setActiveAto(currentAto);
-    setSeatStats(UserManager.getAtoSeatStats(currentAto));
+    const nextSeatStats = UserManager.getAtoSeatStats(currentAto);
+    setSeatStats(nextSeatStats);
 
     const cadetUsers = UserManager.getStudentsForAto(currentAto);
 
@@ -212,8 +258,12 @@ export default function AtoStudentsPage() {
     });
 
     setStudents(mapped);
-    setSeatRequests(UserManager.getPendingSeatRequests(activeAto));
-    setAffiliatedStudents(UserManager.getAffiliatedIndependentStudents(activeAto));
+    setSeatRequests(UserManager.getPendingSeatRequests(currentAto));
+    setAffiliatedStudents(UserManager.getAffiliatedIndependentStudents(currentAto));
+    fetchRosterActivity([
+      ...mapped.map((s) => s.id),
+      ...(nextSeatStats.allAtoStaff || []).map((st) => st.id),
+    ]);
   };
 
   const handleAcceptSeat = (student: UserProfile) => {
@@ -271,6 +321,16 @@ export default function AtoStudentsPage() {
     loadStudents();
     UserManager.fetchUsersFromServer().then(() => loadStudents());
 
+    const interval = setInterval(() => {
+      const currentAto = UserManager.getActiveAtoUser();
+      const cadets = UserManager.getStudentsForAto(currentAto);
+      const stats = UserManager.getAtoSeatStats(currentAto);
+      fetchRosterActivity([
+        ...cadets.map((u) => u.id),
+        ...(stats.allAtoStaff || []).map((st) => st.id),
+      ]);
+    }, 45_000);
+
     const handleSync = () => {
       loadStudents();
       setActiveAto(UserManager.getActiveAtoUser());
@@ -278,6 +338,7 @@ export default function AtoStudentsPage() {
     window.addEventListener("rotorcraft_profile_updated", handleSync);
     window.addEventListener("rotorcraft_users_updated", handleSync);
     return () => {
+      clearInterval(interval);
       window.removeEventListener("rotorcraft_profile_updated", handleSync);
       window.removeEventListener("rotorcraft_users_updated", handleSync);
     };
@@ -1599,10 +1660,38 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
             </button>
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-mono hidden md:inline">
-              {activeAto.ato_name || activeAto.flightSchool || "Flight Academy Cohort"}
-            </span>
+          <div className="flex flex-wrap items-center gap-2.5">
+            {(() => {
+              const onlineStudents = students.filter((s) => activityByUserId[s.id]?.isOnlineNow).length;
+              const onlineStaff = (seatStats.allAtoStaff || []).filter((st) => activityByUserId[st.id]?.isOnlineNow).length;
+              const onlineTotal = activeRosterTab === "STUDENTS" ? onlineStudents : onlineStaff;
+              return (
+                <span
+                  className={`inline-flex items-center gap-1.5 font-mono text-[10px] font-bold px-2.5 py-1 rounded-full border ${
+                    onlineTotal > 0
+                      ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700"
+                      : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700"
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      onlineTotal > 0 ? "bg-emerald-500 animate-pulse" : "bg-slate-400"
+                    }`}
+                  />
+                  {onlineTotal} Online Now
+                </span>
+              );
+            })()}
+            <button
+              type="button"
+              onClick={handleRefreshActivity}
+              disabled={isRefreshingActivity}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+              title="Refresh live online status and Study Overview progress"
+            >
+              <RotateCcw className={`w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 ${isRefreshingActivity ? "animate-spin" : ""}`} />
+              <span>{isRefreshingActivity ? "Syncing..." : "Refresh Activity"}</span>
+            </button>
             <button
               type="button"
               onClick={() => setIsSeatIncreaseModalOpen(true)}
@@ -1628,6 +1717,9 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
             const isRevoked = st.status === "REVOKED" || st.status === "SUSPENDED";
             const isPaused = st.status === "PAUSED";
             const daysRemaining = st.daysRemaining ?? 0;
+            const act = activityByUserId[st.id];
+            const lastOnlineLabel = formatRelativeOnlineTime(act?.lastOnlineAt, act?.isOnlineNow, "Never signed in");
+            const ov = act?.overviewProgress;
 
             return (
               <div key={st.id} className="p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
@@ -1637,11 +1729,34 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                       type="button"
                       onClick={() => setDossierStudent(st)}
                       className="font-bold text-slate-900 dark:text-slate-100 text-base hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors flex items-center gap-1.5 cursor-pointer text-left group"
-                      title="Click student name to view 8-subject performance & test records"
+                      title="Click student name to view 8-subject performance, Study Overview sections & test records"
                     >
                       <span className="group-hover:underline">{st.name}</span>
                       <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-cyan-500 opacity-60" />
                     </button>
+                    <span
+                      className={`inline-flex items-center gap-1.5 text-[10px] font-bold font-mono px-2 py-0.5 rounded-full border ${
+                        act?.isOnlineNow
+                          ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700"
+                          : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700"
+                      }`}
+                      title={
+                        act?.lastOnlineAt
+                          ? `Last online: ${new Date(act.lastOnlineAt).toLocaleString()}${act.lastDeviceLabel ? ` • ${act.lastDeviceLabel}` : ""}`
+                          : "No recorded sign-in yet"
+                      }
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          act?.isOnlineNow
+                            ? "bg-emerald-500 animate-pulse"
+                            : act?.lastOnlineAt
+                            ? "bg-cyan-500/70"
+                            : "bg-slate-300 dark:bg-slate-600"
+                        }`}
+                      />
+                      <span>{act?.isOnlineNow ? "Online now" : `Last online: ${lastOnlineLabel}`}</span>
+                    </span>
                     {st.isIndependentStudent && (
                       <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded bg-purple-100 dark:bg-purple-950/80 text-purple-800 dark:text-purple-300 border border-purple-300 dark:border-purple-700">
                         INDEPENDENT LINK
@@ -1731,6 +1846,50 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                       </span>
                     </button>
                   </div>
+
+                  {/* Study Overviews Completion Status (Clickable to inspect completed sections) */}
+                  {ov && (
+                    <button
+                      type="button"
+                      onClick={() => setDossierStudent(st)}
+                      className="mt-2.5 w-full max-w-sm text-left px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/60 hover:border-cyan-400 dark:hover:border-cyan-500 transition-colors cursor-pointer group"
+                      title="Click to inspect which Study Overview sections this student has completed"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+                        <span className="flex items-center gap-1.5 font-bold text-slate-700 dark:text-slate-200 group-hover:text-cyan-600 dark:group-hover:text-cyan-400">
+                          <BookOpen className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                          <span>
+                            {ov.isComplete
+                              ? "All Study Overviews Completed ✓"
+                              : `Study Overviews: ${ov.completedSubjects}/${ov.totalSubjects} Subjects (${ov.completedUnits}/${ov.totalUnits} Sections)`}
+                          </span>
+                        </span>
+                        <span
+                          className={`font-bold ${
+                            ov.isComplete
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : ov.percentage > 0
+                              ? "text-cyan-600 dark:text-cyan-400"
+                              : "text-slate-400"
+                          }`}
+                        >
+                          {ov.percentage}%
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden mt-1.5">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            ov.isComplete
+                              ? "bg-emerald-500"
+                              : ov.percentage > 0
+                              ? "bg-cyan-500"
+                              : "bg-slate-300 dark:bg-slate-600"
+                          }`}
+                          style={{ width: `${ov.percentage}%` }}
+                        />
+                      </div>
+                    </button>
+                  )}
 
                   <div className="mt-3 flex items-center gap-4 text-xs text-slate-600 dark:text-slate-400">
                     <span>Mocks: <strong className="text-slate-900 dark:text-white">{st.completedMocks}</strong></span>
@@ -1836,6 +1995,12 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
         ) : (
           seatStats.allAtoStaff.map((staff) => {
             const isCurrent = staff.id === activeAto.id;
+            const staffAct = activityByUserId[staff.id];
+            const staffOnlineLabel = formatRelativeOnlineTime(
+              staffAct?.lastOnlineAt,
+              staffAct?.isOnlineNow,
+              "Never signed in"
+            );
             return (
               <div key={staff.id} className="p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
                 <div className="flex items-center gap-3.5">
@@ -1845,6 +2010,29 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-bold text-slate-900 dark:text-white text-sm">{staff.name}</span>
+                      <span
+                        className={`inline-flex items-center gap-1.5 text-[10px] font-bold font-mono px-2 py-0.5 rounded-full border ${
+                          staffAct?.isOnlineNow
+                            ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700"
+                            : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700"
+                        }`}
+                        title={
+                          staffAct?.lastOnlineAt
+                            ? `Last online: ${new Date(staffAct.lastOnlineAt).toLocaleString()}${staffAct.lastDeviceLabel ? ` • ${staffAct.lastDeviceLabel}` : ""}`
+                            : "No recorded sign-in yet"
+                        }
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            staffAct?.isOnlineNow
+                              ? "bg-emerald-500 animate-pulse"
+                              : staffAct?.lastOnlineAt
+                              ? "bg-cyan-500/70"
+                              : "bg-slate-300 dark:bg-slate-600"
+                          }`}
+                        />
+                        <span>{staffAct?.isOnlineNow ? "Online now" : `Last online: ${staffOnlineLabel}`}</span>
+                      </span>
                       {isCurrent && (
                         <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-800">
                           Current Active Manager
@@ -2198,6 +2386,8 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
         student={dossierStudent}
         isOpen={!!dossierStudent}
         onClose={() => setDossierStudent(null)}
+        activityInfo={dossierStudent ? activityByUserId[dossierStudent.id] || null : null}
+        sectionsBySubject={sectionsBySubject}
       />
 
       {/* User Import Template & Role Keys Guide Modal */}

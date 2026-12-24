@@ -8,6 +8,11 @@ import { UserProfile, UserAccessStatus, UserRole, SubjectCode, RegisteredSchool 
 import { ModalPortal } from "@/components/ui/ModalPortal";
 import { StudentPerformanceDossierModal } from "@/components/dossier/StudentPerformanceDossierModal";
 import { AddUsersPermissionRequestsBanner } from "@/components/ato/AddUsersPermissionRequestsBanner";
+import {
+  OverviewSectionMeta,
+  UserActivitySummary,
+  formatRelativeOnlineTime,
+} from "@/lib/userActivity";
 import { 
   Users, 
   UserPlus, 
@@ -139,23 +144,8 @@ export default function AdminUsersPage() {
   const [isRefreshingDirectory, setIsRefreshingDirectory] = useState(false);
 
   // Superadmin Activity & Study Overview Completion Tracking
-  type UserActivityItem = {
-    userId: string;
-    lastOnlineAt: string | null;
-    lastDeviceLabel: string | null;
-    isOnlineNow: boolean;
-    overviewProgress: {
-      completedUnits: number;
-      totalUnits: number;
-      percentage: number;
-      isComplete: boolean;
-      completedSubjects: number;
-      totalSubjects: number;
-      updatedAt: string | null;
-      bySubject: Record<string, { completed: number; total: number; percentage: number; isComplete: boolean }>;
-    };
-  };
-  const [activityByUserId, setActivityByUserId] = useState<Record<string, UserActivityItem>>({});
+  const [activityByUserId, setActivityByUserId] = useState<Record<string, UserActivitySummary>>({});
+  const [sectionsBySubject, setSectionsBySubject] = useState<Record<string, OverviewSectionMeta[]>>({});
 
   const fetchUserActivity = async () => {
     try {
@@ -165,27 +155,17 @@ export default function AdminUsersPage() {
         if (data?.activityByUserId && typeof data.activityByUserId === "object") {
           setActivityByUserId(data.activityByUserId);
         }
+        if (data?.sectionsBySubject && typeof data.sectionsBySubject === "object") {
+          setSectionsBySubject(data.sectionsBySubject);
+        }
       }
     } catch {
       // non-fatal
     }
   };
 
-  const formatLastOnline = (iso: string | null | undefined, isOnlineNow?: boolean) => {
-    if (isOnlineNow) return "Online now";
-    if (!iso) return "Never";
-    const ms = new Date(iso).getTime();
-    if (!Number.isFinite(ms)) return "Never";
-    const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-    if (diffSec < 60) return "Just now";
-    const diffMin = Math.floor(diffSec / 60);
-    if (diffMin < 60) return `${diffMin}m ago`;
-    const diffHr = Math.floor(diffMin / 60);
-    if (diffHr < 24) return `${diffHr}h ago`;
-    const diffDay = Math.floor(diffHr / 24);
-    if (diffDay < 30) return `${diffDay}d ago`;
-    return new Date(ms).toLocaleDateString("en-ZA", { day: "2-digit", month: "short", year: "numeric" });
-  };
+  const formatLastOnline = (iso: string | null | undefined, isOnlineNow?: boolean) =>
+    formatRelativeOnlineTime(iso, isOnlineNow, "Never");
 
   // Active Admin Persona & Permission Tracking (STRICT: must be explicitly true)
   const [activeAdmin, setActiveAdmin] = useState<UserProfile>(() => UserManager.getActiveAdminUser());
@@ -2473,6 +2453,7 @@ export default function AdminUsersPage() {
         isOpen={!!dossierStudent}
         onClose={() => setDossierStudent(null)}
         activityInfo={dossierStudent ? activityByUserId[dossierStudent.id] || null : null}
+        sectionsBySubject={sectionsBySubject}
       />
     </div>
   );

@@ -9,9 +9,11 @@ import {
   X, 
   Award, 
   CheckCircle2, 
+  Circle,
   XCircle, 
   ChevronRight, 
   ChevronLeft, 
+  ChevronDown,
   Clock, 
   TrendingUp, 
   TrendingDown, 
@@ -25,45 +27,20 @@ import {
   BookOpen,
   Users
 } from "lucide-react";
-
-interface DossierActivityInfo {
-  lastOnlineAt: string | null;
-  lastDeviceLabel?: string | null;
-  isOnlineNow: boolean;
-  overviewProgress: {
-    completedUnits: number;
-    totalUnits: number;
-    percentage: number;
-    isComplete: boolean;
-    completedSubjects: number;
-    totalSubjects: number;
-    updatedAt: string | null;
-    bySubject: Record<string, { completed: number; total: number; percentage: number; isComplete: boolean }>;
-  };
-}
-
-function formatRelativeOnlineTime(iso: string | null | undefined, isOnlineNow?: boolean): string {
-  if (isOnlineNow) return "Online now";
-  if (!iso) return "Never signed in";
-  const ms = new Date(iso).getTime();
-  if (!Number.isFinite(ms)) return "Never signed in";
-  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-  if (diffSec < 60) return "Just now";
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  const diffDay = Math.floor(diffHr / 24);
-  if (diffDay < 30) return `${diffDay}d ago`;
-  return new Date(ms).toLocaleDateString("en-ZA", { day: "2-digit", month: "short", year: "numeric" });
-}
+import {
+  OverviewSectionMeta,
+  UserActivitySummary,
+  formatRelativeOnlineTime,
+  resolveSubjectSections,
+} from "@/lib/userActivity";
 
 interface StudentPerformanceDossierModalProps {
   student: UserProfile | AtoStudentSummary | any | null;
   isOpen: boolean;
   onClose: () => void;
   onEditUser?: (user: any) => void;
-  activityInfo?: DossierActivityInfo | null;
+  activityInfo?: UserActivitySummary | null;
+  sectionsBySubject?: Record<string, OverviewSectionMeta[]> | null;
 }
 
 export function StudentPerformanceDossierModal({
@@ -72,37 +49,60 @@ export function StudentPerformanceDossierModal({
   onClose,
   onEditUser,
   activityInfo,
+  sectionsBySubject,
 }: StudentPerformanceDossierModalProps) {
   const [selectedSubjectCode, setSelectedSubjectCode] = useState<SubjectCode | null>(null);
-  const [fetchedActivity, setFetchedActivity] = useState<DossierActivityInfo | null>(null);
+  const [expandedOverviewSubject, setExpandedOverviewSubject] = useState<string | null>(null);
+  const [sectionFilter, setSectionFilter] = useState<"ALL" | "COMPLETED" | "REMAINING">("ALL");
+  const [fetchedActivity, setFetchedActivity] = useState<UserActivitySummary | null>(null);
+  const [fetchedSectionsCatalog, setFetchedSectionsCatalog] = useState<Record<string, OverviewSectionMeta[]> | null>(null);
 
   React.useEffect(() => {
     if (!isOpen) {
       setSelectedSubjectCode(null);
+      setExpandedOverviewSubject(null);
+      setSectionFilter("ALL");
       setFetchedActivity(null);
+      setFetchedSectionsCatalog(null);
       return;
     }
-    if (activityInfo) {
+
+    const hasInlineSections = Boolean(
+      activityInfo?.overviewProgress?.bySubject &&
+        Object.values(activityInfo.overviewProgress.bySubject).some(
+          (st) => Array.isArray(st.sections) && st.sections.length > 0
+        )
+    );
+    const hasCatalog = Boolean(sectionsBySubject && Object.keys(sectionsBySubject).length > 0);
+
+    if (activityInfo && (hasInlineSections || hasCatalog)) {
       setFetchedActivity(activityInfo);
       return;
     }
+
     const uid = student?.id;
     if (!uid) return;
     let cancelled = false;
     fetch(`/api/admin/user-activity?userId=${encodeURIComponent(uid)}`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!cancelled && data?.activityByUserId?.[uid]) {
-          setFetchedActivity(data.activityByUserId[uid]);
+        if (!cancelled) {
+          if (data?.activityByUserId?.[uid]) {
+            setFetchedActivity(data.activityByUserId[uid]);
+          }
+          if (data?.sectionsBySubject && typeof data.sectionsBySubject === "object") {
+            setFetchedSectionsCatalog(data.sectionsBySubject);
+          }
         }
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [isOpen, student?.id, activityInfo]);
+  }, [isOpen, student?.id, activityInfo, sectionsBySubject]);
 
-  const effectiveActivity = activityInfo || fetchedActivity;
+  const effectiveActivity = fetchedActivity || activityInfo || null;
+  const effectiveSectionsCatalog = sectionsBySubject || fetchedSectionsCatalog || null;
 
   if (!student) return null;
 
@@ -231,7 +231,7 @@ export function StudentPerformanceDossierModal({
                       <span>
                         {effectiveActivity.isOnlineNow
                           ? "Online now"
-                          : `Last online: ${formatRelativeOnlineTime(effectiveActivity.lastOnlineAt, false)}`}
+                          : `Last online: ${formatRelativeOnlineTime(effectiveActivity.lastOnlineAt, false, "Never signed in")}`}
                       </span>
                     </span>
                   </>
@@ -477,6 +477,78 @@ export function StudentPerformanceDossierModal({
               </div>
             </div>
 
+            {/* Study Overview Sections Breakdown for Selected Subject */}
+            {(() => {
+              const subjOv = effectiveActivity?.overviewProgress?.bySubject?.[selectedSubject.code];
+              const sections = resolveSubjectSections(selectedSubject.code, subjOv, effectiveSectionsCatalog);
+              if (!subjOv || sections.length === 0) return null;
+              return (
+                <div className="mb-6 p-4 rounded-2xl bg-slate-50 dark:bg-slate-850/80 border border-slate-200 dark:border-slate-800">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div className="flex items-center gap-2">
+                      <BookOpen className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                        Study Overview Sections ({subjOv.completed}/{subjOv.total} Completed)
+                      </h4>
+                    </div>
+                    <span
+                      className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                        subjOv.isComplete
+                          ? "bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700"
+                          : subjOv.completed > 0
+                          ? "bg-cyan-100 dark:bg-cyan-950/70 text-cyan-800 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700"
+                          : "bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700"
+                      }`}
+                    >
+                      {subjOv.isComplete ? "OVERVIEW COMPLETE ✓" : `${subjOv.percentage}%`}
+                    </span>
+                  </div>
+                  <div className="grid sm:grid-cols-2 gap-2">
+                    {sections.map((sec, idx) => (
+                      <div
+                        key={sec.id}
+                        className={`px-3 py-2 rounded-xl border text-xs flex items-start gap-2 ${
+                          sec.completed
+                            ? "bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200"
+                            : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400"
+                        }`}
+                      >
+                        {sec.completed ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0 mt-0.5" />
+                        ) : (
+                          <Circle className="w-4 h-4 text-slate-300 dark:text-slate-600 flex-shrink-0 mt-0.5" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-mono text-[10px] font-bold text-slate-400 dark:text-slate-500">
+                              {sec.sectionCode || `#${idx + 1}`}
+                            </span>
+                            {sec.partLabel && (
+                              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 truncate max-w-[160px]">
+                                {sec.partLabel}
+                              </span>
+                            )}
+                          </div>
+                          <div className={`font-semibold leading-snug ${sec.completed ? "text-emerald-950 dark:text-emerald-100" : "text-slate-700 dark:text-slate-300"}`}>
+                            {sec.title}
+                          </div>
+                        </div>
+                        <span
+                          className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded flex-shrink-0 ${
+                            sec.completed
+                              ? "bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300"
+                              : "bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500"
+                          }`}
+                        >
+                          {sec.completed ? "Done" : "Pending"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* Test Attempts List */}
             <div className="space-y-3">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-2 flex items-center justify-between">
@@ -661,11 +733,11 @@ export function StudentPerformanceDossierModal({
               </div>
             </div>
 
-            {/* Study Overviews Completion Status (Superadmin Visibility) */}
+            {/* Study Overviews Completion Status (Admin & ATO Visibility with Per-Section Drilldown) */}
             {effectiveActivity?.overviewProgress && (
               <div className="mb-6 p-4 rounded-2xl bg-slate-50 dark:bg-slate-850/80 border border-slate-200 dark:border-slate-800">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <BookOpen className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
                     <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                       Foundational Study Overviews Progress
@@ -684,24 +756,39 @@ export function StudentPerformanceDossierModal({
                         : `${effectiveActivity.overviewProgress.completedUnits}/${effectiveActivity.overviewProgress.totalUnits} Sections (${effectiveActivity.overviewProgress.percentage}%)`}
                     </span>
                   </div>
-                  <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                    {effectiveActivity.overviewProgress.completedSubjects} / {effectiveActivity.overviewProgress.totalSubjects} Subjects Done
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                      {effectiveActivity.overviewProgress.completedSubjects} / {effectiveActivity.overviewProgress.totalSubjects} Subjects Done
+                    </span>
+                  </div>
                 </div>
+
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-2.5">
+                  Click any subject below to see which exact Study Overview sections have been completed.
+                </p>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {SUBJECTS.filter((s) => !s.isComingSoon && effectiveActivity.overviewProgress.bySubject[s.code]).map((sub) => {
                     const st = effectiveActivity.overviewProgress.bySubject[sub.code];
+                    const isExpanded = expandedOverviewSubject === sub.code;
                     return (
-                      <div
+                      <button
                         key={sub.code}
-                        className={`px-2.5 py-2 rounded-xl border text-[11px] flex items-center justify-between gap-1.5 ${
-                          st.isComplete
-                            ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70 text-emerald-800 dark:text-emerald-300"
+                        type="button"
+                        onClick={() => {
+                          setExpandedOverviewSubject(isExpanded ? null : sub.code);
+                          setSectionFilter("ALL");
+                        }}
+                        className={`px-2.5 py-2 rounded-xl border text-[11px] flex items-center justify-between gap-1.5 transition-all cursor-pointer text-left ${
+                          isExpanded
+                            ? "ring-2 ring-cyan-500/70 border-cyan-500 bg-cyan-50 dark:bg-cyan-950/50 text-indigo-950 dark:text-cyan-100 shadow-xs"
+                            : st.isComplete
+                            ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70 text-emerald-800 dark:text-emerald-300 hover:border-emerald-400"
                             : st.completed > 0
-                            ? "bg-cyan-50/70 dark:bg-cyan-950/30 border-cyan-200 dark:border-cyan-800/60 text-cyan-900 dark:text-cyan-200"
-                            : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400"
+                            ? "bg-cyan-50/70 dark:bg-cyan-950/30 border-cyan-200 dark:border-cyan-800/60 text-cyan-900 dark:text-cyan-200 hover:border-cyan-400"
+                            : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:border-slate-400"
                         }`}
+                        title={`Click to view completed sections for ${sub.name}`}
                       >
                         <span className="font-bold truncate">{sub.shortName}</span>
                         <span className="font-mono text-[10px] font-bold flex items-center gap-1 flex-shrink-0">
@@ -715,11 +802,140 @@ export function StudentPerformanceDossierModal({
                               {st.completed}/{st.total}
                             </span>
                           )}
+                          <ChevronDown
+                            className={`w-3 h-3 transition-transform ${
+                              isExpanded ? "rotate-180 text-cyan-600 dark:text-cyan-400" : "opacity-60"
+                            }`}
+                          />
                         </span>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
+
+                {/* Expanded Per-Section Checklist Drawer */}
+                {expandedOverviewSubject && (() => {
+                  const expSubj = SUBJECTS.find((s) => s.code === expandedOverviewSubject);
+                  const expStatus = effectiveActivity.overviewProgress.bySubject[expandedOverviewSubject];
+                  const allSections = resolveSubjectSections(
+                    expandedOverviewSubject,
+                    expStatus,
+                    effectiveSectionsCatalog
+                  );
+                  if (!expSubj || !expStatus) return null;
+
+                  const completedCount = allSections.filter((s) => s.completed).length;
+                  const remainingCount = allSections.length - completedCount;
+                  const filteredSections = allSections.filter((s) =>
+                    sectionFilter === "COMPLETED"
+                      ? s.completed
+                      : sectionFilter === "REMAINING"
+                      ? !s.completed
+                      : true
+                  );
+
+                  return (
+                    <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-700/80 animate-fadeIn">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-900 text-cyan-400">
+                            {expSubj.code}
+                          </span>
+                          <span className="text-xs font-bold text-slate-900 dark:text-white">
+                            {expSubj.name} — Section Checklist
+                          </span>
+                          <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                            ({expStatus.completed}/{expStatus.total} • {expStatus.percentage}%)
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          {(
+                            [
+                              { key: "ALL", label: `All (${allSections.length})` },
+                              { key: "COMPLETED", label: `Completed (${completedCount})` },
+                              { key: "REMAINING", label: `Remaining (${remainingCount})` },
+                            ] as const
+                          ).map((tab) => (
+                            <button
+                              key={tab.key}
+                              type="button"
+                              onClick={() => setSectionFilter(tab.key)}
+                              className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${
+                                sectionFilter === tab.key
+                                  ? "bg-indigo-900 text-cyan-300"
+                                  : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                              }`}
+                            >
+                              {tab.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {allSections.length === 0 ? (
+                        <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 text-center">
+                          Loading section breakdown...
+                        </div>
+                      ) : filteredSections.length === 0 ? (
+                        <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 text-center">
+                          {sectionFilter === "COMPLETED"
+                            ? "No sections completed in this subject yet."
+                            : "All sections in this subject have been completed!"}
+                        </div>
+                      ) : (
+                        <div className="grid sm:grid-cols-2 gap-1.5 max-h-60 overflow-y-auto pr-1">
+                          {filteredSections.map((sec, idx) => (
+                            <div
+                              key={sec.id}
+                              className={`px-2.5 py-2 rounded-lg border text-[11px] flex items-start gap-2 ${
+                                sec.completed
+                                  ? "bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/70"
+                                  : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800"
+                              }`}
+                            >
+                              {sec.completed ? (
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0 mt-0.5" />
+                              ) : (
+                                <Circle className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 flex-shrink-0 mt-0.5" />
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="font-mono text-[10px] font-bold text-slate-400 dark:text-slate-500">
+                                    {sec.sectionCode || `#${idx + 1}`}
+                                  </span>
+                                  {sec.partLabel && (
+                                    <span className="text-[9px] font-mono px-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 truncate max-w-[140px]">
+                                      {sec.partLabel}
+                                    </span>
+                                  )}
+                                </div>
+                                <div
+                                  className={`font-semibold leading-snug ${
+                                    sec.completed
+                                      ? "text-emerald-950 dark:text-emerald-100"
+                                      : "text-slate-700 dark:text-slate-300"
+                                  }`}
+                                >
+                                  {sec.title}
+                                </div>
+                              </div>
+                              <span
+                                className={`font-mono text-[9px] font-bold px-1.5 py-0.5 rounded flex-shrink-0 ${
+                                  sec.completed
+                                    ? "bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300"
+                                    : "bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500"
+                                }`}
+                              >
+                                {sec.completed ? "Done" : "Pending"}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             )}
 

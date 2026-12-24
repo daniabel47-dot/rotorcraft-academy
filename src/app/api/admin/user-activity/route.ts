@@ -8,7 +8,20 @@ import {
   SubjectOverviewContent,
   getRecommendedSubjects,
 } from "@/lib/data/subjectOverviews";
+import {
+  OverviewSectionMeta,
+  SubjectOverviewSectionStatus,
+  SubjectOverviewSubjectStatus,
+  UserActivitySummary,
+} from "@/lib/userActivity";
 import type { MandatorySubjectCode, SubjectCode } from "@/types";
+
+export type {
+  OverviewSectionMeta,
+  SubjectOverviewSectionStatus,
+  SubjectOverviewSubjectStatus,
+  UserActivitySummary,
+};
 
 export const dynamic = "force-dynamic";
 
@@ -19,30 +32,6 @@ const NO_STORE_HEADERS = {
 };
 
 const ONLINE_NOW_WINDOW_MS = 3 * 60 * 1000;
-
-export interface SubjectOverviewSubjectStatus {
-  completed: number;
-  total: number;
-  percentage: number;
-  isComplete: boolean;
-}
-
-export interface UserActivitySummary {
-  userId: string;
-  lastOnlineAt: string | null;
-  lastDeviceLabel: string | null;
-  isOnlineNow: boolean;
-  overviewProgress: {
-    completedUnits: number;
-    totalUnits: number;
-    percentage: number;
-    isComplete: boolean;
-    completedSubjects: number;
-    totalSubjects: number;
-    updatedAt: string | null;
-    bySubject: Record<string, SubjectOverviewSubjectStatus>;
-  };
-}
 
 interface StoredOverviewOverrides {
   overrides?: Partial<Record<MandatorySubjectCode, SubjectOverviewContent>>;
@@ -57,6 +46,15 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const singleUserId = (searchParams.get("userId") || "").trim();
+    const rawUserIds = (searchParams.get("userIds") || "").trim();
+    const requestedUserIdSet = rawUserIds
+      ? new Set(
+          rawUserIds
+            .split(",")
+            .map((id) => id.trim())
+            .filter(Boolean)
+        )
+      : null;
 
     const [dir, lastOnlineMap, overridesData] = await Promise.all([
       readPermanentUserDirectory({ throwOnCloudError: false }),
@@ -72,22 +70,35 @@ export async function GET(request: Request) {
     const overrides = overridesData?.overrides || {};
     const orderedActiveSubjects = getRecommendedSubjects(SUBJECTS).filter((s) => !s.isComingSoon);
 
-    // Precompute valid section IDs for each active mandatory subject
+    // Precompute ordered section metadata & valid section IDs for each active mandatory subject
     const validIdsBySubject = new Map<string, Set<string>>();
+    const sectionsBySubject: Record<string, OverviewSectionMeta[]> = {};
     for (const subj of orderedActiveSubjects) {
       const code = subj.code as MandatorySubjectCode;
       const meta = overrides[code] || SUBJECT_OVERVIEWS[code];
-      const ids =
+      const sectionMetaList: OverviewSectionMeta[] =
         meta?.customSections && meta.customSections.length > 0
-          ? meta.customSections.map((sec) => sec.id)
-          : subj.subTopics.map((st) => st.id);
-      validIdsBySubject.set(subj.code, new Set(ids));
+          ? meta.customSections.map((sec) => ({
+              id: sec.id,
+              title: sec.title,
+              ...(sec.sectionCode ? { sectionCode: sec.sectionCode } : {}),
+              ...(sec.partLabel ? { partLabel: sec.partLabel } : {}),
+            }))
+          : subj.subTopics.map((st) => ({
+              id: st.id,
+              title: st.name,
+            }));
+      sectionsBySubject[subj.code] = sectionMetaList;
+      validIdsBySubject.set(subj.code, new Set(sectionMetaList.map((s) => s.id)));
     }
 
     const targetUsers = singleUserId
       ? dir.users.filter((u) => u.id === singleUserId)
+      : requestedUserIdSet && requestedUserIdSet.size > 0
+      ? dir.users.filter((u) => requestedUserIdSet.has(u.id))
       : dir.users;
 
+    const includeInlineSections = Boolean(singleUserId);
     const nowMs = Date.now();
     const activityByUserId: Record<string, UserActivitySummary> = {};
 
@@ -122,9 +133,12 @@ export async function GET(request: Request) {
 
         for (const subj of userSubjects) {
           const validSet = validIdsBySubject.get(subj.code) || new Set<string>();
+          const sectionCatalog = sectionsBySubject[subj.code] || [];
           const total = validSet.size;
           const rawIds = Array.isArray(completedMap[subj.code]) ? completedMap[subj.code] : [];
-          const completed = Array.from(new Set(rawIds)).filter((id) => validSet.has(id)).length;
+          const completedSectionIds = Array.from(new Set(rawIds)).filter((id) => validSet.has(id));
+          const completedSet = new Set(completedSectionIds);
+          const completed = completedSectionIds.length;
           const pct = total > 0 ? Math.min(100, Math.round((completed / total) * 100)) : 0;
           const isComplete = total > 0 && completed >= total;
 
@@ -132,12 +146,22 @@ export async function GET(request: Request) {
           completedUnits += completed;
           if (isComplete) completedSubjects += 1;
 
-          bySubject[subj.code] = {
+          const subjectStatus: SubjectOverviewSubjectStatus = {
             completed,
             total,
             percentage: pct,
             isComplete,
+            completedSectionIds,
           };
+
+          if (includeInlineSections) {
+            subjectStatus.sections = sectionCatalog.map((sec) => ({
+              ...sec,
+              completed: completedSet.has(sec.id),
+            }));
+          }
+
+          bySubject[subj.code] = subjectStatus;
         }
 
         const overallPct =
@@ -171,13 +195,13 @@ export async function GET(request: Request) {
     );
 
     return NextResponse.json(
-      { activityByUserId, generatedAt: new Date().toISOString() },
+      { activityByUserId, sectionsBySubject, generatedAt: new Date().toISOString() },
       { status: 200, headers: NO_STORE_HEADERS }
     );
   } catch (err) {
     console.error("GET /api/admin/user-activity error:", err);
     return NextResponse.json(
-      { activityByUserId: {}, error: "Unable to load user activity right now." },
+      { activityByUserId: {}, sectionsBySubject: {}, error: "Unable to load user activity right now." },
       { status: 500, headers: NO_STORE_HEADERS }
     );
   }
