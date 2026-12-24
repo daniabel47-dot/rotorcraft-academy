@@ -98,46 +98,53 @@ function StudentNotesContent() {
     return map;
   }, [optionalSubjects]);
 
-  const allSubjectCodes = useMemo(
-    () => availableSubjects.map((s) => s.code),
-    [availableSubjects]
-  );
+  const refreshNotes = useCallback((uid?: string, assignedSubjects?: SubjectCode[]) => {
+    const p = ProfileManager.getProfile();
+    const targetUid = uid ?? p?.id;
+    const assigned = assignedSubjects ?? p?.assignedSubjects;
+    const assignedSet = assigned && assigned.length > 0 ? new Set(assigned) : null;
+    const allCodes = [...SUBJECTS, ...OptionalSubjectManager.getOptionalSubjects()]
+      .filter((s) => !assignedSet || assignedSet.has(s.code))
+      .map((s) => s.code);
 
-  const refreshNotes = useCallback(
-    (uid?: string, codes?: SubjectCode[]) => {
-      const targetUid = uid ?? ProfileManager.getProfile()?.id;
-      const targetCodes = codes ?? allSubjectCodes;
-      setCustomNotes(StudentNotesManager.getCustomNotes(targetUid));
-      setOverviewNotes(StudentNotesManager.getOverviewNotes(targetUid, targetCodes));
-    },
-    [allSubjectCodes]
-  );
+    setCustomNotes(StudentNotesManager.getCustomNotes(targetUid));
+    setOverviewNotes(StudentNotesManager.getOverviewNotes(targetUid, allCodes));
+  }, []);
 
   useEffect(() => {
-    OptionalSubjectManager.fetchFromServer().then((list) => {
-      if (Array.isArray(list)) setOptionalSubjects(list);
-    });
+    let cancelled = false;
 
     const syncAll = () => {
+      if (cancelled) return;
       const p = ProfileManager.getProfile();
       setProfile(p);
       setOptionalSubjects(OptionalSubjectManager.getOptionalSubjects());
-      const codes = [...SUBJECTS, ...OptionalSubjectManager.getOptionalSubjects()].map(
-        (s) => s.code
-      );
-      refreshNotes(p?.id, codes);
+      refreshNotes(p?.id, p?.assignedSubjects);
     };
 
     syncAll();
+
+    OptionalSubjectManager.fetchFromServer().then((list) => {
+      if (cancelled) return;
+      if (Array.isArray(list)) {
+        setOptionalSubjects(list);
+        const p = ProfileManager.getProfile();
+        refreshNotes(p?.id, p?.assignedSubjects);
+      }
+    });
+
     const active = ProfileManager.getProfile();
     if (active?.id) {
-      StudentNotesManager.syncWithServer(active.id).then(() => syncAll());
+      StudentNotesManager.syncWithServer(active.id).then(() => {
+        if (!cancelled) syncAll();
+      });
     }
 
     window.addEventListener("rotorcraft_profile_updated", syncAll);
     window.addEventListener("rotorcraft_optional_subjects_updated", syncAll);
     window.addEventListener(STUDY_NOTES_UPDATED_EVENT, syncAll);
     return () => {
+      cancelled = true;
       window.removeEventListener("rotorcraft_profile_updated", syncAll);
       window.removeEventListener("rotorcraft_optional_subjects_updated", syncAll);
       window.removeEventListener(STUDY_NOTES_UPDATED_EVENT, syncAll);
