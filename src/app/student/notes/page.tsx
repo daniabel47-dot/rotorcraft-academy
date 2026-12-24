@@ -13,6 +13,7 @@ import {
   StudentNotesManager,
   STUDY_NOTES_UPDATED_EVENT,
 } from "@/lib/studentNotes";
+import { NoteViewerModal, ViewingNoteData } from "@/components/student/NoteViewerModal";
 import { Subject, SubjectCode, UserProfile } from "@/types";
 import {
   BookOpen,
@@ -75,6 +76,7 @@ function StudentNotesContent() {
   const [selectedSubject, setSelectedSubject] = useState<string>(initialSubjectParam || "ALL");
 
   const [editor, setEditor] = useState<EditorState | null>(null);
+  const [viewingNote, setViewingNote] = useState<ViewingNoteData | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -501,10 +503,32 @@ function StudentNotesContent() {
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                 {filteredCustomNotes.map((note) => {
                   const isConfirming = confirmDeleteId === note.id;
+                  const openViewer = () =>
+                    setViewingNote({
+                      id: note.id,
+                      kind: "CUSTOM",
+                      title: note.title,
+                      content: note.content,
+                      subjectCode: note.subjectCode,
+                      subjectLabel: getSubjectLabel(note.subjectCode),
+                      pinned: Boolean(note.pinned),
+                      createdAt: note.createdAt,
+                      updatedAt: note.updatedAt,
+                    });
+
                   return (
                     <article
                       key={note.id}
-                      className={`group bg-white dark:bg-slate-900 rounded-2xl border p-5 shadow-card flex flex-col justify-between gap-4 transition-all hover:shadow-md ${
+                      onClick={openViewer}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          openViewer();
+                        }
+                      }}
+                      className={`group bg-white dark:bg-slate-900 rounded-2xl border p-5 shadow-card flex flex-col justify-between gap-4 transition-all hover:shadow-md cursor-pointer ${
                         note.pinned
                           ? "border-amber-300 dark:border-amber-600/60 ring-1 ring-amber-200/60 dark:ring-amber-500/20"
                           : "border-canvas-border dark:border-slate-800 hover:border-cyan-400/60"
@@ -526,7 +550,10 @@ function StudentNotesContent() {
                           </div>
                           <button
                             type="button"
-                            onClick={() => handleTogglePin(note.id)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleTogglePin(note.id);
+                            }}
                             title={note.pinned ? "Unpin note" : "Pin note to top"}
                             aria-label={note.pinned ? "Unpin note" : "Pin note"}
                             className={`p-1.5 rounded-lg transition-colors cursor-pointer flex-shrink-0 ${
@@ -543,7 +570,7 @@ function StudentNotesContent() {
                           </button>
                         </div>
 
-                        <h3 className="text-sm font-black text-indigo-950 dark:text-white leading-snug break-words">
+                        <h3 className="text-sm font-black text-indigo-950 dark:text-white leading-snug break-words group-hover:text-cyan-700 dark:group-hover:text-cyan-300 transition-colors">
                           {note.title}
                         </h3>
 
@@ -552,7 +579,10 @@ function StudentNotesContent() {
                         </p>
                       </div>
 
-                      <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                      <div
+                        className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <span className="text-[10px] font-mono text-slate-400">
                           {formatRelativeTime(note.updatedAt)}
                         </span>
@@ -630,11 +660,30 @@ function StudentNotesContent() {
                   const keyId = `overview_${entry.subjectCode}`;
                   const isConfirming = confirmDeleteId === keyId;
                   const subj = subjectLookup.get(entry.subjectCode.toUpperCase());
+                  const openViewer = () =>
+                    setViewingNote({
+                      id: keyId,
+                      kind: "OVERVIEW",
+                      title: `${subj?.shortName || subj?.name || entry.subjectCode} — Study Overview Notes`,
+                      content: entry.content,
+                      subjectCode: entry.subjectCode,
+                      subjectLabel: subj?.shortName || subj?.name || entry.subjectCode,
+                      updatedAt: entry.updatedAt,
+                    });
 
                   return (
                     <article
                       key={entry.subjectCode}
-                      className="bg-white dark:bg-slate-900 rounded-2xl border border-cyan-200/80 dark:border-cyan-900/70 p-5 shadow-card flex flex-col justify-between gap-4 hover:shadow-md hover:border-cyan-400 transition-all"
+                      onClick={openViewer}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          openViewer();
+                        }
+                      }}
+                      className="group bg-white dark:bg-slate-900 rounded-2xl border border-cyan-200/80 dark:border-cyan-900/70 p-5 shadow-card flex flex-col justify-between gap-4 hover:shadow-md hover:border-cyan-400 transition-all cursor-pointer"
                     >
                       <div className="space-y-2.5 min-w-0">
                         <div className="flex items-center justify-between gap-2">
@@ -647,7 +696,7 @@ function StudentNotesContent() {
                           </span>
                         </div>
 
-                        <h3 className="text-sm font-black text-indigo-950 dark:text-white leading-snug">
+                        <h3 className="text-sm font-black text-indigo-950 dark:text-white leading-snug group-hover:text-cyan-700 dark:group-hover:text-cyan-300 transition-colors">
                           {subj?.shortName || subj?.name || entry.subjectCode}
                         </h3>
 
@@ -656,7 +705,10 @@ function StudentNotesContent() {
                         </p>
                       </div>
 
-                      <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                      <div
+                        className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[10px] font-mono text-slate-400">
                             {formatRelativeTime(entry.updatedAt)}
@@ -730,6 +782,39 @@ function StudentNotesContent() {
           )}
         </div>
       )}
+
+      {/* Full Note Viewer Popup */}
+      <NoteViewerModal
+        note={viewingNote}
+        onClose={() => setViewingNote(null)}
+        onEdit={() => {
+          if (!viewingNote) return;
+          const target = viewingNote;
+          setViewingNote(null);
+          if (target.kind === "CUSTOM") {
+            const match = customNotes.find((n) => n.id === target.id);
+            if (match) openEditCustomModal(match);
+          } else {
+            const match = overviewNotes.find(
+              (o) => o.subjectCode.toUpperCase() === target.subjectCode.toUpperCase()
+            );
+            if (match) openEditOverviewModal(match);
+          }
+        }}
+        onTogglePin={
+          viewingNote?.kind === "CUSTOM"
+            ? () => {
+                const updated = StudentNotesManager.togglePin(profile?.id, viewingNote.id);
+                refreshNotes();
+                if (updated) {
+                  setViewingNote((prev) =>
+                    prev ? { ...prev, pinned: Boolean(updated.pinned), updatedAt: updated.updatedAt } : prev
+                  );
+                }
+              }
+            : undefined
+        }
+      />
 
       {/* Create / Edit Note Modal */}
       {editor && (

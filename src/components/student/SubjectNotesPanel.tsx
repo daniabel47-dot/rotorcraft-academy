@@ -9,6 +9,7 @@ import {
   StudentNotesManager,
   STUDY_NOTES_UPDATED_EVENT,
 } from "@/lib/studentNotes";
+import { NoteViewerModal, ViewingNoteData } from "@/components/student/NoteViewerModal";
 import {
   Check,
   Edit3,
@@ -93,6 +94,7 @@ function SubjectNotesBody({
   const [editTitle, setEditTitle] = useState("");
   const [editContent, setEditContent] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [viewingNote, setViewingNote] = useState<ViewingNoteData | null>(null);
 
   const loadNotes = useCallback(() => {
     const code = String(subjectCode).toUpperCase();
@@ -278,13 +280,35 @@ function SubjectNotesBody({
                 );
               }
 
+              const openViewer = () =>
+                setViewingNote({
+                  id: note.id,
+                  kind: "CUSTOM",
+                  title: note.title,
+                  content: note.content,
+                  subjectCode: note.subjectCode,
+                  subjectLabel: displayTitle,
+                  pinned: Boolean(note.pinned),
+                  createdAt: note.createdAt,
+                  updatedAt: note.updatedAt,
+                });
+
               return (
                 <div
                   key={note.id}
-                  className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 space-y-1.5"
+                  onClick={openViewer}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      openViewer();
+                    }
+                  }}
+                  className="group p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-cyan-400/70 hover:bg-white dark:hover:bg-slate-900 space-y-1.5 transition-all cursor-pointer"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <h4 className="text-xs font-bold text-indigo-950 dark:text-white leading-snug break-words">
+                    <h4 className="text-xs font-bold text-indigo-950 dark:text-white group-hover:text-cyan-700 dark:group-hover:text-cyan-300 leading-snug break-words transition-colors">
                       {note.title}
                     </h4>
                     <span className="text-[10px] font-mono text-slate-400 flex-shrink-0">
@@ -296,7 +320,10 @@ function SubjectNotesBody({
                       {note.content}
                     </p>
                   )}
-                  <div className="flex items-center justify-end gap-1 pt-0.5">
+                  <div
+                    className="flex items-center justify-end gap-1 pt-0.5"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     {isConfirming ? (
                       <>
                         <button
@@ -341,8 +368,38 @@ function SubjectNotesBody({
 
             {/* Preserve any legacy single scratchpad note */}
             {legacyScratchpad.trim().length > 0 && (
-              <div className="p-3 rounded-xl border border-cyan-200/70 dark:border-cyan-900/70 bg-cyan-50/40 dark:bg-cyan-950/20 space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
+              <div
+                onClick={() =>
+                  setViewingNote({
+                    id: `overview_${subjectCode}`,
+                    kind: "OVERVIEW",
+                    title: `${displayTitle} — Saved Scratchpad Note`,
+                    content: legacyScratchpad,
+                    subjectCode,
+                    subjectLabel: displayTitle,
+                  })
+                }
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setViewingNote({
+                      id: `overview_${subjectCode}`,
+                      kind: "OVERVIEW",
+                      title: `${displayTitle} — Saved Scratchpad Note`,
+                      content: legacyScratchpad,
+                      subjectCode,
+                      subjectLabel: displayTitle,
+                    });
+                  }
+                }}
+                className="p-3 rounded-xl border border-cyan-200/70 dark:border-cyan-900/70 bg-cyan-50/40 dark:bg-cyan-950/20 hover:border-cyan-400 space-y-1.5 transition-all cursor-pointer"
+              >
+                <div
+                  className="flex items-center justify-between gap-2"
+                  onClick={(e) => e.stopPropagation()}
+                >
                   <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-400">
                     Saved Scratchpad Note
                   </span>
@@ -374,7 +431,7 @@ function SubjectNotesBody({
                     </button>
                   )}
                 </div>
-                <p className="text-[11px] text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed break-words">
+                <p className="text-[11px] text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed line-clamp-4 break-words">
                   {legacyScratchpad}
                 </p>
               </div>
@@ -382,6 +439,33 @@ function SubjectNotesBody({
           </div>
         </div>
       )}
+
+      <NoteViewerModal
+        note={viewingNote}
+        onClose={() => setViewingNote(null)}
+        onEdit={
+          viewingNote?.kind === "CUSTOM"
+            ? () => {
+                const match = subjectNotes.find((n) => n.id === viewingNote.id);
+                setViewingNote(null);
+                if (match) startEdit(match);
+              }
+            : undefined
+        }
+        onTogglePin={
+          viewingNote?.kind === "CUSTOM"
+            ? () => {
+                const updated = StudentNotesManager.togglePin(userId, viewingNote.id);
+                loadNotes();
+                if (updated) {
+                  setViewingNote((prev) =>
+                    prev ? { ...prev, pinned: Boolean(updated.pinned), updatedAt: updated.updatedAt } : prev
+                  );
+                }
+              }
+            : undefined
+        }
+      />
     </div>
   );
 }
