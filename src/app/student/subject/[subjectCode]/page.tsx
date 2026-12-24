@@ -14,7 +14,12 @@ import {
   getSubjectOverviewMeta,
 } from "@/lib/data/subjectOverviews";
 import { ProfileManager } from "@/lib/profileManager";
-import { StudentNotesManager, STUDY_NOTES_UPDATED_EVENT } from "@/lib/studentNotes";
+import {
+  FloatingQuickNoteButton,
+  SubjectNotesCard,
+  SubjectNotesDrawer,
+  useSubjectNotesCount,
+} from "@/components/student/SubjectNotesPanel";
 import { TelemetryManager } from "@/lib/telemetry";
 import { UserManager } from "@/lib/userManager";
 import { formatExamDate, getSubjectScheduleInfo } from "@/lib/studyReminders";
@@ -132,16 +137,15 @@ export default function SubjectOverviewPage() {
   const [showAllCycleSteps, setShowAllCycleSteps] = useState<Record<string, boolean>>({});
   const [showOfficialChapters, setShowOfficialChapters] = useState(false);
 
-  // Personal study notes scratchpad (persisted per student + subject)
-  const [notes, setNotes] = useState("");
-  const [notesSavedAt, setNotesSavedAt] = useState<string | null>(null);
+  // Quick Study Notes drawer state + live count for this subject
+  const [isNotesDrawerOpen, setIsNotesDrawerOpen] = useState(false);
+  const subjectNotesCount = useSubjectNotesCount(profile?.id, currentSubject.code);
 
   useEffect(() => {
     const sync = () => {
       const p = ProfileManager.getProfile();
       setProfile(p);
       setReviewedIds(SubjectOverviewProgress.getReviewedIds(p?.id, currentSubject.code));
-      setNotes(SubjectOverviewProgress.getNotes(p?.id, currentSubject.code));
     };
 
     sync();
@@ -162,11 +166,9 @@ export default function SubjectOverviewPage() {
 
     window.addEventListener("rotorcraft_profile_updated", sync);
     window.addEventListener("rotorcraft_overview_progress_updated", sync);
-    window.addEventListener(STUDY_NOTES_UPDATED_EVENT, sync);
     return () => {
       window.removeEventListener("rotorcraft_profile_updated", sync);
       window.removeEventListener("rotorcraft_overview_progress_updated", sync);
-      window.removeEventListener(STUDY_NOTES_UPDATED_EVENT, sync);
     };
   }, [currentSubject.code, sections, overviewMeta?.contentStatus]);
 
@@ -306,12 +308,6 @@ export default function SubjectOverviewPage() {
     }, 50);
   };
 
-  const handleNotesChange = (value: string) => {
-    setNotes(value);
-    StudentNotesManager.saveOverviewNote(profile?.id, currentSubject.code, value);
-    setNotesSavedAt("Saved");
-  };
-
   const subjectExamDate = profile.subjectExamDates?.[currentSubject.code] || "";
   const scheduleInfo = getSubjectScheduleInfo(currentSubject.code, subjectExamDate || undefined);
 
@@ -424,6 +420,19 @@ export default function SubjectOverviewPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setIsNotesDrawerOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-cyan-400/60 bg-cyan-50 dark:bg-cyan-950/50 text-xs font-bold text-cyan-800 dark:text-cyan-300 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 transition-all shadow-2xs cursor-pointer"
+          >
+            <NotebookPen className="w-3.5 h-3.5" />
+            <span>Add Note</span>
+            {subjectNotesCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-cyan-600 text-white font-mono text-[10px] font-bold">
+                {subjectNotesCount}
+              </span>
+            )}
+          </button>
           {(profile?.role === "ADMIN" || UserManager.getCurrentUser()?.role === "ADMIN") && (
             <Link
               href={`/admin/overviews?subject=${currentSubject.code}`}
@@ -1550,6 +1559,14 @@ export default function SubjectOverviewPage() {
 
         {/* Right Sticky Companion Column (4 cols) */}
         <aside className="lg:col-span-4 space-y-5 lg:sticky lg:top-6">
+          {/* Quick Multi-Note Study Notes Card (Top of Companion Column) */}
+          <SubjectNotesCard
+            userId={profile?.id}
+            subjectCode={currentSubject.code}
+            displayTitle={displayTitle}
+            onOpenDrawer={() => setIsNotesDrawerOpen(true)}
+          />
+
           {/* Flight Exercise Alignment Card */}
           {overviewMeta && overviewMeta.flightExerciseLinks.length > 0 && (
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 p-5 shadow-card space-y-3.5">
@@ -1628,37 +1645,6 @@ export default function SubjectOverviewPage() {
                 );
               })}
             </div>
-          </div>
-
-          {/* Personal Study Notes Scratchpad */}
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 p-5 shadow-card space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-black uppercase tracking-wider text-indigo-950 dark:text-white flex items-center gap-1.5">
-                <NotebookPen className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-                <span>My Study Notes</span>
-              </h3>
-              <div className="flex items-center gap-2">
-                {notesSavedAt && (
-                  <span className="font-mono text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                    {notesSavedAt}
-                  </span>
-                )}
-                <Link
-                  href={`/student/notes?subject=${currentSubject.code}`}
-                  className="text-[10px] font-bold text-cyan-600 dark:text-cyan-400 hover:underline whitespace-nowrap"
-                >
-                  All Notes →
-                </Link>
-              </div>
-            </div>
-            <textarea
-              id="subject-overview-notes"
-              rows={4}
-              value={notes}
-              onChange={(e) => handleNotesChange(e.target.value)}
-              placeholder={`Jot down key mnemonics, formulas, or questions for your instructor on ${displayTitle}...`}
-              className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-cyan-500 resize-y leading-relaxed"
-            />
           </div>
 
           {/* Ready to Practice / Ask Tutor */}
@@ -1773,6 +1759,20 @@ export default function SubjectOverviewPage() {
           </Link>
         )}
       </nav>
+
+      {/* Always-accessible Floating Quick Note Button & Slide-Over Drawer */}
+      <FloatingQuickNoteButton
+        userId={profile?.id}
+        subjectCode={currentSubject.code}
+        onClick={() => setIsNotesDrawerOpen(true)}
+      />
+      <SubjectNotesDrawer
+        isOpen={isNotesDrawerOpen}
+        onClose={() => setIsNotesDrawerOpen(false)}
+        userId={profile?.id}
+        subjectCode={currentSubject.code}
+        displayTitle={displayTitle}
+      />
     </div>
   );
 }
