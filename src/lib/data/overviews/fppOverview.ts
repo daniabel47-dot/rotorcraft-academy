@@ -20,14 +20,14 @@ export const FPP_OVERVIEW: SubjectOverviewContent = {
         "Calculates Pressure Altitude, Ground DA, and +800 ft Circuit DA (Rand Airport FAGM case) so climb and obstacle margins are verified before lift-off.",
     },
     {
-      exercise: "E6-B Flight Computer & Runway Analysis",
+      exercise: "E6-B Flight Computer, Heliports & Mass & Balance",
       connection:
-        "Applies E6-B Heading/Track/Unknown Wind/TAS workflows, TORA/TODA/ASDA/LDA declared distances, runway slope %, and >90° tailwind component inversion.",
+        "Applies E6-B Heading/Track/Unknown Wind/TAS workflows, heliport FATO/TLOF & slope limits, longitudinal/lateral Mass & Balance, and SACAA VFR fuel reserves.",
     },
     {
-      exercise: "POH Hover & Airspeed Envelope Checks",
+      exercise: "POH Hover, H/V Diagram & Airspeed Envelopes",
       connection:
-        "Uses Parallel Reference Line interpolation on Figure 1-1, HIGE (Figure 1-4), HOGE (Figure 1-5), and V_NE / V_NO charts to stay strictly inside safe operating limits.",
+        "Uses Parallel Reference Line interpolation on HIGE/HOGE charts, Height-Velocity (H/V) diagrams, and Power-On/Power-Off V_NE placards to stay strictly inside safe operating limits.",
     },
   ],
   customSections: [
@@ -192,38 +192,34 @@ export const FPP_OVERVIEW: SubjectOverviewContent = {
       id: "FPP_OV_2_2",
       partLabel: "2. Airspeed Classifications & Operational Speed Limits",
       sectionCode: "2.2",
-      title: "Operational Speed Limits (V-Speeds Reference)",
+      title: "Helicopter Operational Speed Limits (V-Speeds Reference)",
       summary:
-        "Complete reference of all 12 standardized V-speed designations and ASI color-arc limits required for SACAA Flight Planning & Performance exams.",
+        "Complete reference of the essential helicopter V-speed designations and ASI markings required for SACAA PPL(H) Flight Planning & Performance exams.",
       table: {
-        caption: "Operational Speed Limits (V-Speeds)",
-        headers: ["Designation", "Operational Meaning"],
+        caption: "Helicopter Operational Speed Limits (V-Speeds)",
+        headers: ["Designation", "Helicopter Operational Meaning"],
         rows: [
-          ["V_NO", "Normal Operating Speed: Upper limit of the normal operating range (top of the Green Arc). Exceeded into the yellow caution range only in smooth air."],
-          ["V_NE", "Never Exceed Speed: Absolute structural speed limit, designated by a Red Line on the ASI."],
-          ["Blue Line", "Maximum Autorotation Speed: Airspeed selected for optimal power-off glide range and autorotative descent."],
-          ["V_y", "Best Rate of Climb: Airspeed producing the greatest altitude gain in the shortest amount of time."],
-          ["V_x", "Best Angle of Climb: Airspeed producing the greatest altitude gain over the shortest horizontal ground distance."],
-          ["V_FO", "Flap Operating Speed: Speed range where flap deployment is permitted (White Arc)."],
-          ["V_FE", "Flap Extension Speed: Maximum speed with flaps fully extended (top of the White Arc)."],
-          ["V_LO", "Landing Gear Operating Speed: Maximum speed for extending or retracting landing gear."],
-          ["V_LE", "Landing Gear Extended Speed: Maximum speed permitted while flying with landing gear extended and locked."],
-          ["V_A", "Manoeuvring Speed: Maximum speed at which full, abrupt control inputs can be made without overstressing the airframe."],
-          ["V_SO", "Stalling Speed (Landing Config): Minimum steady flight speed in landing configuration (bottom of the White Arc)."],
-          ["V_S", "Stalling Speed (Clean Config): Minimum steady flight speed in clean configuration (bottom of the Green Arc)."],
+          ["V_NE (Power-On)", "Never Exceed Speed (Red Radial Line): Absolute maximum forward airspeed under power; decreases with altitude, heat, and gross weight to prevent retreating blade stall."],
+          ["V_NE (Power-Off)", "Autorotation Never Exceed Speed (Red/White Cross-Hatched Line): Lower V_NE limit strictly observed during power-off autorotation."],
+          ["V_Y", "Best Rate of Climb / Minimum Power Speed: Airspeed yielding maximum excess power, maximum climb rate, and maximum endurance (typically ~55–65 kt in light trainers)."],
+          ["V_BR (Best Range)", "Maximum Range Speed: Higher than V_Y — identified by drawing a tangent from the origin (0,0) to the Power Required curve for maximum distance per unit fuel."],
+          ["V_TOSS", "Take-Off Safety Speed: Minimum speed to achieve safe climb performance on multi-engine / Category A helicopter departures."],
+          ["Autorotation Min-Descent Speed", "Airspeed producing the lowest rate of descent in autorotation (maximizing time aloft to plan landing)."],
+          ["Autorotation Max-Glide Speed", "Higher autorotation airspeed (often marked or published in POH) yielding maximum horizontal glide distance over the ground."],
+          ["V_LO / V_LE", "Landing Gear Operating / Extended Speeds (applicable to helicopters equipped with retractable wheeled undercarriage)."],
         ],
       },
       quickCheck: {
-        question: "What does V_y achieve compared to V_x, and what does the Blue Line represent on a helicopter ASI?",
+        question: "Why does a helicopter have a LOWER Never Exceed Speed (V_NE) during power-off autorotation than in normal powered flight?",
         options: [
-          "V_y gives greatest altitude gain per horizontal distance; Blue Line is Never Exceed Speed",
-          "V_y gives greatest altitude gain in the shortest time (Best Rate of Climb); Blue Line is Maximum Autorotation Speed for optimal glide range",
-          "V_y is Manoeuvring Speed; Blue Line is Normal Operating Speed",
-          "V_y is Clean Stalling Speed; Blue Line is Flap Extension Speed",
+          "Because the engine is off and cannot power the airspeed indicator.",
+          "To prevent retreating blade stall, excessive upward flapping, and uncontrollable rotor RPM overspeed during high-speed power-off descent.",
+          "Because ground effect disappears above 40 knots.",
+          "Because V_Y is always higher than V_NE.",
         ],
         correctIndex: 1,
         explanation:
-          "V_y = Best Rate of Climb (maximum altitude gain per unit time), V_x = Best Angle of Climb (maximum altitude gain per horizontal distance), and Blue Line = Maximum Autorotation Speed for optimal power-off glide range.",
+          "During autorotation, high upward inflow combined with high forward speed accelerates retreating blade stall and rotor overspeed risk — requiring a lower power-off V_NE (marked with a cross-hatched red/white line on many helicopter ASIs).",
       },
     },
     {
@@ -457,73 +453,51 @@ export const FPP_OVERVIEW: SubjectOverviewContent = {
     },
     {
       id: "FPP_OV_5_1",
-      partLabel: "5. Aerodrome Physical Characteristics & Wind Component Analysis",
+      partLabel: "5. Heliport Physical Characteristics & Wind Component Analysis",
       sectionCode: "5.1",
-      title: "Runway Characteristics, Declared Distances & Slope Calculations",
+      title: "Heliport Surfaces (FATO / TLOF), Obstacles & Ground Slope",
       summary:
-        "ICAO Annex 14 declared distances (TORA, TODA, ASDA, LDA), stopways, clearways, displaced thresholds, and imperial/metric runway slope math.",
+        "ICAO Annex 14 Vol. II & SACAA Part 139 define dedicated helicopter operating areas — FATO, TLOF, Safety Area, and Obstacle-Free Approach/Departure Paths — alongside surface type and slope limits that directly govern hover and touchdown safety.",
       subItemsLayout: "grid-2",
       subItems: [
         {
-          badge: "PHYSICAL SURFACES",
-          title: "Runway Length, Stopway, Clearway & Displaced Threshold",
+          badge: "ICAO ANNEX 14 VOL. II",
+          title: "Core Heliport Operating Areas",
           details: [
-            { label: "Physical Runway Length", value: "Paved surface distance measured from threshold to threshold." },
-            { label: "Stopway (→ ASDA)", value: "Extra rectangular surface beyond runway end, equal in width & friction to the runway, for decelerating during an aborted takeoff.", tone: "amber" },
-            { label: "Clearway (→ TODA)", value: "Obstacle-free area over land/water under airport control for initial climb out — extends up to 75 m either side of centerline, max length = half the runway length.", tone: "cyan" },
-            { label: "Displaced Threshold", value: "Threshold located away from the physical runway start, typically to ensure obstacle clearance on final approach." },
+            { label: "FATO (Final Approach & Take-Off Area)", value: "Defined area over which the final phase of approach to a hover/landing is completed and from which takeoff is commenced.", tone: "cyan" },
+            { label: "TLOF (Touchdown & Lift-Off Area)", value: "Load-bearing surface (typically marked with an 'H' inside a circle or triangle) on which a helicopter may actually touch down or lift off.", tone: "emerald" },
+            { label: "Safety Area", value: "Obstacle-free area surrounding the FATO designed to reduce risk of damage if a helicopter accidentally diverges from the FATO.", tone: "amber" },
+            { label: "Clearway (Helicopter)", value: "Defined area on ground/water over which a helicopter may accelerate safely and achieve a specific height above obstacles.", tone: "default" },
           ],
         },
         {
-          badge: "ICAO ANNEXURE 14",
-          title: "Four Declared Distances",
+          badge: "SURFACE & SLOPE LIMITS",
+          title: "Landing Surface Effects & Sloped Ground Operations",
           details: [
-            { label: "TORA (Take-off Run Available)", value: "Runway length declared available and suitable for the ground roll of a taking-off aircraft.", tone: "cyan" },
-            { label: "TODA (Take-off Distance Available)", value: "TORA + Clearway.", tone: "emerald" },
-            { label: "ASDA (Accelerate-Stop Distance Available)", value: "TORA + Stopway.", tone: "amber" },
-            { label: "LDA (Landing Distance Available)", value: "Runway length declared available and suitable for the landing ground roll." },
+            { label: "Firm Flat Paved Pad", value: "Produces strongest Ground Effect (HIGE) cushion and lowest hover power demand.", tone: "emerald" },
+            { label: "Tall Grass / Water / Soft Snow", value: "Absorbs and dissipates rotor downwash — significantly degrades Ground Effect (approaches HOGE power demand) and risks whiteout/brownout.", tone: "amber" },
+            { label: "Sloped Landing Sites", value: "Never exceed the POH slope limit; always touch down upslope skid first, keep cyclic into the slope, and beware Dynamic Rollover!", tone: "rose" },
           ],
         },
       ],
       formulas: [
         {
-          label: "Runway Slope Percentage",
-          expression: "Runway Slope (%) = (Difference in Threshold Elevations [ft] ÷ Runway Length [ft]) × 100",
-          note: "Metric conversion constant: Length in feet = Length in meters ÷ 0.305 m/ft. Upslope increases takeoff distance; downslope increases landing roll.",
-        },
-      ],
-      workedExamples: [
-        {
-          title: "Imperial Runway Slope (Runway 10 / 28)",
-          problem: "RWY 10 Threshold = 2,050 ft, RWY 28 Threshold = 2,095 ft, Runway Length = 5,800 ft.",
-          steps: [
-            { label: "Step 1 · Elevation Difference", calculation: "2,095 ft − 2,050 ft = 45 ft (rising toward RWY 28)" },
-            { label: "Step 2 · Slope Percentage", calculation: "(45 ft ÷ 5,800 ft) × 100 = 0.78% Upslope for RWY 10" },
-          ],
-          result: "0.78% Upslope (increases takeoff distance)",
-        },
-        {
-          title: "Metric Runway Slope Conversion (Runway 12 / 30)",
-          problem: "RWY 12 Threshold = 3,500 ft, RWY 30 Threshold = 3,420 ft, Runway Length = 800 m.",
-          steps: [
-            { label: "Step 1 · Elevation Difference", calculation: "3,500 ft − 3,420 ft = 80 ft (falling toward RWY 30)" },
-            { label: "Step 2 · Convert Meters to Feet (÷ 0.305)", calculation: "800 m ÷ 0.305 m/ft = 2,622.95 ft" },
-            { label: "Step 3 · Slope Percentage", calculation: "(80 ft ÷ 2,622.95 ft) × 100 = 3.05% Downslope for RWY 12" },
-          ],
-          result: "3.05% Downslope (increases landing ground roll)",
+          label: "Surface Slope Percentage",
+          expression: "Slope (%) = (Difference in Elevations [ft] ÷ Horizontal Distance [ft]) × 100",
+          note: "Metric conversion: Feet = Metres ÷ 0.305. Even a 5°–8° lateral slope can exceed cyclic travel limits or trigger dynamic rollover if mishandled.",
         },
       ],
       quickCheck: {
-        question: "Under ICAO Annexure 14, what is the maximum length of a Clearway, and which declared distance equals TORA + Stopway?",
+        question: "At a licensed helicopter landing site, what is the specific function of the TLOF (Touchdown and Lift-Off Area) compared to the FATO?",
         options: [
-          "Equal to full runway length; TODA",
-          "Up to half the runway length (extending up to 75 m either side of centerline); ASDA",
-          "Up to 100 m maximum; LDA",
-          "Up to one-quarter runway length; TORA",
+          "The TLOF is the distant approach corridor 5 NM from the heliport.",
+          "The TLOF is the load-bearing pad where the helicopter physically touches down or lifts off, located within or co-located with the FATO.",
+          "The TLOF is an obstacle-filled parking hangar.",
+          "The TLOF is only used by fixed-wing aircraft.",
         ],
         correctIndex: 1,
         explanation:
-          "A Clearway extends up to 75 m on either side of centerline up to a maximum length of half the runway length (defining TODA = TORA + Clearway). ASDA = TORA + Stopway.",
+          "The FATO is the overall final approach and take-off area, while the TLOF is the strengthened load-bearing surface within it designed for actual helicopter touchdown and lift-off.",
       },
     },
     {
@@ -626,28 +600,28 @@ export const FPP_OVERVIEW: SubjectOverviewContent = {
       id: "FPP_OV_6_2",
       partLabel: "6. POH Performance Graphs & Flight Envelope Navigation",
       sectionCode: "6.2",
-      title: "Operational Airspeed Limits (V_NE / V_NO) & Four Golden Rules",
+      title: "Operational Airspeed Limits (V_NE Power-On / Power-Off) & Four Golden Rules",
       summary:
-        "Rising pressure altitude and warmer OAT reduce air density, progressively lowering retreating-blade stall thresholds and V_NE / V_NO limits across the POH flight envelope.",
+        "Rising pressure altitude and warmer OAT reduce air density, progressively lowering retreating-blade stall margins and reducing both Power-On and Power-Off V_NE limits across the POH flight envelope.",
       subItemsLayout: "grid-2",
       subItems: [
         {
           badge: "DENSITY-LIMITED SPEEDS",
-          title: "V_NE & V_NO Performance Limit Charts",
+          title: "Helicopter V_NE Performance Limit Charts",
           details: [
             {
-              label: "Why Speed Limits Drop With Altitude & Heat",
-              value: "As pressure altitude increases or OAT rises, air density drops — lowering the threshold where retreating blade stall or airframe stress occurs.",
+              label: "Why V_NE Drops With Altitude & Heat",
+              value: "As pressure altitude increases or OAT rises, air density drops — forcing the retreating blade to operate at a higher Angle of Attack and lowering the retreating-blade stall speed.",
               tone: "amber",
             },
             {
-              label: "V_NE (Never Exceed Speed Graph)",
-              value: "V_NE limits decrease progressively at higher pressure altitudes and warmer temperatures.",
+              label: "Power-On V_NE (Solid Red Line / Placard)",
+              value: "Absolute maximum forward speed under power; decreases progressively with rising pressure altitude, temperature, and gross weight (always check the cabin V_NE placard!).",
               tone: "rose",
             },
             {
-              label: "V_NO (Normal Operating Speed Graph)",
-              value: "V_NO limits also decrease with rising altitude and temperature. Flying above V_NO is restricted to smooth air inside the yellow caution arc.",
+              label: "Power-Off / Autorotation V_NE (Red/White Cross-Hatched)",
+              value: "Lower than Power-On V_NE (e.g., 10–20 kt lower) to prevent excessive retreating-blade stall or rotor overspeed during power-off descent.",
               tone: "cyan",
             },
           ],
@@ -659,21 +633,220 @@ export const FPP_OVERVIEW: SubjectOverviewContent = {
             { label: "1. Verify Chart Units", value: "Always check axis labels for lbs vs. kg and feet (ft) vs. meters (m).", tone: "cyan" },
             { label: "2. Calculate Pressure Altitude First", value: "Convert airfield elevation to Pressure Altitude using current QNH before entering any performance chart.", tone: "cyan" },
             { label: "3. Maintain Parallel Guide Lines", value: "Keep interpolation lines strictly parallel to charted reference curves across the entire graph face.", tone: "emerald" },
-            { label: "4. Adhere to Operational Boundaries", value: "Never exceed published envelope limits established by V_NE or HOGE charts.", tone: "rose" },
+            { label: "4. Adhere to Operational Boundaries", value: "Never exceed published envelope limits established by V_NE, HIGE/HOGE, or CG charts.", tone: "rose" },
           ],
         },
       ],
       quickCheck: {
-        question: "How do helicopter V_NE and V_NO limits behave as pressure altitude increases or OAT gets warmer, and what must you calculate BEFORE entering any POH performance chart?",
+        question: "How does a helicopter's V_NE limit behave as pressure altitude increases or OAT gets warmer, and what must you calculate BEFORE entering any POH performance chart?",
         options: [
           "V_NE increases with altitude; enter charts directly with QFE height",
-          "Both V_NE and V_NO decrease as air density drops; always calculate Pressure Altitude using current QNH first",
+          "V_NE decreases as air density drops (retreating blade stall margin narrows); always calculate Pressure Altitude using current QNH first",
           "V_NE stays constant at all altitudes; enter charts with Indicated Airspeed",
-          "V_NO increases in warm air; enter charts with True Altitude",
+          "V_NE increases in warm air; enter charts with True Altitude",
         ],
         correctIndex: 1,
         explanation:
-          "Lower air density at higher pressure altitudes and warmer temperatures reduces the blade stall / airframe stress margin, progressively lowering both V_NE and V_NO. Always compute Pressure Altitude from current QNH before entering POH charts.",
+          "Lower air density at higher pressure altitudes and warmer temperatures reduces the retreating-blade stall margin, progressively lowering V_NE. Always compute Pressure Altitude from current QNH before entering POH charts.",
+      },
+    },
+    {
+      id: "FPP_OV_6_3",
+      partLabel: "6. POH Performance Graphs & Flight Envelope Navigation",
+      sectionCode: "6.3",
+      title: "Height-Velocity (H/V) Diagram ('Dead Man's Curve')",
+      summary:
+        "The POH Height-Velocity diagram defines the combinations of height above ground (AGL) and forward airspeed from which a safe autorotative landing after an engine failure is unlikely.",
+      table: {
+        caption: "The Two Shaded 'Avoid' Regions on a Helicopter H/V Diagram",
+        headers: ["Shaded Avoid Region", "Envelope Coordinates", "Aerodynamic Reason & Risk"],
+        rows: [
+          [
+            "Low-Speed / Medium-Height Region ('The Knee')",
+            "Zero to low forward airspeed (~0–40 kt) between ~10 ft and ~300–500 ft AGL",
+            "Too high to cushion touchdown with rotor inertia alone, yet too low/slow to establish steady-state autorotation and flare before ground impact",
+          ],
+          [
+            "High-Speed / Very-Low-Height Region",
+            "High forward airspeed (> ~50–60 kt) very close to the ground (< ~30–50 ft AGL)",
+            "Insufficient height to flare without striking the tail rotor/boom on the ground, resulting in a high-speed ground impact",
+          ],
+          [
+            "Safe Takeoff Corridor",
+            "Low hover (3–5 ft) → accelerate smoothly through ETL → climb out cleanly around the 'knee'",
+            "Ensures an engine failure at any point permits either a safe hover autorotation or a normal forward-flight autorotation",
+          ],
+        ],
+      },
+      callout: {
+        type: "caution",
+        title: "Density Altitude & Gross Weight Shift the H/V Curve",
+        body: "POH H/V diagrams are typically charted at Sea Level ISA and maximum gross weight. High density altitude (such as Johannesburg/Pretoria in summer) expands the shaded avoid zone — requiring even tighter discipline during takeoff and approach.",
+      },
+      quickCheck: {
+        question:
+          "Why is hovering out of ground effect at 150 ft AGL with zero airspeed placed inside the shaded 'Avoid' region of the Height-Velocity (H/V) diagram?",
+        options: [
+          "Because the engine cannot produce enough power to hover at 150 ft.",
+          "If the engine fails, the helicopter is too high to cushion the landing with rotor inertia alone, yet too low and slow to establish a full autorotation and flare.",
+          "Because retreating blade stall occurs immediately at zero airspeed.",
+          "Because tail rotor effectiveness is always zero above 100 ft AGL.",
+        ],
+        correctIndex: 1,
+        explanation:
+          "Inside the low-speed/medium-height shaded zone, an engine failure leaves insufficient altitude and airspeed to build steady autorotative airflow and execute a protective flare before touching down.",
+      },
+    },
+    {
+      id: "FPP_OV_7_1",
+      partLabel: "7. Fuel Weight, Specific Gravity & SACAA VFR Fuel Reserves",
+      sectionCode: "7.1",
+      title: "Aviation Fuel Mass Calculations, Endurance & Legal Helicopter Reserves",
+      summary:
+        "Fuel is loaded by volume (litres or US gallons) but affects helicopter performance and CG by MASS (kg or lbs) — linked through Specific Gravity (SG).",
+      formulas: [
+        {
+          label: "Fuel Mass from Volume & Specific Gravity",
+          expression: "Mass (kg) = Volume (Litres) × Specific Gravity (SG)",
+          note: "AVGAS 100LL: SG ≈ 0.72 (0.72 kg/L or ~6.0 lb/US gal) · Jet A-1: SG ≈ 0.80 (0.80 kg/L or ~6.7 lb/US gal) · 1 US gal = 3.785 L · 1 kg = 2.205 lbs.",
+        },
+        {
+          label: "Endurance & Fuel Required",
+          expression: "Endurance (hrs) = Usable Fuel ÷ Fuel Burn Rate   |   Total Fuel = Trip + Alternate + SACAA Reserve + Contingency",
+          note: "SACAA CAR Part 91 Helicopter VFR Reserves: 20 minutes at normal cruise speed (Day VFR) · 30 minutes at normal cruise speed (Night VFR).",
+        },
+      ],
+      workedExamples: [
+        {
+          title: "Helicopter VFR Day Fuel & Mass Calculation",
+          problem: "A Robinson R44 burns 55 L/hr of AVGAS 100LL (SG 0.72). Trip time is 1 hr 30 min (Day VFR, no alternate). Calculate minimum legal fuel in litres and kg.",
+          steps: [
+            { label: "Step 1 · Trip Fuel", calculation: "1.5 hrs × 55 L/hr = 82.5 L" },
+            { label: "Step 2 · SACAA Day VFR Helicopter Reserve (20 min)", calculation: "(20 ÷ 60) × 55 L/hr = 18.33 L" },
+            { label: "Step 3 · Total Minimum Fuel Volume", calculation: "82.5 L + 18.33 L = 100.83 L (round UP to 101 L)" },
+            { label: "Step 4 · Convert Volume to Mass", calculation: "101 L × 0.72 kg/L = 72.7 kg (~160.3 lbs)" },
+          ],
+          result: "101 Litres (72.7 kg) minimum legal fuel (always add taxi/start/contingency margin!).",
+        },
+      ],
+      quickCheck: {
+        question:
+          "Under SACAA CAR Part 91, what is the minimum mandatory final fuel reserve for a helicopter conducting a Day VFR flight versus a Night VFR flight (at normal cruise consumption)?",
+        options: [
+          "45 minutes Day VFR; 60 minutes Night VFR.",
+          "20 minutes Day VFR; 30 minutes Night VFR.",
+          "10 minutes Day VFR; 20 minutes Night VFR.",
+          "30 minutes Day VFR; 45 minutes Night VFR.",
+        ],
+        correctIndex: 1,
+        explanation:
+          "SACAA Part 91 specifies a minimum final fuel reserve of 20 minutes at normal cruise for helicopters under Day VFR and 30 minutes under Night VFR (in addition to trip, taxi, and any required alternate fuel).",
+      },
+    },
+    {
+      id: "FPP_OV_8_1",
+      partLabel: "8. Helicopter Mass & Balance (Longitudinal & Lateral CG) & Performance Hazards",
+      sectionCode: "8.1",
+      title: "Longitudinal & Lateral Centre of Gravity (CG) & Weight-Shift Math",
+      summary:
+        "Unlike other aircraft, helicopters hang from a single central rotor mast and MUST stay within BOTH Longitudinal (fore/aft) AND Lateral (left/right) CG envelopes throughout the entire flight — including as fuel burns off!",
+      formulas: [
+        {
+          label: "Core Mass & Balance Equations",
+          expression: "Moment = Mass × Arm    |    CG Position = Total Moment ÷ Total Mass",
+          note: "Calculate separately for Longitudinal Arm (Station / Inches aft of Datum) and Lateral Arm (Left = Negative −, Right = Positive + from Buttline 0).",
+        },
+        {
+          label: "Weight-Shift Formula (Moving Cargo / Passenger)",
+          expression: "ΔCG = (Mass Moved × Distance Moved) ÷ Total Aircraft Mass",
+          note: "The CG shifts in the SAME direction that the weight is moved. Remember to check BOTH Takeoff CG and Zero-Fuel / Landing CG!",
+        },
+      ],
+      table: {
+        caption: "Consequences of Exceeding Helicopter CG Limits",
+        headers: ["Out-of-Limit Condition", "Control & Stability Hazard", "Typical Cause"],
+        rows: [
+          [
+            "CG Too Far FORWARD",
+            "Nose-low attitude; pilot runs out of AFT cyclic travel when flaring for landing or hovering in a tailwind",
+            "Heavy front-seat occupants with empty aft seats/baggage and low fuel (depending on tank station)",
+          ],
+          [
+            "CG Too Far AFT",
+            "Nose-high attitude; pilot runs out of FORWARD cyclic travel in high-speed cruise or steep climb",
+            "Heavy rear passengers/baggage with a lightweight solo/front pilot",
+          ],
+          [
+            "CG Out of LATERAL Limit",
+            "Excessive fuselage tilt in hover; pilot runs out of opposite lateral cyclic (especially in crosswinds) and risks dynamic rollover",
+            "Solo pilot flying without ballast or asymmetric heavy cargo/doors-off configuration",
+          ],
+        ],
+      },
+      workedExamples: [
+        {
+          title: "Helicopter Weight-Shift Calculation",
+          problem: "Total helicopter mass = 1,000 kg, CG = 102.0 in. You shift a 25 kg baggage bag 40 inches AFT. Find the new CG.",
+          steps: [
+            { label: "Step 1 · Apply Weight-Shift Formula", calculation: "ΔCG = (25 kg × 40 in) ÷ 1,000 kg = 1,000 ÷ 1,000 = 1.0 in" },
+            { label: "Step 2 · Apply Direction (Aft = +)", calculation: "New CG = 102.0 in + 1.0 in = 103.0 in" },
+          ],
+          result: "New Longitudinal CG = 103.0 inches aft of datum.",
+        },
+      ],
+      quickCheck: {
+        question:
+          "What is the primary flight-control hazard if a helicopter is loaded with its Centre of Gravity (CG) forward of the forward POH limit?",
+        options: [
+          "The pilot may run out of aft cyclic authority during a hover, tailwind approach, or autorotative flare.",
+          "The helicopter will automatically enter retreating blade stall at 20 knots.",
+          "The pilot will run out of forward cyclic in high-speed cruise.",
+          "The main rotor RPM will overspeed continuously.",
+        ],
+        correctIndex: 0,
+        explanation:
+          "A forward CG pitches the nose down, requiring continuous aft cyclic to hold level flight or decelerate. In a landing flare or tailwind hover, the pilot can hit the aft cyclic stop with no remaining control authority.",
+      },
+    },
+    {
+      id: "FPP_OV_8_2",
+      partLabel: "8. Helicopter Mass & Balance (Longitudinal & Lateral CG) & Performance Hazards",
+      sectionCode: "8.2",
+      title: "Environmental & Operational Performance Hazards",
+      summary:
+        "Even with perfect POH calculations, real-world hazards — rotor icing, heavy aircraft wake turbulence, wind shear/microbursts, and confined-area recirculation — can instantly erode performance margins.",
+      subItemsLayout: "grid-2",
+      subItems: [
+        {
+          badge: "WAKE TURBULENCE",
+          title: "Heavy Aircraft Wingtip & Rotor Vortices",
+          details: [
+            { label: "Worst Generators", value: "Heavy, clean, slow aircraft (and heavy helicopters hovering/air-taxiing)", tone: "rose" },
+            { label: "Behaviour", value: "Vortices sink below flight path (~300–500 fpm) and drift downwind near the ground", tone: "amber" },
+            { label: "Helicopter Avoidance", value: "Stay ABOVE and UPWIND of a heavy aircraft's flight path; avoid crossing directly behind rotating rotors or departing jets", tone: "emerald" },
+          ],
+        },
+        {
+          badge: "WIND SHEAR & CONFINED AREAS",
+          title: "Low-Level Wind Shear & Recirculation",
+          details: [
+            { label: "Wind Shear", value: "Sudden loss of headwind (or tailwind increase) causes immediate airspeed & lift drop → monitor power & airspeed margins closely", tone: "amber" },
+            { label: "Confined Area / Pinnacle", value: "Always perform a high & low reconnaissance (wind, obstacles, escape route, power check — HIGE vs HOGE margin before committing!)", tone: "cyan" },
+          ],
+        },
+      ],
+      quickCheck: {
+        question:
+          "When operating a light helicopter near a runway used by heavy jet aircraft, where should you fly to avoid wake turbulence vortices?",
+        options: [
+          "Directly below and downwind of the heavy aircraft's flight path.",
+          "At or above the heavy aircraft's flight path and on the upwind side.",
+          "100 ft below the heavy aircraft's rotation point.",
+          "Wake turbulence does not affect helicopters.",
+        ],
+        correctIndex: 1,
+        explanation:
+          "Wake vortices sink below the generating aircraft's flight path and drift downwind near the surface. Staying at or above the flight path and upwind keeps the helicopter clear of violent vortex roll and downwash.",
       },
     },
   ],

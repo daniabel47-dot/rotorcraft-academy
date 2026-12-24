@@ -26,11 +26,44 @@ import {
   Users
 } from "lucide-react";
 
+interface DossierActivityInfo {
+  lastOnlineAt: string | null;
+  lastDeviceLabel?: string | null;
+  isOnlineNow: boolean;
+  overviewProgress: {
+    completedUnits: number;
+    totalUnits: number;
+    percentage: number;
+    isComplete: boolean;
+    completedSubjects: number;
+    totalSubjects: number;
+    updatedAt: string | null;
+    bySubject: Record<string, { completed: number; total: number; percentage: number; isComplete: boolean }>;
+  };
+}
+
+function formatRelativeOnlineTime(iso: string | null | undefined, isOnlineNow?: boolean): string {
+  if (isOnlineNow) return "Online now";
+  if (!iso) return "Never signed in";
+  const ms = new Date(iso).getTime();
+  if (!Number.isFinite(ms)) return "Never signed in";
+  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  if (diffSec < 60) return "Just now";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 30) return `${diffDay}d ago`;
+  return new Date(ms).toLocaleDateString("en-ZA", { day: "2-digit", month: "short", year: "numeric" });
+}
+
 interface StudentPerformanceDossierModalProps {
   student: UserProfile | AtoStudentSummary | any | null;
   isOpen: boolean;
   onClose: () => void;
   onEditUser?: (user: any) => void;
+  activityInfo?: DossierActivityInfo | null;
 }
 
 export function StudentPerformanceDossierModal({
@@ -38,14 +71,38 @@ export function StudentPerformanceDossierModal({
   isOpen,
   onClose,
   onEditUser,
+  activityInfo,
 }: StudentPerformanceDossierModalProps) {
   const [selectedSubjectCode, setSelectedSubjectCode] = useState<SubjectCode | null>(null);
+  const [fetchedActivity, setFetchedActivity] = useState<DossierActivityInfo | null>(null);
 
   React.useEffect(() => {
     if (!isOpen) {
       setSelectedSubjectCode(null);
+      setFetchedActivity(null);
+      return;
     }
-  }, [isOpen]);
+    if (activityInfo) {
+      setFetchedActivity(activityInfo);
+      return;
+    }
+    const uid = student?.id;
+    if (!uid) return;
+    let cancelled = false;
+    fetch(`/api/admin/user-activity?userId=${encodeURIComponent(uid)}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.activityByUserId?.[uid]) {
+          setFetchedActivity(data.activityByUserId[uid]);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, student?.id, activityInfo]);
+
+  const effectiveActivity = activityInfo || fetchedActivity;
 
   if (!student) return null;
 
@@ -147,6 +204,38 @@ export function StudentPerformanceDossierModal({
                     </>
                   )}
                 </span>
+                {effectiveActivity && (
+                  <>
+                    <span>•</span>
+                    <span
+                      className={`inline-flex items-center gap-1.5 font-mono text-[11px] font-bold px-2 py-0.5 rounded-full border ${
+                        effectiveActivity.isOnlineNow
+                          ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700"
+                          : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                      }`}
+                      title={
+                        effectiveActivity.lastOnlineAt
+                          ? `Last online: ${new Date(effectiveActivity.lastOnlineAt).toLocaleString()}${effectiveActivity.lastDeviceLabel ? ` (${effectiveActivity.lastDeviceLabel})` : ""}`
+                          : "User has not signed in yet"
+                      }
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          effectiveActivity.isOnlineNow
+                            ? "bg-emerald-500 animate-pulse"
+                            : effectiveActivity.lastOnlineAt
+                            ? "bg-slate-400"
+                            : "bg-slate-300 dark:bg-slate-600"
+                        }`}
+                      />
+                      <span>
+                        {effectiveActivity.isOnlineNow
+                          ? "Online now"
+                          : `Last online: ${formatRelativeOnlineTime(effectiveActivity.lastOnlineAt, false)}`}
+                      </span>
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -571,6 +660,68 @@ export function StudentPerformanceDossierModal({
                 <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">Core PPL(H) Syllabi</span>
               </div>
             </div>
+
+            {/* Study Overviews Completion Status (Superadmin Visibility) */}
+            {effectiveActivity?.overviewProgress && (
+              <div className="mb-6 p-4 rounded-2xl bg-slate-50 dark:bg-slate-850/80 border border-slate-200 dark:border-slate-800">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <div className="flex items-center gap-2">
+                    <BookOpen className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                      Foundational Study Overviews Progress
+                    </h3>
+                    <span
+                      className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                        effectiveActivity.overviewProgress.isComplete
+                          ? "bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700"
+                          : effectiveActivity.overviewProgress.percentage > 0
+                          ? "bg-cyan-100 dark:bg-cyan-950/70 text-cyan-800 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700"
+                          : "bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700"
+                      }`}
+                    >
+                      {effectiveActivity.overviewProgress.isComplete
+                        ? "ALL OVERVIEWS COMPLETED ✓"
+                        : `${effectiveActivity.overviewProgress.completedUnits}/${effectiveActivity.overviewProgress.totalUnits} Sections (${effectiveActivity.overviewProgress.percentage}%)`}
+                    </span>
+                  </div>
+                  <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                    {effectiveActivity.overviewProgress.completedSubjects} / {effectiveActivity.overviewProgress.totalSubjects} Subjects Done
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {SUBJECTS.filter((s) => !s.isComingSoon && effectiveActivity.overviewProgress.bySubject[s.code]).map((sub) => {
+                    const st = effectiveActivity.overviewProgress.bySubject[sub.code];
+                    return (
+                      <div
+                        key={sub.code}
+                        className={`px-2.5 py-2 rounded-xl border text-[11px] flex items-center justify-between gap-1.5 ${
+                          st.isComplete
+                            ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70 text-emerald-800 dark:text-emerald-300"
+                            : st.completed > 0
+                            ? "bg-cyan-50/70 dark:bg-cyan-950/30 border-cyan-200 dark:border-cyan-800/60 text-cyan-900 dark:text-cyan-200"
+                            : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400"
+                        }`}
+                      >
+                        <span className="font-bold truncate">{sub.shortName}</span>
+                        <span className="font-mono text-[10px] font-bold flex items-center gap-1 flex-shrink-0">
+                          {st.isComplete ? (
+                            <>
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                              <span>Done</span>
+                            </>
+                          ) : (
+                            <span>
+                              {st.completed}/{st.total}
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Instruction Tip */}
             <div className="flex items-center justify-between mb-3">

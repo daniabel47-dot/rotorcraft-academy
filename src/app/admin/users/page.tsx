@@ -138,6 +138,55 @@ export default function AdminUsersPage() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isRefreshingDirectory, setIsRefreshingDirectory] = useState(false);
 
+  // Superadmin Activity & Study Overview Completion Tracking
+  type UserActivityItem = {
+    userId: string;
+    lastOnlineAt: string | null;
+    lastDeviceLabel: string | null;
+    isOnlineNow: boolean;
+    overviewProgress: {
+      completedUnits: number;
+      totalUnits: number;
+      percentage: number;
+      isComplete: boolean;
+      completedSubjects: number;
+      totalSubjects: number;
+      updatedAt: string | null;
+      bySubject: Record<string, { completed: number; total: number; percentage: number; isComplete: boolean }>;
+    };
+  };
+  const [activityByUserId, setActivityByUserId] = useState<Record<string, UserActivityItem>>({});
+
+  const fetchUserActivity = async () => {
+    try {
+      const res = await fetch("/api/admin/user-activity", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.activityByUserId && typeof data.activityByUserId === "object") {
+          setActivityByUserId(data.activityByUserId);
+        }
+      }
+    } catch {
+      // non-fatal
+    }
+  };
+
+  const formatLastOnline = (iso: string | null | undefined, isOnlineNow?: boolean) => {
+    if (isOnlineNow) return "Online now";
+    if (!iso) return "Never";
+    const ms = new Date(iso).getTime();
+    if (!Number.isFinite(ms)) return "Never";
+    const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+    if (diffSec < 60) return "Just now";
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin}m ago`;
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return `${diffHr}h ago`;
+    const diffDay = Math.floor(diffHr / 24);
+    if (diffDay < 30) return `${diffDay}d ago`;
+    return new Date(ms).toLocaleDateString("en-ZA", { day: "2-digit", month: "short", year: "numeric" });
+  };
+
   // Active Admin Persona & Permission Tracking (STRICT: must be explicitly true)
   const [activeAdmin, setActiveAdmin] = useState<UserProfile>(() => UserManager.getActiveAdminUser());
   const canAdminAdd = UserManager.canUserAddUsers(activeAdmin);
@@ -163,9 +212,9 @@ export default function AdminUsersPage() {
   const handleRefreshDirectory = async () => {
     setIsRefreshingDirectory(true);
     try {
-      await UserManager.fetchUsersFromServer();
+      await Promise.all([UserManager.fetchUsersFromServer(), fetchUserActivity()]);
       loadUsers();
-      showToast("User directory synced — showing all users added by Super Admins, ATOs, and authorized staff.");
+      showToast("User directory & activity synced — showing latest Last Online and Study Overview completion.");
     } finally {
       setIsRefreshingDirectory(false);
     }
@@ -199,6 +248,7 @@ export default function AdminUsersPage() {
       loadUsers();
       setActiveAdmin(UserManager.getActiveAdminUser());
     });
+    fetchUserActivity();
     SchoolManager.fetchSchoolsFromServer().then((list) => {
       setRegisteredSchools(list);
     });
@@ -1146,6 +1196,7 @@ export default function AdminUsersPage() {
                 <th className="py-3.5 px-5">User & Credentials</th>
                 <th className="py-3.5 px-4">Flight School / ATO</th>
                 <th className="py-3.5 px-4">Pass & Expiry</th>
+                <th className="py-3.5 px-4">Activity &amp; Overviews</th>
                 <th className="py-3.5 px-4">Access Status</th>
                 <th className="py-3.5 px-5 text-right">Access Controls</th>
               </tr>
@@ -1153,7 +1204,7 @@ export default function AdminUsersPage() {
             <tbody className="divide-y divide-canvas-border text-xs">
               {filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-14 text-center text-slate-400 text-xs">
+                  <td colSpan={6} className="py-14 text-center text-slate-400 text-xs">
                     <Users className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
                     <p className="font-semibold text-slate-700 dark:text-slate-300 text-sm">
                       {roleFilter === "STUDENT"
@@ -1345,6 +1396,99 @@ export default function AdminUsersPage() {
                           <CheckCircle2 className="w-3 h-3 text-emerald-500" />
                           <span>Active Until Revoked</span>
                         </div>
+                      </td>
+
+                      {/* Activity (Last Online) & Study Overviews Completion */}
+                      <td className="py-4 px-4">
+                        {(() => {
+                          const act = activityByUserId[user.id];
+                          const lastOnlineLabel = formatLastOnline(act?.lastOnlineAt, act?.isOnlineNow);
+                          const ov = act?.overviewProgress;
+                          return (
+                            <div className="space-y-1.5 min-w-[155px]">
+                              <div
+                                className="flex items-center gap-1.5 text-[11px]"
+                                title={
+                                  act?.lastOnlineAt
+                                    ? `Last online: ${new Date(act.lastOnlineAt).toLocaleString()}${act.lastDeviceLabel ? ` • ${act.lastDeviceLabel}` : ""}`
+                                    : "No recorded sign-in yet"
+                                }
+                              >
+                                <span
+                                  className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                                    act?.isOnlineNow
+                                      ? "bg-emerald-500 animate-pulse"
+                                      : act?.lastOnlineAt
+                                      ? "bg-cyan-500/70"
+                                      : "bg-slate-300 dark:bg-slate-600"
+                                  }`}
+                                />
+                                <span
+                                  className={`font-mono font-bold ${
+                                    act?.isOnlineNow
+                                      ? "text-emerald-600 dark:text-emerald-400"
+                                      : act?.lastOnlineAt
+                                      ? "text-slate-700 dark:text-slate-200"
+                                      : "text-slate-400 dark:text-slate-500"
+                                  }`}
+                                >
+                                  {lastOnlineLabel}
+                                </span>
+                              </div>
+
+                              {user.role === "STUDENT" && ov ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setDossierStudent(user)}
+                                  className="w-full text-left group cursor-pointer"
+                                  title="Click to inspect per-subject Study Overview completion in Student Dossier"
+                                >
+                                  <div className="flex items-center justify-between gap-2 text-[10px] font-mono">
+                                    <span className="flex items-center gap-1 font-bold text-slate-600 dark:text-slate-300 group-hover:text-cyan-600 dark:group-hover:text-cyan-400">
+                                      <BookOpen className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
+                                      <span>
+                                        {ov.isComplete
+                                          ? "Overviews Done"
+                                          : `Overviews ${ov.completedSubjects}/${ov.totalSubjects}`}
+                                      </span>
+                                    </span>
+                                    <span
+                                      className={`font-bold ${
+                                        ov.isComplete
+                                          ? "text-emerald-600 dark:text-emerald-400"
+                                          : ov.percentage > 0
+                                          ? "text-cyan-600 dark:text-cyan-400"
+                                          : "text-slate-400"
+                                      }`}
+                                    >
+                                      {ov.percentage}%
+                                    </span>
+                                  </div>
+                                  <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden mt-1">
+                                    <div
+                                      className={`h-full rounded-full transition-all ${
+                                        ov.isComplete
+                                          ? "bg-emerald-500"
+                                          : ov.percentage > 0
+                                          ? "bg-cyan-500"
+                                          : "bg-slate-300 dark:bg-slate-700"
+                                      }`}
+                                      style={{ width: `${ov.percentage}%` }}
+                                    />
+                                  </div>
+                                </button>
+                              ) : user.role !== "STUDENT" ? (
+                                <div className="text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+                                  Staff account
+                                </div>
+                              ) : (
+                                <div className="text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+                                  Loading overviews...
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </td>
 
                       {/* Access Status Badge */}
@@ -2328,6 +2472,7 @@ export default function AdminUsersPage() {
         student={dossierStudent}
         isOpen={!!dossierStudent}
         onClose={() => setDossierStudent(null)}
+        activityInfo={dossierStudent ? activityByUserId[dossierStudent.id] || null : null}
       />
     </div>
   );

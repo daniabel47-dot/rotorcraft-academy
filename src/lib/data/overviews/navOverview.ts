@@ -790,5 +790,148 @@ export const NAV_OVERVIEW: SubjectOverviewContent = {
           "Compressibility error is only significant above 300 knots (below 300 kt, CAS = EAS). EAS is then corrected for air density variations (pressure altitude and OAT) to find True Airspeed (TAS).",
       },
     },
+    {
+      id: "NAV_OV_6_1",
+      partLabel: "6. Practical Helicopter VFR Navigation (1-in-60, PNR, ETP & Lost Procedures)",
+      sectionCode: "6.1",
+      title: "1-in-60 Rule, PNR, ETP (Critical Point), Top of Descent & 5 C's",
+      summary:
+        "In-flight cross-country navigation demands rapid mental math to correct off-track drift (1-in-60 Rule), calculate safe turnaround points (PNR & ETP), plan smooth descents, and execute disciplined lost procedures.",
+      formulas: [
+        {
+          label: "The 1-in-60 Rule (Track Error & Closing Angle)",
+          expression: "Track Error Angle (TE) = (Dist Off Track ÷ Dist Gone) × 60   |   Closing Angle (CA) = (Dist Off Track ÷ Dist To Go) × 60",
+          note: "Total Heading Correction to reach destination = TE + CA. (To merely parallel your planned track, turn by TE only; to intercept destination directly, turn by TE + CA toward track!)",
+        },
+        {
+          label: "Point of No Return (PNR) & Equi-Time Point (ETP / Critical Point)",
+          expression: "PNR Distance = (Safe Endurance × GS_out × GS_home) ÷ (GS_out + GS_home)   |   ETP Distance = (Total Dist × GS_home) ÷ (GS_out + GS_home)",
+          note: "PNR = furthest point you can fly and still return to departure with legal reserves (depends on SAFE ENDURANCE). ETP = point of equal TIME to return or continue (independent of fuel/endurance!).",
+        },
+        {
+          label: "Top of Descent (TOD) & 3° Rate of Descent",
+          expression: "TOD Distance (NM) ≈ (Altitude to Lose in thousands of ft) × 3   |   3° ROD (fpm) ≈ Groundspeed (kt) × 5",
+          note: "Example: Losing 3,000 ft at 90 kt GS → start descent ~9 NM out at ~450 fpm.",
+        },
+      ],
+      workedExamples: [
+        {
+          title: "1-in-60 In-Flight Track Correction",
+          problem: "On a 60 NM helicopter leg, after flying 20 NM you pinpoint your position 2 NM LEFT of track (40 NM remaining). What total heading change puts you directly onto destination?",
+          steps: [
+            { label: "Step 1 · Track Error Angle (TE)", calculation: "TE = (2 NM ÷ 20 NM) × 60 = 6° Left of track" },
+            { label: "Step 2 · Closing Angle (CA)", calculation: "CA = (2 NM ÷ 40 NM) × 60 = 3°" },
+            { label: "Step 3 · Total Correction", calculation: "6° + 3° = 9° RIGHT (since you drifted LEFT, turn RIGHT)" },
+          ],
+          result: "Alter heading 9° RIGHT to fly directly to destination.",
+        },
+      ],
+      callout: {
+        type: "caution",
+        title: "Lost / Unsure of Position Procedure — The 5 C's",
+        body: "1. CLIMB (better visibility, VHF radio & radar reception — stay VMC!) · 2. CIRCLE / CONSERVE fuel (reduce to max endurance speed V_Y) · 3. CONFESS (call ATC / FIS early on 121.5 MHz or area frequency — never hide being lost!) · 4. COMMUNICATE (request VDF steer or radar fix) · 5. COMPLY with ATC instructions.",
+      },
+      quickCheck: {
+        question:
+          "After flying 30 NM of a 90 NM leg, you discover you are 3 NM RIGHT of your planned track (60 NM remaining). Using the 1-in-60 rule, what total heading alteration takes you directly to your destination?",
+        options: [
+          "Turn 6° LEFT.",
+          "Turn 9° LEFT.",
+          "Turn 9° RIGHT.",
+          "Turn 3° LEFT.",
+        ],
+        correctIndex: 1,
+        explanation:
+          "Track Error (TE) = (3 ÷ 30) × 60 = 6°. Closing Angle (CA) = (3 ÷ 60) × 60 = 3°. Total correction = 6° + 3° = 9° LEFT (toward track, since you drifted right).",
+      },
+    },
+    {
+      id: "NAV_OV_7_1",
+      partLabel: "7. Radio Navigation Aids, Radar & Practical Chart Plotting",
+      sectionCode: "7.1",
+      title: "NDB/ADF, VOR, DME, GNSS/GPS & Radar / Transponder Squawk Codes",
+      summary:
+        "Radio navigation aids back up visual dead reckoning and are heavily tested in SACAA Navigation exams — especially QDM/QDR bearings, VOR radials, VHF line-of-sight range, and transponder emergency squawks.",
+      table: {
+        caption: "Radio Navigation Aids & Radar — Principles, Frequencies & Errors",
+        headers: ["Nav Aid / System", "Band & Principle", "Key Formula / Operational & Exam Facts"],
+        rows: [
+          [
+            "NDB / ADF",
+            "LF / MF (190–1,750 kHz); ground-wave non-directional beacon",
+            "QDM (Magnetic bearing TO station) = Magnetic Heading + Relative Bearing (RB); QDR = QDM ± 180°. Errors: Night Effect, Coastal Refraction, Mountain Effect, Thunderstorm Static",
+          ],
+          [
+            "VOR",
+            "VHF (108.0–117.95 MHz); phase comparison produces 360 magnetic radials FROM station",
+            "Line-of-sight range (NM) ≈ 1.23 × (√h_tx + √h_rx). Always remember: a VOR Radial is a Magnetic Bearing FROM the station (QDR)! Check TO/FROM flag on OBS/CDI",
+          ],
+          [
+            "DME",
+            "UHF (962–1,213 MHz); measures pulse round-trip time",
+            "Measures SLANT RANGE in NM (directly overhead at 6,000 ft AGL, DME reads ~1.0 NM, NOT zero!)",
+          ],
+          [
+            "GNSS / GPS",
+            "UHF satellite timing (L1 1575.42 MHz)",
+            "Needs 3 satellites for 2D fix, 4 satellites for 3D fix (lat/lon/alt + clock error), 5+ satellites for RAIM integrity monitoring",
+          ],
+          [
+            "Primary Radar vs. SSR & Transponder",
+            "Primary = passive echo off airframe; Secondary (SSR) = interrogates aircraft transponder (1030 MHz up / 1090 MHz down)",
+            "Mode A = 4-digit squawk ID · Mode C = ID + Pressure Altitude (100 ft increments, ALWAYS referenced to 1013.25 hPa!) · Mode S = selective data-link. Squawks: 7700 Emergency, 7600 Comms Failure, 7500 Hijack, 2000 Uncontrolled VFR",
+          ],
+        ],
+      },
+      quickCheck: {
+        question:
+          "Your helicopter is flying on a Magnetic Heading of 100° and the ADF Relative Bearing (RB) needle points to 050°. What is your Magnetic Bearing TO the NDB (QDM), and what transponder code signals a Radio Communications Failure?",
+        options: [
+          "QDM 050°; Squawk 7700",
+          "QDM 150°; Squawk 7600",
+          "QDM 330°; Squawk 7500",
+          "QDM 230°; Squawk 2000",
+        ],
+        correctIndex: 1,
+        explanation:
+          "QDM = Magnetic Heading + Relative Bearing = 100° + 050° = 150°M. Transponder emergency codes: 7500 = Hijack, 7600 = Radio Failure, 7700 = Emergency (memory aid: '75 taken alive, 76 radio fix, 77 going to heaven').",
+      },
+    },
+    {
+      id: "NAV_OV_7_2",
+      partLabel: "7. Radio Navigation Aids, Radar & Practical Chart Plotting",
+      sectionCode: "7.2",
+      title: "Practical Helicopter Route Plotting, PLOG Workflow & Position Fixes",
+      summary:
+        "Before every cross-country flight, you translate a drawn chart track into an executable Pilot Navigation Log (PLOG) using a strict sequence from True Track to Compass Heading.",
+      subItemsLayout: "stack",
+      subItems: [
+        {
+          badge: "6-STEP PLOG WORKFLOW",
+          title: "From Chart Line to Cockpit Compass Heading",
+          details: [
+            { label: "1. Draw Track & Measure True Track (TT)", value: "Measure angle at the MID-MERIDIAN (halfway along the leg) on a Lambert chart to account for meridian convergency.", tone: "cyan" },
+            { label: "2. Measure Distance & Check Safety Altitude", value: "Measure NM along the meridian scale (1° lat = 60 NM) and compute Minimum Safe Altitude (highest terrain/obstacle within 5 NM + 1,000 ft, or + 2,000 ft in mountainous terrain).", tone: "amber" },
+            { label: "3. Apply Wind Triangle (E6-B)", value: "Combine True Track, TAS, and Wind Velocity (True) to obtain True Heading (TH) and Groundspeed (GS).", tone: "cyan" },
+            { label: "4. Apply Variation & Deviation (CDMVT)", value: "True Heading ± Variation ('Variation West, Magnetic Best') → Magnetic Heading ± Compass Deviation → Compass Heading (CH).", tone: "emerald" },
+            { label: "5. Compute Leg Time & Fuel", value: "Time (min) = (Distance ÷ GS) × 60 · Fuel = Time × Burn Rate · Mark 10-minute / 10-NM tick marks along the chart track.", tone: "default" },
+            { label: "6. En-Route Cross-Checks (Position Fixes)", value: "Plot visual pinpoints, two-bearing fixes (e.g., two VOR radials — remember to plot FROM the station using TRUE bearings after applying station variation!), or VOR/DME fixes.", tone: "emerald" },
+          ],
+        },
+      ],
+      quickCheck: {
+        question:
+          "When plotting a VOR radial onto a 1:500,000 aeronautical chart to determine your helicopter's position fix, how must you convert and draw the radial?",
+        options: [
+          "Plot the magnetic radial directly toward the station without applying variation.",
+          "Convert the Magnetic VOR radial to a TRUE bearing using the VOR station's magnetic variation, then draw the line FROM the VOR station outward.",
+          "Add 90° to the radial and draw it from your departure airfield.",
+          "Convert using compass deviation only and draw it from magnetic north.",
+        ],
+        correctIndex: 1,
+        explanation:
+          "Aeronautical chart meridians are aligned with TRUE North, whereas VOR radials are Magnetic bearings FROM the station. Always convert the VOR radial to a True bearing (using the station's variation) and plot it outward FROM the VOR symbol.",
+      },
+    },
   ],
 };

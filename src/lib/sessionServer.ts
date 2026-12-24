@@ -3,6 +3,8 @@ import { readUniversalStore, writeUniversalStore } from "./universalStore";
 
 export const ACTIVE_SESSIONS_STORE_KEY = "active_device_sessions";
 export const ACTIVE_SESSIONS_FILE_NAME = "active_device_sessions.json";
+export const USER_LAST_ONLINE_STORE_KEY = "user_last_online";
+export const USER_LAST_ONLINE_FILE_NAME = "user_last_online.json";
 
 /**
  * If a device stops sending heartbeats (e.g., browser killed or computer lost power
@@ -10,6 +12,7 @@ export const ACTIVE_SESSIONS_FILE_NAME = "active_device_sessions.json";
  * Active tabs heartbeat every 10 seconds to stay continuously fresh.
  */
 export const SESSION_ACTIVE_WINDOW_MS = 10 * 60 * 1000;
+const LAST_ONLINE_WRITE_THROTTLE_MS = 45 * 1000;
 
 export interface ActiveDeviceSession {
   userId: string;
@@ -21,7 +24,15 @@ export interface ActiveDeviceSession {
   lastSeenAt: string;
 }
 
+export interface UserLastOnlineRecord {
+  userId: string;
+  email?: string;
+  lastOnlineAt: string;
+  deviceLabel?: string;
+}
+
 type SessionMap = Record<string, ActiveDeviceSession>;
+type LastOnlineMap = Record<string, UserLastOnlineRecord>;
 
 function isSessionFresh(session: ActiveDeviceSession | undefined, nowMs = Date.now()): boolean {
   if (!session || !session.lastSeenAt) return false;
@@ -41,6 +52,72 @@ async function readSessionMap(): Promise<SessionMap> {
     return {};
   }
   return { ...raw };
+}
+
+async function readLastOnlineMap(): Promise<LastOnlineMap> {
+  const raw = await readUniversalStore<LastOnlineMap>(
+    USER_LAST_ONLINE_STORE_KEY,
+    USER_LAST_ONLINE_FILE_NAME,
+    {},
+    { skipSeedWrite: true }
+  );
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return {};
+  }
+  return { ...raw };
+}
+
+async function recordUserLastOnline(
+  userId: string,
+  email: string | undefined,
+  deviceLabel: string | undefined,
+  nowIso: string,
+  forceWrite = false
+): Promise<void> {
+  if (!userId) return;
+  try {
+    const map = await readLastOnlineMap();
+    const prev = map[userId];
+    if (!forceWrite && prev?.lastOnlineAt) {
+      const prevMs = new Date(prev.lastOnlineAt).getTime();
+      const nowMs = new Date(nowIso).getTime();
+      if (Number.isFinite(prevMs) && Number.isFinite(nowMs) && nowMs - prevMs < LAST_ONLINE_WRITE_THROTTLE_MS) {
+        return;
+      }
+    }
+    map[userId] = {
+      userId,
+      email: email || prev?.email,
+      lastOnlineAt: nowIso,
+      deviceLabel: deviceLabel || prev?.deviceLabel,
+    };
+    await writeUniversalStore(USER_LAST_ONLINE_STORE_KEY, USER_LAST_ONLINE_FILE_NAME, map);
+  } catch (err) {
+    console.warn("recordUserLastOnline non-fatal error:", err);
+  }
+}
+
+export async function readAllUserLastOnline(): Promise<LastOnlineMap> {
+  const [persisted, activeSessions] = await Promise.all([
+    readLastOnlineMap().catch(() => ({} as LastOnlineMap)),
+    readSessionMap().catch(() => ({} as SessionMap)),
+  ]);
+  const merged: LastOnlineMap = { ...persisted };
+  for (const [uid, sess] of Object.entries(activeSessions)) {
+    if (!sess?.lastSeenAt) continue;
+    const prev = merged[uid];
+    const sessMs = new Date(sess.lastSeenAt).getTime();
+    const prevMs = prev?.lastOnlineAt ? new Date(prev.lastOnlineAt).getTime() : 0;
+    if (!prev || (Number.isFinite(sessMs) && sessMs >= prevMs)) {
+      merged[uid] = {
+        userId: uid,
+        email: sess.email || prev?.email,
+        lastOnlineAt: sess.lastSeenAt,
+        deviceLabel: sess.deviceLabel || prev?.deviceLabel,
+      };
+    }
+  }
+  return merged;
 }
 
 async function writeSessionMap(map: SessionMap): Promise<void> {
@@ -109,6 +186,7 @@ export async function claimDeviceSession(params: {
 
   map[userId] = newSession;
   await writeSessionMap(map);
+  await recordUserLastOnline(userId, email, deviceLabel, nowIso, true);
 
   return {
     ok: true,
@@ -153,12 +231,14 @@ export async function validateAndHeartbeatSession(params: {
   }
 
   // Same device & matching session: refresh heartbeat timestamp
+  const nowIso = new Date().toISOString();
   const updated: ActiveDeviceSession = {
     ...existing,
-    lastSeenAt: new Date().toISOString(),
+    lastSeenAt: nowIso,
   };
   map[userId] = updated;
   await writeSessionMap(map);
+  await recordUserLastOnline(userId, existing.email, existing.deviceLabel, nowIso, false);
 
   return { valid: true, session: updated };
 }

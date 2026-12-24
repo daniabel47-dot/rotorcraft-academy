@@ -560,5 +560,197 @@ export const ALW_OVERVIEW: SubjectOverviewContent = {
           "A Helicopter Night Rating requires a minimum 75 NM dual cross-country flight with landings at two separate aerodromes away from base (half the 150 NM minimum required for aeroplanes).",
       },
     },
+    {
+      id: "ALW_OV_6_1",
+      partLabel: "6. Registration, Maintenance & Part 91 Operating Rules",
+      sectionCode: "6.1",
+      title: "Parts 43 & 47: Aircraft Registration, MPI Schedules & Release to Service",
+      summary:
+        "Every South African civil helicopter carries a mandatory nationality and registration mark (Part 47) and must remain airworthy through scheduled Mandatory Periodic Inspections and a valid Certificate of Release to Service (Part 43).",
+      table: {
+        caption: "SACAA Parts 43 & 47 Core Exam Reference",
+        headers: ["Regulatory Area", "SACAA Rule / Standard", "Key Exam Detail"],
+        rows: [
+          [
+            "Nationality Marks (Part 47)",
+            "ZS- (Type-Certificated), ZT- (Type-Certificated/Helicopters), ZU- (Non-Type-Certificated / NTCA)",
+            "Followed by 3 letters (e.g., ZS-HAA); Certificate of Registration (C of R) must be carried on board",
+          ],
+          [
+            "Mandatory Periodic Inspection (MPI)",
+            "Every 100 flight hours OR 12 calendar months (whichever occurs first)",
+            "Aircraft may NOT fly beyond MPI expiry without a formal SACAA extension / ferry permit",
+          ],
+          [
+            "Certificate of Release to Service (CRS)",
+            "Issued by a licensed AME / AMO after maintenance or MPI",
+            "Must be verified valid by the PIC in the Flight Folio BEFORE every flight",
+          ],
+          [
+            "Pilot-Permitted Maintenance",
+            "Simple preventive tasks (e.g., tyre pressure, cleaning, refuelling, checking oil/sump drains, replacing bulbs where approved)",
+            "Must be recorded in the Flight Folio; complex rigging, rotor balancing, or structural work strictly requires an AME",
+          ],
+        ],
+      },
+      quickCheck: {
+        question:
+          "How frequently must a South African type-certificated training helicopter undergo a Mandatory Periodic Inspection (MPI) under SACAA CAR Part 43?",
+        options: [
+          "Every 250 flight hours or 24 months.",
+          "Every 100 flight hours or 12 calendar months, whichever occurs first.",
+          "Only when a defect is reported by a student pilot.",
+          "Every 50 flight hours regardless of calendar time.",
+        ],
+        correctIndex: 1,
+        explanation:
+          "Under SACAA Part 43, an MPI is mandatory every 100 flight hours or 12 months, whichever comes first, before a fresh Certificate of Release to Service is issued.",
+      },
+    },
+    {
+      id: "ALW_OV_6_2",
+      partLabel: "6. Registration, Maintenance & Part 91 Operating Rules",
+      sectionCode: "6.2",
+      title: "Part 91: Onboard Documents, Right-of-Way, Min Safe Heights & Semi-Circular Rule",
+      summary:
+        "CAR Part 91 establishes the everyday legal duties of a Helicopter Pilot-in-Command — from mandatory documents on board and collision avoidance right-of-way to minimum safe heights and VFR cruising levels.",
+      subItemsLayout: "grid-2",
+      subItems: [
+        {
+          badge: "MANDATORY ONBOARD",
+          title: "Required Helicopter Documents (Part 91)",
+          details: [
+            { label: "Aircraft Docs", value: "Certificate of Registration (C of R), Certificate of Airworthiness (C of A), Certificate of Release to Service (CRS), Radio Station Licence, Approved POH, Mass & Balance (valid 5 yrs), Flight Folio", tone: "cyan" },
+            { label: "Pilot Docs", value: "Valid Pilot Licence (SPL/PPL(H)), Valid Medical Certificate, Radio Telephony Certificate, Current Aeronautical Charts", tone: "emerald" },
+          ],
+        },
+        {
+          badge: "COLLISION AVOIDANCE",
+          title: "Right-of-Way & Semi-Circular Cruising Levels",
+          details: [
+            { label: "Priority Order", value: "Distress > Balloons > Gliders > Airships > Power-Driven (aircraft towing/refuelling have right-of-way over other power-driven)", tone: "amber" },
+            { label: "Same Category Rules", value: "Converging: give way to aircraft on your RIGHT · Head-on: BOTH alter heading RIGHT · Overtaking: pass on the RIGHT · Landing: lower aircraft has right-of-way", tone: "cyan" },
+            { label: "Semi-Circular VFR Levels (> 1,500 ft AGL)", value: "Magnetic Track 000°–179° (East): ODD thousands + 500 ft (e.g., 5,500 ft, FL075) · Magnetic Track 180°–359° (West): EVEN thousands + 500 ft (e.g., 6,500 ft, FL085)", tone: "emerald" },
+          ],
+        },
+      ],
+      callout: {
+        type: "sacaa-note",
+        title: "Helicopter Minimum Safe Heights & VFR Fuel Reserves (CAR Part 91)",
+        body: "Over congested/built-up areas or open-air assemblies, a helicopter must fly high enough to land safely without undue hazard to persons or property on the ground in the event of power failure (and never below 1,000 ft above the highest obstacle within 2,000 ft unless taking off/landing or specifically authorized). Minimum Helicopter VFR Reserves: 20 min Day VFR / 30 min Night VFR at normal cruise.",
+      },
+      quickCheck: {
+        question:
+          "You are flying a helicopter VFR above 1,500 ft AGL on a Magnetic Track of 245° (Westbound). Which of the following is a valid SACAA VFR cruising level?",
+        options: [
+          "5,500 ft AMSL / FL055",
+          "6,500 ft AMSL / FL065",
+          "7,000 ft AMSL / FL070",
+          "7,500 ft AMSL / FL075",
+        ],
+        correctIndex: 1,
+        explanation:
+          "For Magnetic Tracks 180°–359° (Westbound), the SACAA Semi-Circular Rule requires EVEN thousands + 500 ft for VFR flights (e.g., 4,500 ft, 6,500 ft, FL065, FL085). Eastbound (000°–179°) uses ODD + 500 ft.",
+      },
+    },
+    {
+      id: "ALW_OV_7_1",
+      partLabel: "7. Airspace Classification, VFR Weather Minima & Aerodrome Signals",
+      sectionCode: "7.1",
+      title: "South African Airspace Classes (A–G), Helicopter VFR Minima & Light Signals",
+      summary:
+        "Knowing what clearances, radio comms, and VFR visibility/cloud clearance minima apply inside controlled (A, C, D, E) versus uncontrolled (F, G) airspace — plus light gun signals if your radio fails — is essential for every SACAA Air Law exam.",
+      table: {
+        caption: "SACAA Airspace Classes & Helicopter VFR Weather Minima (Class G ≤ 1,000 ft AGL)",
+        headers: ["Airspace / Signal", "Key Requirement / Meaning", "Helicopter VFR Operational Rule"],
+        rows: [
+          [
+            "Class A (Controlled)",
+            "IFR ONLY — VFR strictly prohibited",
+            "Two-way comms + ATC clearance mandatory; separation provided for all IFR traffic",
+          ],
+          [
+            "Class C & D (CTR / TMA / ATZ)",
+            "ATC clearance + continuous two-way VHF radio required BEFORE entry",
+            "VFR Minima: 5 km visibility, 1,500 m horizontal / 1,000 ft vertical from cloud (below FL100); Special VFR requires ATC clearance",
+          ],
+          [
+            "Class G (Uncontrolled) & Special Rules Areas (SRA)",
+            "No ATC clearance required; broadcast TIBA position reports on designated SRA / 124.8 MHz frequency",
+            "Helicopters at or below 1,000 ft AGL (clear of cloud, in sight of surface): minimum 800 m visibility (at speeds allowing timely obstacle/traffic avoidance)!",
+          ],
+          [
+            "Aerodrome Light Gun (Comms Failure)",
+            "Steady Green = Cleared to land/take off · Flashing Green = Return for landing / cleared to taxi · Steady Red = Give way & continue circling / STOP · Flashing Red = Aerodrome unsafe, do NOT land / taxi clear · Flashing White = Return to starting point",
+            "Acknowledge light signals in flight by rocking helicopter gently (or flashing landing light at night)",
+          ],
+        ],
+      },
+      quickCheck: {
+        question:
+          "During a complete VHF radio failure approaching a controlled towered aerodrome, ATC shines a FLASHING RED light gun signal at your helicopter in flight. What does this command mean?",
+        options: [
+          "Cleared to land immediately on the active pad.",
+          "Aerodrome is unsafe — do NOT land.",
+          "Return for landing and wait for steady green.",
+          "Give way to other aircraft and continue circling.",
+        ],
+        correctIndex: 1,
+        explanation:
+          "In flight: Steady Red = Give way & continue circling; Flashing Red = Aerodrome unsafe, DO NOT LAND; Steady Green = Cleared to land; Flashing Green = Return for landing.",
+      },
+    },
+    {
+      id: "ALW_OV_8_1",
+      partLabel: "8. Part 139 Heliports, ICAO Annexes & Search and Rescue (SAR)",
+      sectionCode: "8.1",
+      title: "ICAO Chicago Convention, Key Annexes, Flight Plans & SAR Alerting Phases",
+      summary:
+        "South African Civil Aviation Regulations derive directly from the 1944 Chicago Convention (ICAO), with Annex 12 governing Search and Rescue (SAR) alerting phases whenever a filed flight plan goes overdue.",
+      table: {
+        caption: "High-Yield ICAO Annexes & Three SAR Emergency Phases",
+        headers: ["ICAO Reference / SAR Phase", "Scope / Trigger", "Operational Meaning"],
+        rows: [
+          [
+            "Key ICAO Annexes",
+            "Annex 1 (Personnel Licensing) · Annex 2 (Rules of the Air) · Annex 6 (Operation of Aircraft) · Annex 8 (Airworthiness) · Annex 12 (SAR) · Annex 13 (Accident Investigation) · Annex 14 Vol. II (Heliports)",
+            "Memorise these core annex numbers — frequently tested in SACAA Air Law multiple-choice questions",
+          ],
+          [
+            "SAR Phase 1 · INCERFA",
+            "Uncertainty Phase",
+            "Uncertainty exists regarding the safety of an aircraft and its occupants (e.g., failed to report or close flight plan within 30 min of ETA)",
+          ],
+          [
+            "SAR Phase 2 · ALERFA",
+            "Alert Phase",
+            "Apprehension exists as to the safety of the aircraft and occupants (e.g., failed to land after clearance or communication searches unsuccessful)",
+          ],
+          [
+            "SAR Phase 3 · DETRESFA",
+            "Distress Phase",
+            "Reasonable certainty that the aircraft and occupants are threatened by grave and imminent danger (e.g., fuel exhausted, MAYDAY received, forced landing reported)",
+          ],
+        ],
+      },
+      callout: {
+        type: "exam-tip",
+        title: "Always Close Your Flight Plan (SAR)!",
+        body: "When filing a VFR flight plan with SAR requested (e.g., 'SAR Normal' or 'SAR +1 hr'), failing to cancel SAR on arrival triggers INCERFA → ALERFA → DETRESFA and launches costly search assets.",
+      },
+      quickCheck: {
+        question:
+          "Under ICAO Annex 12 Search and Rescue (SAR) procedures, what is the correct escalating sequence of the three emergency phases?",
+        options: [
+          "ALERFA → INCERFA → DETRESFA",
+          "INCERFA (Uncertainty) → ALERFA (Alert) → DETRESFA (Distress)",
+          "DETRESFA → ALERFA → INCERFA",
+          "PAN PAN → INCERFA → MAYDAY",
+        ],
+        correctIndex: 1,
+        explanation:
+          "SAR emergency phases escalate strictly in order: INCERFA (Uncertainty Phase) → ALERFA (Alert Phase) → DETRESFA (Distress Phase).",
+      },
+    },
   ],
 };

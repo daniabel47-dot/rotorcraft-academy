@@ -162,7 +162,7 @@ export const MET_OVERVIEW: SubjectOverviewContent = {
           [
             "Sea Level Density",
             "1225 g/m³ (1.225 kg/m³)",
-            "Reference air density; lower density reduces lift, engine thrust, and rotor/propeller efficiency.",
+            "Reference air density; lower density reduces lift, engine thrust, and main and tail rotor efficiency.",
           ],
           [
             "Gravity",
@@ -397,7 +397,7 @@ export const MET_OVERVIEW: SubjectOverviewContent = {
             {
               label: "Density Altitude ('The Silent Killer')",
               value:
-                "Pressure altitude corrected for non-standard temperature — the altitude at which aircraft performance 'feels' like it is operating. Because density decreases as temperature rises, high density altitude severely reduces engine power, rotor/propeller efficiency, and lift.",
+                "Pressure altitude corrected for non-standard temperature — the altitude at which aircraft performance 'feels' like it is operating. Because density decreases as temperature rises, high density altitude severely reduces engine power, main and tail rotor efficiency, and lift.",
               tone: "amber",
             },
           ],
@@ -769,6 +769,346 @@ export const MET_OVERVIEW: SubjectOverviewContent = {
         type: "flight-link",
         title: "South African Helicopter Operations: Berg Winds & Katabatic Flows",
         body: "When flying near the Great Escarpment or Drakensberg/Cape mountains during Berg wind conditions, expect sudden density-altitude spikes (hot, dry air), mechanical leeward turbulence, and strong down-slope flows.",
+      },
+      quickCheck: {
+        question:
+          "How does a South African Berg wind form, and what primary flight performance hazard does it create for helicopters?",
+        options: [
+          "Cold moist air rises up the escarpment, creating severe structural icing.",
+          "Hot, dry air descends from the Highveld plateau over the Great Escarpment, causing sudden high density altitude and leeward turbulence.",
+          "A cool sea breeze flows inland at night, creating radiation fog.",
+          "It is a calm, stable high-pressure wind with zero turbulence.",
+        ],
+        correctIndex: 1,
+        explanation:
+          "Berg winds are hot, dry katabatic/Föhn-type winds descending off the Highveld plateau toward the coast. Adiabatic warming spikes density altitude and creates strong gusty turbulence.",
+      },
+    },
+    {
+      id: "MET_OV_6_1",
+      partLabel: "6. Clouds, Thunderstorms & Visibility Hazards",
+      sectionCode: "6.1",
+      title: "Cloud Formation Lifting Mechanisms, Families & Precipitation",
+      summary:
+        "Clouds form when moist air is cooled to its dew point via four lifting mechanisms, and their shapes (cumuliform vs. stratiform) immediately tell a helicopter pilot whether the air is unstable or stable.",
+      table: {
+        caption: "Standard Cloud Families, Genera & Helicopter VFR Weather Cues",
+        headers: ["Cloud Family (Base Height)", "Key Genera", "Stability & Aviation Weather Signature"],
+        rows: [
+          [
+            "High Clouds (> 20,000 ft)",
+            "Cirrus (Ci), Cirrostratus (Cs), Cirrocumulus (Cc)",
+            "Composed of ice crystals; Cs produces solar/lunar halos and often heralds an approaching warm front",
+          ],
+          [
+            "Medium Clouds (6,500–20,000 ft)",
+            "Altostratus (As), Altocumulus (Ac)",
+            "Water droplets & ice; Ac Castellanus indicates mid-level instability & possible thunderstorms; Ac Lenticularis signals mountain waves",
+          ],
+          [
+            "Low Clouds (Surface–6,500 ft)",
+            "Stratus (St), Stratocumulus (Sc), Nimbostratus (Ns)",
+            "Stable air; poor low-level visibility, drizzle (St) or continuous rain/snow (Ns) — major VFR cloud-ceiling threat",
+          ],
+          [
+            "Vertical Development",
+            "Cumulus (Cu), Towering Cumulus (TCu), Cumulonimbus (Cb)",
+            "Unstable air; bumpy thermals under Cu; severe turbulence, hail, lightning, icing & microbursts in Cb",
+          ],
+        ],
+      },
+      keyTerms: [
+        {
+          term: "Four Cloud Lifting Mechanisms",
+          definition:
+            "1. Convection (surface heating → Cu/Cb), 2. Orographic (forced up terrain → cap/lenticular/upslope), 3. Mechanical Turbulence (mixing in friction layer → St/Sc), 4. Frontal / Convergence (warm air lifted over cold → Ns/As/Cs or Cb).",
+        },
+        {
+          term: "Cloud Base Estimation Formula",
+          definition:
+            "Convective Cloud Base (ft AGL) ≈ (Temperature − Dew Point in °C) × 400 ft. Example: T = 24°C, Td = 14°C → spread 10°C × 400 ≈ 4,000 ft AGL.",
+        },
+      ],
+      quickCheck: {
+        question:
+          "If the surface temperature is 26°C and the dew point is 18°C, what is the approximate height of the convective cloud base above ground level (AGL)?",
+        options: [
+          "1,600 ft AGL",
+          "3,200 ft AGL",
+          "6,400 ft AGL",
+          "800 ft AGL",
+        ],
+        correctIndex: 1,
+        explanation:
+          "Temperature–Dew Point spread = 26°C − 18°C = 8°C. Multiplying by 400 ft/°C gives an approximate convective cloud base of 3,200 ft AGL.",
+      },
+    },
+    {
+      id: "MET_OV_6_2",
+      partLabel: "6. Clouds, Thunderstorms & Visibility Hazards",
+      sectionCode: "6.2",
+      title: "Thunderstorms (Cb): Life Cycle, Microbursts & Avoidance",
+      summary:
+        "Thunderstorms require three ingredients — Moisture, Instability, and a Lifting Trigger — and progress through three distinct stages, with the Mature stage presenting lethal microburst, hail, and turbulence hazards.",
+      table: {
+        caption: "The Three Stages of a Thunderstorm Cell",
+        headers: ["Stage", "Dominant Airflows", "Key Hazards & Recognition"],
+        rows: [
+          [
+            "1. Cumulus (Developing)",
+            "Continuous strong UPDRAUGHTS throughout the cell",
+            "Rapid vertical growth, severe turbulence & icing inside cloud; no precipitation reaching ground yet",
+          ],
+          [
+            "2. Mature (Most Dangerous)",
+            "Both violent UPDRAUGHTS and heavy DOWNDRAUGHTS coexist",
+            "Begins when rain/hail reaches the ground; gust front, microbursts, lightning, hail, severe icing & wind shear",
+          ],
+          [
+            "3. Dissipating",
+            "Predominantly DOWNDRAUGHTS cut off warm inflow",
+            "Characteristic anvil top (ice crystals); lighter steady rain, though residual downdraughts and lightning persist",
+          ],
+        ],
+      },
+      callout: {
+        type: "caution",
+        title: "Helicopter Thunderstorm & Microburst Rule",
+        body: "Never fly under a Cb anvil (hail can be thrown miles clear of the rain shaft) and give mature cells at least 20 NM clearance. A microburst produces intense downward flow (> 4,000 fpm) and sudden headwind-to-tailwind shear that exceeds any helicopter's climb power.",
+      },
+      quickCheck: {
+        question:
+          "What marks the onset of the Mature (most hazardous) stage of a thunderstorm?",
+        options: [
+          "The appearance of high cirrus clouds above 25,000 ft.",
+          "Precipitation begins falling from the cloud base and reaching the surface, creating strong downdraughts alongside updraughts.",
+          "All updraughts cease and only gentle downdraughts remain.",
+          "Surface winds drop completely calm.",
+        ],
+        correctIndex: 1,
+        explanation:
+          "The Mature stage starts the moment precipitation reaches the ground, dragging cold air downward in violent downdraughts right beside continuing updraughts — generating severe wind shear, microbursts, hail, and lightning.",
+      },
+    },
+    {
+      id: "MET_OV_6_3",
+      partLabel: "6. Clouds, Thunderstorms & Visibility Hazards",
+      sectionCode: "6.3",
+      title: "Visibility, Fog Types, Mist & Haze",
+      summary:
+        "In aviation meteorology, Fog reduces horizontal visibility below 1,000 m (Mist is 1,000–5,000 m), and inadvertent flight into fog or low cloud is a leading cause of VFR helicopter accidents.",
+      table: {
+        caption: "The Five Major Aviation Fog Types — Formation & Dispersal",
+        headers: ["Fog Type", "Formation Conditions", "Dispersal Mechanism"],
+        rows: [
+          [
+            "Radiation Fog",
+            "Clear skies, high humidity, light wind (2–8 kt) over land at night; ground cools by radiation",
+            "Solar heating after sunrise (lifts into low stratus) or strong wind (> 15 kt)",
+          ],
+          [
+            "Advection Fog",
+            "Warm, moist air moves horizontally over a colder surface (e.g. cold Benguela current along SA West Coast); persists in winds up to 15–20 kt",
+            "Change in wind direction or airmass change — does NOT easily burn off with sun alone!",
+          ],
+          [
+            "Upslope (Hill) Fog",
+            "Moist stable air forced up sloping terrain, cooling adiabatically to dew point",
+            "Wind direction shift or drying of airmass",
+          ],
+          [
+            "Steam Fog (Arctic Smoke)",
+            "Very cold air moves over much warmer water; evaporating water condenses immediately",
+            "Air warms or wind shifts",
+          ],
+          [
+            "Frontal Fog",
+            "Warm rain falls through a colder air layer near the surface (ahead of warm front), saturating it",
+            "Passage of the front",
+          ],
+        ],
+      },
+      quickCheck: {
+        question:
+          "Which three conditions are ideal for the formation of Radiation Fog over inland South Africa overnight?",
+        options: [
+          "Overcast low stratus, 25 kt gale-force wind, and very dry desert air.",
+          "Clear skies, high relative humidity, and a light wind of approximately 2–8 knots.",
+          "Cold air blowing rapidly over a warm ocean current.",
+          "Strong afternoon convective heating over mountainous terrain.",
+        ],
+        correctIndex: 1,
+        explanation:
+          "Clear skies allow rapid nocturnal terrestrial radiation cooling, high humidity ensures saturation is reached, and a light breeze (2–8 kt) mixes the cooled air upward to form fog rather than just surface dew.",
+      },
+    },
+    {
+      id: "MET_OV_7_1",
+      partLabel: "7. Icing, Turbulence & Mountain Weather",
+      sectionCode: "7.1",
+      title: "Rotor Blade Icing, Turbulence & Mountain Wave Hazards",
+      summary:
+        "Helicopters are uniquely vulnerable to structural icing because rotor blades spin at high speed — generating rapid ice accretion, asymmetric ice shedding, severe vibration, and catastrophic power loss.",
+      subItemsLayout: "grid-2",
+      subItems: [
+        {
+          badge: "ICING (0°C TO −20°C)",
+          title: "Clear, Rime, Mixed Ice & Hoar Frost",
+          details: [
+            { label: "Clear / Glaze Ice (0°C to −10°C)", value: "Large supercooled droplets (Cu/Cb/freezing rain) flow back before freezing → heavy, glossy, hardest to shed!", tone: "rose" },
+            { label: "Rime Ice (−10°C to −20°C)", value: "Small droplets (stratiform clouds) freeze instantly on impact → milky, brittle, rough — spoils rotor airfoil shape", tone: "amber" },
+            { label: "Hoar Frost", value: "Water vapour sublimates directly to ice on cold parked blades → MUST be completely removed before flight", tone: "cyan" },
+          ],
+        },
+        {
+          badge: "MOUNTAIN WEATHER",
+          title: "Mountain Waves, Rotor Clouds & Ridge Crossing",
+          details: [
+            { label: "Requirements", value: "Wind ≥ 15–20 kt blowing within 30° of perpendicular to ridge + stable air layer above crest", tone: "cyan" },
+            { label: "Cloud Signatures", value: "Cap Cloud (crest), Lenticular / Ac Lenticularis (smooth lens at wave crests), Rotor Cloud (violent rolling turbulence below wave!)", tone: "rose" },
+            { label: "Helicopter Ridge Technique", value: "Cross ridges at a 45° angle with extra altitude so you can turn away immediately if caught in leeward downdraughts", tone: "emerald" },
+          ],
+        },
+      ],
+      quickCheck: {
+        question:
+          "Which cloud type beneath the crest of a standing mountain wave warns helicopter pilots of the most violent, severe low-level turbulence?",
+        options: [
+          "High Cirrus (Ci) clouds.",
+          "Roll / Rotor clouds (cumulus-like ragged clouds spinning below the lenticular wave).",
+          "Thin Cirrostratus (Cs) veil.",
+          "Shallow morning radiation fog.",
+        ],
+        correctIndex: 1,
+        explanation:
+          "While smooth lens-shaped Lenticular clouds mark the standing wave crests aloft, the ragged Rotor (Roll) cloud underneath contains extreme rotational turbulence capable of exceeding helicopter structural limits.",
+      },
+    },
+    {
+      id: "MET_OV_8_1",
+      partLabel: "8. Frontal Theory & South African Climatology",
+      sectionCode: "8.1",
+      title: "Cold, Warm & Occluded Fronts + South African Synoptic Weather",
+      summary:
+        "In the Southern Hemisphere, mid-latitude frontal passages cause winds to BACK (turn anti-clockwise, e.g., NW → W → SW), while South Africa's unique topography creates distinct summer Highveld and winter Cape weather regimes.",
+      table: {
+        caption: "Cold Front vs. Warm Front Passage (Southern Hemisphere Rules)",
+        headers: ["Weather Element", "Cold Front (Steep Slope 1:50–1:100)", "Warm Front (Shallow Slope 1:150–1:300)"],
+        rows: [
+          [
+            "Cloud Sequence",
+            "Rapid buildup: Cu → TCu → Cb / squall line",
+            "Gradual lowering over hundreds of km: Ci → Cs → As → Ns (with St below)",
+          ],
+          [
+            "Precipitation & Visibility",
+            "Heavy, brief showers/hail/thunderstorms; visibility clears rapidly behind front",
+            "Steady, prolonged rain/drizzle ahead of front; poor visibility & frontal fog",
+          ],
+          [
+            "Wind Shift (Southern Hemisphere)",
+            "Wind BACKS sharply (e.g., NW → SW) and becomes gusty",
+            "Wind BACKS steadily (e.g., NE → NW)",
+          ],
+          [
+            "Pressure & Temperature",
+            "Pressure falls ahead, rises sharply behind; sudden temperature drop",
+            "Pressure falls steadily ahead, levels off behind; temperature rises",
+          ],
+        ],
+      },
+      subItemsLayout: "grid-2",
+      subItems: [
+        {
+          badge: "SA SUMMER (OCT–MAR)",
+          title: "Highveld & Interior Regimes",
+          details: [
+            { label: "Dominant Pattern", value: "Surface thermal trough + moist Indian Ocean inflow → afternoon convective thunderstorms (Cb), hail & high density altitude", tone: "amber" },
+            { label: "Ridging High", value: "Atlantic High ridges south of SA → cool moist onshore flow along South/East Coast causing low stratus & mist against the escarpment", tone: "cyan" },
+          ],
+        },
+        {
+          badge: "SA WINTER (MAY–AUG)",
+          title: "Cape Cold Fronts, Coastal Lows & Cut-Off Lows",
+          details: [
+            { label: "Western Cape Cold Fronts", value: "Mid-latitude cyclones bring rain, strong NW→SW backing winds, snow on peaks & low freezing levels", tone: "cyan" },
+            { label: "Coastal Low & Berg Wind", value: "Shallow low migrating down West Coast → East Coast; ahead of it: hot dry offshore Berg winds; behind it: sudden cool onshore 'Buster' + low cloud/fog", tone: "rose" },
+            { label: "Cut-Off Low", value: "Deep upper-air low detached from westerlies → heavy widespread rain, severe turbulence & mountain snow across SA", tone: "amber" },
+          ],
+        },
+      ],
+      quickCheck: {
+        question:
+          "As a cold front passes over a helicopter operating in South Africa (Southern Hemisphere), how do the wind direction and atmospheric pressure typically change?",
+        options: [
+          "Wind veers clockwise and pressure drops rapidly.",
+          "Wind backs anti-clockwise (e.g., NW to SW) and pressure rises sharply behind the front.",
+          "Wind stays completely unchanged and temperature increases.",
+          "Wind backs clockwise and visibility deteriorates permanently.",
+        ],
+        correctIndex: 1,
+        explanation:
+          "In the Southern Hemisphere, passing through a cold front produces a sharp anti-clockwise wind shift (backing, typically NW to SW), a sudden temperature drop, and a rapid rise in barometric pressure.",
+      },
+    },
+    {
+      id: "MET_OV_9_1",
+      partLabel: "9. Aviation Weather Reports & Forecasting (METAR, TAF & SIGMET)",
+      sectionCode: "9.1",
+      title: "Decoding ICAO METAR, SPECI, TAF & SIGMET Bulletins",
+      summary:
+        "Before every flight, pilots must accurately decode routine aerodrome observations (METAR), special updates (SPECI), terminal forecasts (TAF), and en-route severe weather warnings (SIGMET).",
+      workedExamples: [
+        {
+          title: "Live South African METAR Decode Example",
+          problem: "Decode: METAR FALA 120700Z 32012G22KT 9999 FEW035 SCT050 26/12 Q1018 NOSIG=",
+          steps: [
+            { label: "Station & Time", calculation: "FALA (Lanseria) · 12th day of month at 07:00 UTC (09:00 SAST)" },
+            { label: "Surface Wind", calculation: "320° True at 12 knots, gusting to 22 knots" },
+            { label: "Visibility & Clouds", calculation: "9999 = 10 km or more · FEW (1–2 oktas) at 3,500 ft AGL · SCT (3–4 oktas) at 5,000 ft AGL" },
+            { label: "Temp / Dew Point & QNH", calculation: "Temp +26°C, Dew Point +12°C · QNH 1018 hPa · NOSIG = No significant change expected in next 2 hours" },
+          ],
+          result: "VMC at Lanseria, gusty NW wind (watch density altitude at 26°C & 4,517 ft elevation!).",
+        },
+      ],
+      table: {
+        caption: "Essential METAR / TAF Abbreviations Every Student Must Memorise",
+        headers: ["Code", "Exact Meaning", "Exam / Operational Note"],
+        rows: [
+          [
+            "CAVOK",
+            "Visibility ≥ 10 km, NO cloud below 5,000 ft AGL (or MSA) & no Cb/TCu, NO significant weather",
+            "Replaces visibility, weather, and cloud groups simultaneously",
+          ],
+          [
+            "FEW / SCT / BKN / OVC",
+            "1–2 / 3–4 / 5–7 / 8 oktas sky cover",
+            "Cloud CEILING is defined as the lowest BKN or OVC layer (heights in METAR/TAF are ALWAYS in feet AGL!)",
+          ],
+          [
+            "BECMG vs. TEMPO",
+            "BECMG = permanent gradual change · TEMPO = temporary fluctuations (< 1 hr each, < half period)",
+            "PROB30 / PROB40 = 30% or 40% probability of forecast weather occurring",
+          ],
+          [
+            "SPECI / SIGMET",
+            "SPECI = unscheduled special METAR · SIGMET = severe en-route weather (TS, SEV TURB, SEV ICE, VA)",
+            "METAR wind direction is in DEGREES TRUE (ATC tower spoken wind is Degrees Magnetic!)",
+          ],
+        ],
+      },
+      quickCheck: {
+        question:
+          "In an ICAO METAR or TAF report, what reference datum is used for cloud base heights and what reference is used for surface wind direction?",
+        options: [
+          "Cloud heights in feet AMSL; wind direction in degrees Magnetic.",
+          "Cloud heights in feet AGL (above aerodrome elevation); wind direction in degrees True.",
+          "Cloud heights in metres AMSL; wind direction in degrees Compass.",
+          "Cloud heights in Flight Levels; wind direction in degrees Magnetic.",
+        ],
+        correctIndex: 1,
+        explanation:
+          "Written METAR/TAF reports always state cloud bases in hundreds of feet AGL (above aerodrome level) and wind direction in Degrees TRUE. (Spoken ATIS and ATC tower winds are given in Degrees Magnetic.)",
       },
     },
   ],

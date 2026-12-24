@@ -468,6 +468,57 @@ export class TelemetryManager {
           localHadExtra = true;
         }
 
+        // Sync Study Overview section completion checklists between server and localStorage
+        const safeUid = uid.replace(/[^a-zA-Z0-9_-]/g, "_");
+        const serverCompletedMap =
+          data.overviewCompletedSections && typeof data.overviewCompletedSections === "object"
+            ? (data.overviewCompletedSections as Record<string, string[]>)
+            : {};
+        const localCompletedToPush: Record<string, string[]> = {};
+        let overviewChanged = false;
+        for (const subjCode of MANDATORY_SUBJECT_CODES) {
+          const storageKey = `rotorcraft_overview_reviewed_v1:${safeUid}:${subjCode}`;
+          let localIds: string[] = [];
+          try {
+            const rawLocal = localStorage.getItem(storageKey);
+            if (rawLocal) {
+              const parsed = JSON.parse(rawLocal);
+              if (Array.isArray(parsed)) {
+                localIds = parsed.filter((x): x is string => typeof x === "string");
+              }
+            }
+          } catch {}
+          const serverIds = Array.isArray(serverCompletedMap[subjCode])
+            ? serverCompletedMap[subjCode].filter((x): x is string => typeof x === "string")
+            : [];
+          const mergedSet = new Set<string>([...serverIds, ...localIds]);
+          const mergedIds = Array.from(mergedSet);
+          if (mergedIds.length > localIds.length) {
+            try {
+              localStorage.setItem(storageKey, JSON.stringify(mergedIds));
+              overviewChanged = true;
+            } catch {}
+          }
+          if (mergedIds.length > serverIds.length) {
+            localCompletedToPush[subjCode] = mergedIds;
+          }
+        }
+        if (overviewChanged) {
+          window.dispatchEvent(new Event("rotorcraft_overview_progress_updated"));
+        }
+        if (Object.keys(localCompletedToPush).length > 0) {
+          fetch("/api/telemetry", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            cache: "no-store",
+            keepalive: true,
+            body: JSON.stringify({
+              userId: uid,
+              overviewCompletedSections: localCompletedToPush,
+            }),
+          }).catch(() => {});
+        }
+
         if (localHadExtra) {
           fetch("/api/telemetry", {
             method: "POST",

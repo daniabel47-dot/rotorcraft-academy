@@ -39,7 +39,7 @@ export const POF_OVERVIEW: SubjectOverviewContent = {
       sectionCode: "1.1",
       title: "Relative Wind, Angle of Attack (AOA), and Induced Flow",
       summary:
-        "Unlike fixed-wing aircraft where relative wind comes primarily from forward airframe speed, a helicopter rotor blade operates in a combined airflow created by blade rotation, mechanical pitch, and induced downwash.",
+        "A helicopter rotor blade operates in a dynamic combined airflow created continuously by blade rotation, mechanical pitch angle, airframe translation, and induced downwash through the rotor disc.",
       paragraphs: [
         "Mastering rotary-wing flight dynamics requires understanding how air moves across an individual rotor blade. When a pilot increases collective blade pitch, the rotor disc draws down a stronger downward column of air (induced flow). Because the blades are moving horizontally while air is simultaneously pulled downward, the resultant relative wind inclines downward and rearward.",
         "This downward deflection alters the direction at which incoming air meets the blade chord line, effectively reducing the blade's operational Angle of Attack (AOA) for a given mechanical pitch setting.",
@@ -470,9 +470,376 @@ export const POF_OVERVIEW: SubjectOverviewContent = {
       },
     },
     {
-      id: "POF_OV_4_1",
-      partLabel: "4. Summary & Core Takeaways for Student Pilots",
+      id: "POF_OV_2_3",
+      partLabel: "2. Rotor Control Mechanisms: Swashplate & Cyclic Tilt",
+      sectionCode: "2.3",
+      title: "Coning Angle, Centrifugal Force, Coriolis Effect & Gyroscopic Precession",
+      summary:
+        "Rotor blades stay rigid in flight through an enormous outward centrifugal force balanced against upward lift, while gyroscopic precession dictates a 90° phase lag between cyclic pitch input and maximum blade flapping displacement.",
+      paragraphs: [
+        "When lift increases (such as when raising the collective or increasing gross weight), the blades cone upward until the inward component of lift balances outward centrifugal force. Excessive coning reduces effective disc area, increases blade root stress, and occurs if rotor RPM decays while high lift is demanded.",
+        "By conservation of angular momentum (Coriolis Effect), as a blade flaps upward its centre of mass moves closer to the mast, forcing it to accelerate (lead) in the plane of rotation; as it flaps downward, its centre of mass moves outward, forcing it to decelerate (lag). Articulated rotor heads absorb this hunting with drag hinges and dampers.",
+        "Because a spinning rotor acts like a gyroscope, a force applied to the rotating disc produces maximum displacement approximately 90° later in the direction of rotation (gyroscopic precession / phase lag). Swashplate pitch links are mechanically rigged 90° ahead of the desired flapping point so pushing the cyclic forward tilts the disc forward.",
+      ],
+      table: {
+        caption: "Core Rotor Dynamic Effects — Mechanism & Exam Impact",
+        headers: ["Phenomenon", "Physical Cause", "Operational / Exam Consequence"],
+        rows: [
+          [
+            "Coning Angle",
+            "Resultant of upward Lift vs. outward Centrifugal Force (CF)",
+            "Increases with higher AUW, high G-loading, or LOW Rotor RPM; decreases with higher RPM",
+          ],
+          [
+            "Coriolis Effect (Hooke's Joint)",
+            "Blade CG moves closer to/further from mast during flapping",
+            "Causes blade to lead (flap up) and lag (flap down); relieved by drag hinges or underslung teetering hub",
+          ],
+          [
+            "Gyroscopic Precession",
+            "Spinning rotor mass responds to an applied aerodynamic force 90° later",
+            "Maximum cyclic pitch change is applied 90° BEFORE the point of maximum blade flapping displacement",
+          ],
+        ],
+      },
+      callout: {
+        type: "exam-tip",
+        title: "SACAA Exam Classic: Low RPM & Coning",
+        body: "Lowering Rotor RPM reduces Centrifugal Force dramatically (CF is proportional to RPM²). If lift stays constant while RPM drops, the coning angle increases sharply — risking catastrophic blade fold-up or structural overload.",
+      },
+      quickCheck: {
+        question:
+          "Due to gyroscopic precession, where in the rotor's rotational cycle is maximum pitch change applied to tilt the rotor disc forward?",
+        options: [
+          "Directly at the front (12 o'clock) of the rotor disc.",
+          "Directly at the rear (6 o'clock) of the rotor disc.",
+          "Approximately 90° earlier in the direction of rotation before the point of maximum flapping displacement.",
+          "180° opposite to the cyclic stick movement.",
+        ],
+        correctIndex: 2,
+        explanation:
+          "A spinning rotor responds to an applied aerodynamic force with maximum deflection approximately 90° later in the direction of rotation. Swashplate linkages therefore apply maximum pitch change ~90° ahead of the desired maximum flapping point.",
+      },
+    },
+    {
+      id: "POF_OV_3_3",
+      partLabel: "4. Hover & Forward Flight Aerodynamics",
       sectionCode: "4.1",
+      title: "Dissymmetry of Lift, Translational Lift (ETL) & Transverse Flow Effect",
+      summary:
+        "Transitioning from a hover into forward flight introduces unequal airflow across the advancing and retreating halves of the rotor disc, progressive induced flow reduction through ETL, and a distinct lateral roll tendency from transverse flow.",
+      subItemsLayout: "grid-2",
+      subItems: [
+        {
+          badge: "FORWARD FLIGHT",
+          title: "Dissymmetry of Lift & Flapping-to-Equality",
+          description:
+            "In forward flight, forward airspeed adds to rotational tip speed on the advancing blade and subtracts from the retreating blade.",
+          details: [
+            { label: "Advancing Blade", value: "Higher airspeed → flaps UP → reduces effective AOA", tone: "cyan" },
+            { label: "Retreating Blade", value: "Lower airspeed → flaps DOWN → increases effective AOA", tone: "amber" },
+            { label: "Result", value: "Lift equalizes automatically across both halves of the disc (flapping-to-equality)", tone: "emerald" },
+          ],
+        },
+        {
+          badge: "16–24 KT IAS",
+          title: "Effective Translational Lift (ETL)",
+          description:
+            "As the helicopter outruns its own recirculating hover vortices and enters clean, undisturbed horizontal air, rotor efficiency jumps sharply.",
+          details: [
+            { label: "Power Impact", value: "Induced flow & induced drag drop → markedly LESS power required", tone: "emerald" },
+            { label: "Pitch Attitude", value: "Increased lift on forward half precesses 90° into a nose-up pitch ('blowback')", tone: "amber" },
+            { label: "Pilot Input", value: "Apply forward cyclic and adjust anti-torque pedals as power demand changes", tone: "cyan" },
+          ],
+        },
+        {
+          badge: "10–20 KT IAS",
+          title: "Transverse Flow Effect",
+          description:
+            "Air entering the front of the disc is clean (low induced flow / high AOA), while air reaching the aft disc has already been accelerated downward (higher induced flow / lower AOA).",
+          details: [
+            { label: "Aerodynamic Effect", value: "More lift on the front half, less lift on the rear half → precesses 90° into a lateral roll", tone: "amber" },
+            { label: "CCW Rotor (US/SA Trainers)", value: "Rolls RIGHT → pilot applies LEFT cyclic to maintain wings-level", tone: "cyan" },
+            { label: "Cues", value: "Mild airframe shudder/vibration just before entering smooth ETL", tone: "default" },
+          ],
+        },
+        {
+          badge: "HOVER & TRANSITION",
+          title: "Torque Reaction, Translating Tendency & Ground Effect",
+          description:
+            "Hovering requires balancing main rotor torque, lateral tail rotor drift, and ground cushion effects.",
+          details: [
+            { label: "Torque Reaction", value: "Newton's 3rd Law: CCW main rotor twists fuselage clockwise → left pedal counters torque", tone: "cyan" },
+            { label: "Translating Tendency", value: "Tail rotor thrust pushes the whole helicopter sideways (right on CCW rotor) → countered by left cyclic/mast tilt", tone: "amber" },
+            { label: "HIGE vs. HOGE", value: "Within 1 rotor diameter of a firm flat surface, tip vortices are compressed and induced flow drops → HIGE needs less power than HOGE", tone: "emerald" },
+          ],
+        },
+      ],
+      quickCheck: {
+        question:
+          "During acceleration through 10–20 knots in a helicopter with a counter-clockwise main rotor, Transverse Flow Effect causes the helicopter to roll:",
+        options: [
+          "To the left, requiring right cyclic correction.",
+          "To the right, requiring left cyclic correction, accompanied by mild vibration.",
+          "Nose-down sharply, requiring aft cyclic.",
+          "Directly into a steep climb with zero lateral roll.",
+        ],
+        correctIndex: 1,
+        explanation:
+          "Higher induced flow over the aft half of the disc reduces aft lift relative to the front half. With 90° gyroscopic precession on a counter-clockwise main rotor, greater lift at the front produces maximum upward flapping on the left — rolling the helicopter to the right.",
+      },
+    },
+    {
+      id: "POF_OV_4_2",
+      partLabel: "4. Hover & Forward Flight Aerodynamics",
+      sectionCode: "4.2",
+      title: "Helicopter Stability, Control Coupling & Trim",
+      summary:
+        "Because the fuselage hangs below the rotor hub like a pendulum and cyclic/collective/pedal inputs interact continuously, helicopters have low inherent stability and require continuous pilot control inputs.",
+      table: {
+        caption: "Stability Concepts & Helicopter Aerodynamic Stabilizers",
+        headers: ["Concept / Component", "Definition / Function", "Helicopter Behaviour"],
+        rows: [
+          [
+            "Static Stability (Positive / Neutral / Negative)",
+            "Initial tendency to return toward, remain at, or diverge from equilibrium after a disturbance",
+            "In a hover, helicopters are positively statically stable (pendular swing back) but dynamically UNSTABLE (oscillations grow unless damped by pilot)",
+          ],
+          [
+            "Dynamic Stability",
+            "How oscillations behave over time (damped, undamped, or divergent)",
+            "Unattended hover oscillations diverge — continuous small cyclic corrections are mandatory",
+          ],
+          [
+            "Horizontal Stabiliser",
+            "Small inverted airfoil mounted on the tail boom",
+            "Produces downward tail force in forward flight to level fuselage attitude, reduce cyclic trim range needed, and improve longitudinal pitch stability",
+          ],
+          [
+            "Vertical Fin",
+            "Aerodynamic fin on the tail boom",
+            "Provides directional weathercock stability in cruise and offloads tail rotor thrust at forward airspeed",
+          ],
+        ],
+      },
+      quickCheck: {
+        question:
+          "What is the primary aerodynamic function of the horizontal stabiliser mounted on a helicopter's tail boom during forward cruise?",
+        options: [
+          "To replace the anti-torque tail rotor at low hover speeds.",
+          "To provide longitudinal pitch stability and keep the fuselage attitude more level across the speed range.",
+          "To eliminate dissymmetry of lift on the main rotor blades.",
+          "To increase induced flow through the main rotor disc in a hover.",
+        ],
+        correctIndex: 1,
+        explanation:
+          "In forward flight, the horizontal stabiliser generates a balancing aerodynamic force that improves longitudinal stability, keeps the cabin level, and keeps the cyclic stick closer to centre.",
+      },
+    },
+    {
+      id: "POF_OV_5_1",
+      partLabel: "5. Critical Aerodynamic Emergencies & Flight Envelope Limits",
+      sectionCode: "5.1",
+      title: "Vortex Ring State (Settling with Power) & Retreating Blade Stall",
+      summary:
+        "Two of the most heavily examined helicopter aerodynamic hazards occur at opposite ends of the airspeed envelope: Vortex Ring State at low airspeed with high descent rate and power applied, and Retreating Blade Stall at high airspeed near V_NE.",
+      subItemsLayout: "grid-2",
+      subItems: [
+        {
+          badge: "LOW SPEED HAZARD",
+          title: "Vortex Ring State (VRS)",
+          description:
+            "The helicopter descends into its own turbulent downwash, creating a recirculating doughnut-shaped vortex around the rotor tips that destroys lift.",
+          details: [
+            { label: "3 Entry Conditions", value: "Airspeed < ~10–15 kt (below ETL), Rate of Descent > 300–500 fpm, Power Applied (20–100%)", tone: "rose" },
+            { label: "Danger Trap", value: "Raising collective to arrest descent FEEDS the vortex and makes descent rate WORSE!", tone: "rose" },
+            { label: "Traditional Recovery", value: "Lower collective slightly + apply forward cyclic to fly out into clean air", tone: "emerald" },
+            { label: "Vuichard Recovery", value: "Raise collective to max power + apply pedal + lateral cyclic toward tail rotor thrust direction to slip sideways out of the vortex with minimal altitude loss", tone: "cyan" },
+          ],
+        },
+        {
+          badge: "HIGH SPEED HAZARD",
+          title: "Retreating Blade Stall (RBS) & V_NE",
+          description:
+            "At high forward speed, the retreating blade experiences lower relative airspeed and must flap down to a high AOA to match advancing-blade lift — eventually exceeding the critical stalling AOA near the tip.",
+          details: [
+            { label: "Aggravating Factors", value: "High IAS, High Gross Weight, High Density Altitude, Low Rotor RPM, Steep Turns / Turbulence", tone: "amber" },
+            { label: "Symptoms (90° Precession)", value: "High-frequency vibration, NOSE PITCH-UP, and roll toward the retreating blade side (left on CCW rotor)", tone: "rose" },
+            { label: "Immediate Recovery", value: "1. Lower collective (reduce blade AOA) · 2. Aft cyclic (reduce airspeed) · 3. Restore normal RPM · 4. Reduce bank/G-load", tone: "emerald" },
+          ],
+        },
+      ],
+      quickCheck: {
+        question:
+          "Which combination of flight conditions is required for Vortex Ring State (Settling with Power) to develop?",
+        options: [
+          "High forward airspeed, low rotor RPM, and zero collective pitch.",
+          "Low forward airspeed (below ETL), high rate of descent (> 300–500 fpm), and engine power applied to the rotor.",
+          "Autorotation at 65 kt with collective fully lowered.",
+          "Hovering in ground effect over a smooth concrete pad.",
+        ],
+        correctIndex: 1,
+        explanation:
+          "VRS requires three simultaneous conditions: low airspeed (below ETL), a steep rate of descent (~300–500+ fpm), and power applied (20–100%). In autorotation (collective down, power off), air flows smoothly UP through the disc so VRS cannot occur.",
+      },
+    },
+    {
+      id: "POF_OV_5_2",
+      partLabel: "5. Critical Aerodynamic Emergencies & Flight Envelope Limits",
+      sectionCode: "5.2",
+      title: "Autorotation Aerodynamics: Driven, Driving & Stall Regions",
+      summary:
+        "During an engine failure, immediately lowering the collective reverses airflow upward through the main rotor disc so aerodynamic forces drive the rotor blades automatically — preserving energy for a controlled flare and touchdown.",
+      table: {
+        caption: "The Three Aerodynamic Blade Regions in Steady-State Autorotation",
+        headers: ["Blade Region", "Span Location", "Aerodynamic Role"],
+        rows: [
+          [
+            "Stall Region (Inner ~0–25%)",
+            "Closest to the rotor root",
+            "High upward inflow angle exceeds critical AOA — produces drag that tends to slow rotor RPM",
+          ],
+          [
+            "Driving / Autorotative Region (Mid ~25–70%)",
+            "Middle portion of the blade",
+            "Total Aerodynamic Force tilts FORWARD of the axis of rotation — generating the forward thrust component that spins the rotor",
+          ],
+          [
+            "Driven / Propeller Region (Outer ~70–100%)",
+            "Outer tip portion of the blade",
+            "TAF tilts slightly rearward of the axis of rotation — produces lift and aerodynamic drag that prevents rotor overspeed",
+          ],
+        ],
+      },
+      paragraphs: [
+        "Lowering the collective immediately upon engine failure decreases blade pitch angle so the upward airflow keeps the driving region active and prevents rotor RPM decay. A freewheel unit automatically disconnects the failed engine so engine drag does not slow the rotor.",
+        "During the final flare (approx. 40–60 ft AGL), aft cyclic tilts the disc rearward, increasing upward airflow through the disc — converting forward kinetic energy into a surge of rotor RPM and reducing both forward speed and rate of descent before the final collective cushion at touchdown.",
+      ],
+      quickCheck: {
+        question:
+          "In a steady-state autorotation, which portion of the main rotor blade generates the forward-tilted aerodynamic force that keeps the rotor spinning?",
+        options: [
+          "The inner Stall Region (0–25% span).",
+          "The middle Driving (Autorotative) Region (~25–70% span).",
+          "The outer Driven Region (~70–100% span).",
+          "The tail rotor gearbox.",
+        ],
+        correctIndex: 1,
+        explanation:
+          "In the middle Driving (Autorotative) region (~25–70% of blade span), the upward inflow tilts the Total Aerodynamic Force forward of the axis of rotation, producing the autorotative force that maintains rotor RPM.",
+      },
+    },
+    {
+      id: "POF_OV_6_1",
+      partLabel: "6. Anti-Torque Failures & Ground/Airframe Structural Hazards",
+      sectionCode: "6.1",
+      title: "Loss of Tail Rotor Effectiveness (LTE) & Anti-Torque Failures",
+      summary:
+        "LTE is an uncommanded, rapid yaw rate that occurs when the tail rotor loses aerodynamic efficiency at low airspeed (< 30 kt) and high power — even though the tail rotor itself is mechanically intact.",
+      table: {
+        caption: "The Four Aerodynamic Conditions Contributing to LTE (CCW Main Rotor)",
+        headers: ["LTE Regime", "Relative Wind Azimuth", "Aerodynamic Mechanism & Pilot Action"],
+        rows: [
+          [
+            "Main Rotor Disc Vortex Interference",
+            "285°–315° (10–15 kt)",
+            "Main rotor tip vortices are blown directly into the tail rotor, causing turbulent thrust fluctuations",
+          ],
+          [
+            "Weathercock Stability",
+            "120°–240° (tailwind)",
+            "Tailwind pushes the tail fin sideways, accelerating an uncommanded yaw rate if unchecked",
+          ],
+          [
+            "Tail Rotor Vortex Ring State",
+            "210°–330° (left crosswind)",
+            "Crosswind opposes tail rotor thrust, causing the tail rotor to recirculate its own downwash",
+          ],
+          [
+            "Loss of Translational Lift",
+            "Low airspeed (< 30 kt) + high power",
+            "Sudden loss of ETL raises main rotor torque demand just as tail rotor thrust margin is lowest",
+          ],
+        ],
+      },
+      callout: {
+        type: "caution",
+        title: "Immediate LTE Recovery Procedure",
+        body: "Apply FULL opposite anti-torque pedal (full LEFT pedal on a CCW rotor) simultaneously with FORWARD cyclic to gain airspeed above 30 kt. If altitude permits, reduce collective slightly. Do NOT pull aft cyclic or hover in place.",
+      },
+      quickCheck: {
+        question:
+          "What is the correct immediate recovery action for unanticipated right yaw caused by Loss of Tail Rotor Effectiveness (LTE) in a counter-clockwise rotor helicopter?",
+        options: [
+          "Apply full right pedal and pull aft cyclic to stop forward movement.",
+          "Apply full left (opposite) pedal simultaneously with forward cyclic to increase airspeed, and reduce power if altitude permits.",
+          "Immediately shut off the engine fuel valve in a low hover.",
+          "Raise the collective to maximum power while holding pedals neutral.",
+        ],
+        correctIndex: 1,
+        explanation:
+          "Full opposite pedal counters the uncommanded yaw while forward cyclic accelerates the helicopter out of the low-speed LTE envelope so the vertical fin and clean airflow restore directional control.",
+      },
+    },
+    {
+      id: "POF_OV_6_2",
+      partLabel: "6. Anti-Torque Failures & Ground/Airframe Structural Hazards",
+      sectionCode: "6.2",
+      title: "Dynamic Rollover, Mast Bumping & Ground Resonance",
+      summary:
+        "Three distinct structural/handling hazards can destroy a helicopter within seconds if unrecognized: Dynamic Rollover around a ground pivot point, Mast Bumping during low-G flight in two-blade teetering rotors, and Ground Resonance in articulated rotor heads.",
+      scenarioDrill: {
+        title: "Interactive Hazard Recognition & Immediate Recovery Drill",
+        prompt:
+          "Select a critical rotorcraft hazard below to inspect its exact physical trigger and mandatory pilot recovery response:",
+        scenarios: [
+          {
+            id: "DYN_ROLLOVER",
+            label: "Dynamic Rollover",
+            conditionBadge: "Pivot Point + Rolling Moment",
+            actionTitle: "Smoothly Lower Collective IMMEDIATELY",
+            actionDetail:
+              "Occurs on sloped ground or when a skid catches an obstacle while lifting off/landing. Once roll angle exceeds the Critical Rollover Angle (typically 5°–15°), full opposite cyclic CANNOT stop the roll — only smoothly lowering the collective removes the rolling thrust moment.",
+            directionHint: "Collective DOWN → removes rolling thrust vector",
+          },
+          {
+            id: "MAST_BUMPING",
+            label: "Mast Bumping (Low-G)",
+            conditionBadge: "2-Blade Semi-Rigid / Teetering Rotor",
+            actionTitle: "Gentle AFT Cyclic First, THEN Level Roll",
+            actionDetail:
+              "Triggered by an abrupt forward cyclic pushover creating a Low-G (< 0.5G) unloaded rotor condition. Tail rotor thrust rolls the fuselage right while the unloaded disc cannot counter it; abrupt left cyclic slams the hub stops into the main rotor mast, severing it. Apply gentle AFT cyclic first to reload the rotor disc, then smoothly level the roll.",
+            directionHint: "Reload disc (gentle AFT cyclic) BEFORE lateral correction",
+          },
+          {
+            id: "GROUND_RESONANCE",
+            label: "Ground Resonance",
+            conditionBadge: "Fully Articulated Rotor on Ground",
+            actionTitle: "Lift Off Immediately (if RPM Normal) OR Shutdown (if Low RPM)",
+            actionDetail:
+              "A self-exciting destructive oscillation caused when blades shift asymmetrically around their drag hinges on the ground (often from a hard landing or faulty dampers/oleos), moving the rotor CG off-center in resonance with the airframe's natural frequency. If normal RPM: lift off cleanly into a hover to break ground contact. If low RPM: immediately lower collective, close throttle, and apply rotor brake.",
+            directionHint: "Normal RPM → Lift Off · Low RPM → Immediate Shutdown",
+          },
+        ],
+      },
+      quickCheck: {
+        question:
+          "If a helicopter with a two-blade semi-rigid (teetering) rotor enters a Low-G condition and begins rolling right, what is the mandatory FIRST pilot recovery input to prevent mast bumping?",
+        options: [
+          "Apply full, abrupt left cyclic immediately to level the skids.",
+          "Apply gentle aft cyclic to reload the rotor disc before smoothly correcting the roll.",
+          "Lower the collective fully to enter autorotation.",
+          "Apply full right pedal to counter tail rotor roll.",
+        ],
+        correctIndex: 1,
+        explanation:
+          "In a Low-G condition, applying abrupt lateral cyclic without positive G-loading causes excessive flapping and violent hub-to-mast contact (mast bumping). Gentle aft cyclic reloads the rotor disc first, restoring cyclic roll authority safely.",
+      },
+    },
+    {
+      id: "POF_OV_4_1",
+      partLabel: "7. Summary & Core Takeaways for Student Pilots",
+      sectionCode: "7.1",
       title: "5 Core Aerodynamic Takeaways for Every Flight",
       summary:
         "Review these five operational principles before every pre-solo briefing and flight exercise.",

@@ -274,6 +274,19 @@ export const SUBJECT_OVERVIEWS: Record<MandatorySubjectCode, SubjectOverviewCont
           title: "Pre-Flight Walkaround Tip",
           body: "During your daily rotor head inspection, trace the stationary push-pull rods up to the lower ring, confirm the central bearing and drive scissors are secure, and follow the rotating pitch links to each blade pitch horn.",
         },
+        quickCheck: {
+          question:
+            "Which swashplate component connects the spinning upper swashplate ring directly to the pitch horn of each main rotor blade?",
+          options: [
+            "The stationary anti-rotation scissor.",
+            "The rotating pitch links (pitch control rods).",
+            "The tail rotor drive shaft.",
+            "The freewheel sprag clutch.",
+          ],
+          correctIndex: 1,
+          explanation:
+            "Rotating pitch links connect the rotating swashplate ring directly to each main rotor blade's pitch horn, translating swashplate height and tilt into blade pitch-angle changes.",
+        },
       },
       {
         id: "ATG_OV_1_2",
@@ -325,6 +338,19 @@ export const SUBJECT_OVERVIEWS: Record<MandatorySubjectCode, SubjectOverviewCont
             ],
           },
         ],
+        quickCheck: {
+          question:
+            "How does raising the collective pitch lever move the swashplate assembly compared to moving the cyclic stick?",
+          options: [
+            "Collective tilts the swashplate; cyclic moves it vertically up and down.",
+            "Collective raises the entire swashplate vertically (changing all blades equally and simultaneously); cyclic tilts the swashplate (varying pitch unequally around 360°).",
+            "Collective only adjusts the tail rotor blades; cyclic adjusts the main rotor.",
+            "Both controls rotate the stationary swashplate at main rotor RPM.",
+          ],
+          correctIndex: 1,
+          explanation:
+            "Collective inputs slide the swashplate vertically along the mast so every blade changes pitch equally and simultaneously; cyclic inputs tilt the swashplate so each blade changes pitch cyclically throughout its 360° rotation.",
+        },
       },
       {
         id: "ATG_OV_1_3",
@@ -510,6 +536,19 @@ export const SUBJECT_OVERVIEWS: Record<MandatorySubjectCode, SubjectOverviewCont
             ],
           },
         ],
+        quickCheck: {
+          question:
+            "In a continuous-flow helicopter fuel injection system, which component splits metered fuel equally and routes it to each individual cylinder's intake port?",
+          options: [
+            "The auxiliary electric boost pump.",
+            "The fuel manifold valve (flow distributor).",
+            "The magneto impulse coupling.",
+            "The carburettor venturi throat.",
+          ],
+          correctIndex: 1,
+          explanation:
+            "After the Fuel Control Unit meters the correct fuel flow for current airflow, the fuel manifold valve (flow distributor) divides that fuel evenly among the discharge nozzles at each cylinder.",
+        },
       },
       {
         id: "ATG_OV_2_2",
@@ -629,6 +668,19 @@ export const SUBJECT_OVERVIEWS: Record<MandatorySubjectCode, SubjectOverviewCont
               "Firing the spark plug 20°–25° before Top Dead Centre on the compression stroke so peak combustion pressure develops just after the piston passes TDC.",
           },
         ],
+        quickCheck: {
+          question:
+            "In a 4-stroke helicopter piston engine, how many complete revolutions of the crankshaft are required to complete all four strokes (Intake, Compression, Power, Exhaust)?",
+          options: [
+            "1 full revolution (360°).",
+            "2 full revolutions (720°).",
+            "4 full revolutions (1,440°).",
+            "Half a revolution (180°).",
+          ],
+          correctIndex: 1,
+          explanation:
+            "Each stroke equals 180° of crankshaft travel. Four strokes × 180° = 720° = 2 complete revolutions of the crankshaft (and 1 revolution of the camshaft, which turns at half crankshaft speed).",
+        },
       },
       {
         id: "ATG_OV_3_2",
@@ -720,6 +772,322 @@ export const SUBJECT_OVERVIEWS: Record<MandatorySubjectCode, SubjectOverviewCont
           correctIndex: 1,
           explanation:
             "Magnetos are independent of the aircraft battery/master switch. If the grounding wire is broken (failed dead-cut check), shut the engine down with the mixture lever to idle cut-off and have a qualified AME inspect it before further flight.",
+        },
+      },
+      {
+        id: "ATG_OV_4_1",
+        partLabel: "4. Airframe Structures, Undercarriage & Engine Cooling",
+        sectionCode: "4.1",
+        title: "Helicopter Airframe Structures, Structural Stresses & Undercarriage",
+        summary:
+          "Helicopter airframes must resist five distinct structural stresses while remaining lightweight, and their skid or wheeled undercarriage absorbs landing energy and prevents ground resonance.",
+        table: {
+          caption: "Airframe Construction Types & Five Structural Stresses",
+          headers: ["Category", "Type / Stress", "Helicopter Application & Key Exam Fact"],
+          rows: [
+            [
+              "Structural Stress",
+              "Tension · Compression · Torsion · Bending · Shear",
+              "Main rotor blades experience huge centrifugal tension; tail boom resists tail rotor torsion & bending; rivets/bolts resist shear",
+            ],
+            [
+              "Fuselage Type",
+              "Tubular Truss (Welded Steel/Alloy)",
+              "Open framework carrying all loads (e.g., R22/R44 centre frame); skin is non-structural fairing",
+            ],
+            [
+              "Fuselage Type",
+              "Monocoque vs. Semi-Monocoque",
+              "Monocoque: stressed skin carries all loads; Semi-Monocoque: skin reinforced by stringers, formers & bulkheads (most modern helicopter tail booms)",
+            ],
+            [
+              "Undercarriage",
+              "Skids vs. Wheeled (Oleo-Pneumatic)",
+              "Skids: simple, light, sacrificial cross-tubes yield on hard landing; Wheeled: oleo struts absorb energy and permit ground taxiing on larger helicopters",
+            ],
+          ],
+        },
+        quickCheck: {
+          question:
+            "Which type of fuselage or tail-boom construction uses a stressed outer skin reinforced internally by longitudinal stringers, formers, and bulkheads?",
+          options: [
+            "Pure welded tubular truss construction.",
+            "Semi-monocoque construction.",
+            "Unstressed fabric-covered framework.",
+            "Pure monocoque with zero internal stiffening.",
+          ],
+          correctIndex: 1,
+          explanation:
+            "Semi-monocoque construction shares structural loads between the outer stressed skin and internal stiffening members (stringers, formers, and bulkheads), offering high strength-to-weight ratio and damage tolerance.",
+        },
+      },
+      {
+        id: "ATG_OV_4_2",
+        partLabel: "4. Airframe Structures, Undercarriage & Engine Cooling",
+        sectionCode: "4.2",
+        title: "Carburettor Icing, Engine Cooling, Detonation & Pre-Ignition",
+        summary:
+          "Carburetted piston helicopters are highly susceptible to carburettor icing even on warm humid days, and because helicopters hover with zero forward airflow, they rely on engine-driven cooling fans.",
+        subItemsLayout: "grid-2",
+        subItems: [
+          {
+            badge: "INDUCTION HAZARD",
+            title: "Carburettor Icing (Venturi & Fuel Vaporisation)",
+            description:
+              "Pressure drop in the venturi plus latent heat of fuel vaporisation can cool the carburettor throat by 20°C–30°C — forming ice even at +25°C OAT in humid air.",
+            details: [
+              { label: "Helicopter Cue", value: "Uncommanded drop in Manifold Pressure (MAP) and/or RPM with rough running", tone: "rose" },
+              { label: "Action", value: "Apply Carburettor Heat (hot air reduces air density → brief initial MAP drop, then recovery as ice melts)", tone: "emerald" },
+              { label: "Governor Note", value: "RPM governor may mask early RPM drop by opening throttle — watch MAP and CAT gauge closely!", tone: "amber" },
+            ],
+          },
+          {
+            badge: "THERMAL & COMBUSTION",
+            title: "Forced-Air Cooling, Detonation & Pre-Ignition",
+            description:
+              "Piston helicopters use a crankshaft-driven squirrel-cage fan and shrouds to force air over cylinder fins during hover.",
+            details: [
+              { label: "Detonation", value: "Explosive, uncontrolled combustion of end-gas AFTER spark (caused by too-low octane, overly lean mixture, high CHT/MAP)", tone: "rose" },
+              { label: "Pre-Ignition", value: "Fuel-air charge ignites BEFORE normal spark due to a glowing hot spot (carbon deposit / overheated plug)", tone: "amber" },
+              { label: "Prevention", value: "Use correct fuel grade (100LL), keep CHT/oil temp within limits, and enrich mixture under high power", tone: "emerald" },
+            ],
+          },
+        ],
+        quickCheck: {
+          question:
+            "In a carburetted piston helicopter equipped with an RPM governor, what is often the earliest cockpit indication of carburettor icing in cruise?",
+          options: [
+            "A sudden rise in Cylinder Head Temperature (CHT).",
+            "A gradual, uncommanded drop in Manifold Pressure (MAP) as the governor opens the throttle to hold RPM.",
+            "An immediate overspeed of the main rotor above 110%.",
+            "A drop in alternator voltage to zero.",
+          ],
+          correctIndex: 1,
+          explanation:
+            "As ice restricts airflow in the carburettor throat, manifold pressure drops. Because the governor automatically opens the throttle to maintain constant RPM, a falling MAP (or CAT needle entering the yellow arc) is often the earliest warning.",
+        },
+      },
+      {
+        id: "ATG_OV_5_1",
+        partLabel: "5. Fluid-Based Systems: Fuel, Oil & Hydraulic Flight Controls",
+        sectionCode: "5.1",
+        title: "Aviation Fuels, Lubrication Systems & Hydraulic Flight Control Servos",
+        summary:
+          "Clean fuel, pressurized lubrication oil, and hydraulic flight-control servos are lifeblood systems that keep helicopter engines cool and flight control forces manageable.",
+        table: {
+          caption: "Helicopter Fluid Systems — Core Facts for SACAA ATG(H)",
+          headers: ["System", "Key Components / Grades", "Critical Operational & Exam Facts"],
+          rows: [
+            [
+              "Fuel Systems",
+              "AVGAS 100LL (Blue, SG ~0.72) · Jet A-1 (Clear/Straw, SG ~0.80)",
+              "Gravity-fed or pump-fed; tank vents prevent vacuum lock; drain sumps daily to check for water (sinks to bottom) and correct fuel colour",
+            ],
+            [
+              "Oil / Lubrication",
+              "Wet Sump (oil in engine sump) vs. Dry Sump (separate oil tank)",
+              "4 functions: Lubricate, Cool, Clean (carry debris to filter), and Seal piston rings; monitor Oil Pressure (first check after start) & Oil Temp",
+            ],
+            [
+              "Hydraulic Flight Controls",
+              "Engine/Gearbox-driven pump, reservoir, pressure relief valve, accumulators, servo actuators",
+              "Reduces heavy cyclic/collective feedback forces; if hydraulics fail, pilot retains manual mechanical control with heavier stick forces — reduce airspeed & land smoothly",
+            ],
+          ],
+        },
+        quickCheck: {
+          question:
+            "What colour is AVGAS 100LL, and where does water contamination settle when draining a helicopter fuel tank sump?",
+          options: [
+            "Green; water floats on top of AVGAS.",
+            "Blue; water is denser than fuel and settles at the lowest point (bottom) of the tank.",
+            "Clear/straw; water dissolves completely into AVGAS.",
+            "Red; water evaporates before reaching the sump.",
+          ],
+          correctIndex: 1,
+          explanation:
+            "AVGAS 100LL is dyed blue (Jet A-1 is clear/straw-coloured). Because water (SG 1.00) is heavier than aviation fuel (SG ~0.72–0.80), it sinks to the lowest sump drain.",
+        },
+      },
+      {
+        id: "ATG_OV_6_1",
+        partLabel: "6. Main Rotor Heads, Transmissions, Freewheel Clutch & Anti-Torque",
+        sectionCode: "6.1",
+        title: "Rotor Head Classifications, Gearboxes, Freewheel Unit & Anti-Torque Systems",
+        summary:
+          "Helicopter rotor heads are classified by how they accommodate flapping, feathering, and lead/lag motion, while the drivetrain steps down high engine RPM to low rotor RPM and automatically decouples the engine during autorotation.",
+        table: {
+          caption: "Main Rotor Head Systems — Hinges, Examples & Flight Characteristics",
+          headers: ["Rotor Head Type", "Hinges Present", "Characteristics & Operational Notes"],
+          rows: [
+            [
+              "Fully Articulated (3+ blades)",
+              "Flapping, Drag (Lead-Lag), and Feathering hinges on each blade",
+              "High control authority & smooth ride; requires drag dampers; susceptible to Ground Resonance if dampers/oleos fail",
+            ],
+            [
+              "Semi-Rigid / Teetering (2 blades)",
+              "Single central teetering (flapping) hinge + individual feathering bearings (no drag hinges)",
+              "Simple & light (e.g., R22, R44, Bell 206); relies on underslung hub to reduce Coriolis; susceptible to Low-G Mast Bumping",
+            ],
+            [
+              "Rigid / Hingeless (e.g., Bo 105, EC135)",
+              "Feathering bearings only — flexible composite root flexes for flapping & lead-lag",
+              "Crisp, immediate cyclic response even at low G; higher bending moments transmitted to mast",
+            ],
+          ],
+        },
+        subItemsLayout: "grid-2",
+        subItems: [
+          {
+            badge: "DRIVETRAIN SAFETY",
+            title: "Main Gearbox, Chip Detectors & Freewheel Clutch",
+            details: [
+              { label: "Main Rotor Gearbox (MRGB)", value: "Reduces high engine RPM (~2,600–6,000+) to ~300–530 rotor RPM; drives tail rotor shaft & oil pump", tone: "cyan" },
+              { label: "Freewheel Unit (Sprag/Roller)", value: "Automatically disconnects engine from rotor if engine RPM drops below rotor RPM — essential for autorotation!", tone: "emerald" },
+              { label: "Magnetic Chip Detector", value: "Attracts ferrous metal shavings in gearbox oil, illuminating cockpit CHIP warning light → land as soon as practicable", tone: "rose" },
+            ],
+          },
+          {
+            badge: "ANTI-TORQUE",
+            title: "Tail Rotor, Fenestron & NOTAR",
+            details: [
+              { label: "Conventional Tail Rotor", value: "Variable-pitch vertical rotor on tail boom; pedals change tail rotor blade pitch collectively", tone: "cyan" },
+              { label: "Fenestron (Fan-in-Fin)", value: "Shrouded multi-blade fan inside vertical fin; safer for ground crew and protected from strikes", tone: "emerald" },
+              { label: "NOTAR", value: "Uses Coandă-effect airflow along tail boom + direct jet thruster — eliminates exposed tail rotor entirely", tone: "amber" },
+            ],
+          },
+        ],
+        quickCheck: {
+          question:
+            "What is the primary mechanical function of the freewheel unit (sprag or roller clutch) in a helicopter drivetrain?",
+          options: [
+            "To lock the main rotor blades in place while parked in high winds.",
+            "To automatically disengage the engine from the main rotor transmission if engine RPM drops below rotor RPM, allowing unrestricted autorotation.",
+            "To increase engine RPM automatically when collective pitch is raised.",
+            "To transmit cyclic stick inputs to the rotating swashplate.",
+          ],
+          correctIndex: 1,
+          explanation:
+            "The freewheel unit drives the rotor whenever the engine turns faster than the transmission, but automatically overruns (disengages) if the engine slows or fails — preventing a seized engine from braking the rotor during autorotation.",
+        },
+      },
+      {
+        id: "ATG_OV_7_1",
+        partLabel: "7. Flight Instruments, Gyroscopes & Engine/Rotor Monitoring",
+        sectionCode: "7.1",
+        title: "Pitot-Static Instruments, Gyroscopes, Magnetic Compass & Dual Tachometer",
+        summary:
+          "Understanding how pitot-static blockages, gyroscopic rigidity/precession, compass errors, and the helicopter dual rotor/engine tachometer work is vital for both daily flying and SACAA ATG exams.",
+        table: {
+          caption: "Pitot-Static System — Inputs & Blockage Failure Behaviour",
+          headers: ["Instrument", "Pressure Source(s)", "Effect of Pitot Blockage (Drain Clear vs. Blocked)", "Effect of Static Port Blockage"],
+          rows: [
+            [
+              "Airspeed Indicator (ASI)",
+              "Pitot (Total) − Static = Dynamic Pressure",
+              "Drain clear: drops to 0. Drain blocked too: acts like an altimeter (reads HIGH in climb, LOW in descent)",
+              "Reads LOW in a climb, HIGH in a descent",
+            ],
+            [
+              "Altimeter",
+              "Static Pressure ONLY",
+              "Unaffected by pitot blockage",
+              "Freezes at the altitude where the blockage occurred",
+            ],
+            [
+              "Vertical Speed Indicator (VSI)",
+              "Static Pressure + Calibrated Leak",
+              "Unaffected by pitot blockage",
+              "Reads ZERO continuously",
+            ],
+          ],
+        },
+        subItemsLayout: "grid-2",
+        subItems: [
+          {
+            badge: "GYROSCOPES",
+            title: "Rigidity in Space & Precession",
+            details: [
+              { label: "Attitude Indicator (AI)", value: "Earth gyro (vertical spin axis) — displays pitch & bank via rigidity in space", tone: "cyan" },
+              { label: "Heading Indicator (DI/HI)", value: "Tied gyro (horizontal axis) — free of compass dip/turning errors, but suffers apparent drift (re-align with magnetic compass every ~15 min)", tone: "amber" },
+              { label: "Turn Coordinator", value: "Rate gyro using precession — indicates rate of roll & rate of turn (Rate 1 = 3°/sec = 2 min for 360°)", tone: "emerald" },
+            ],
+          },
+          {
+            badge: "HELICOPTER ESSENTIAL",
+            title: "Dual Rotor / Engine Tachometer",
+            details: [
+              { label: "Normal Powered Flight", value: "Engine (E) and Rotor (R) needles are SUPERIMPOSED ('married') within the green arc (e.g., 97–104%)", tone: "emerald" },
+              { label: "Engine Failure / Autorotation", value: "Needles SPLIT — Engine needle drops while Rotor needle stays in green arc (freewheel disengaged)", tone: "rose" },
+              { label: "Low Rotor RPM Horn", value: "Sounds if rotor RPM drops below minimum safe limit (~97% in R22/R44) → immediately lower collective & roll on throttle!", tone: "amber" },
+            ],
+          },
+        ],
+        quickCheck: {
+          question:
+            "If the static port becomes completely blocked during level cruise and the helicopter subsequently climbs, how do the Altimeter, VSI, and ASI behave?",
+          options: [
+            "Altimeter climbs normally, VSI shows climb, and ASI reads zero.",
+            "Altimeter freezes at the blockage altitude, VSI reads zero, and ASI reads LOWER than actual airspeed.",
+            "Altimeter drops to zero, VSI pegs full up, and ASI reads higher than actual.",
+            "All three instruments continue reading accurately because the pitot tube is clear.",
+          ],
+          correctIndex: 1,
+          explanation:
+            "With a blocked static port, trapped static pressure freezes the altimeter and keeps VSI at zero. As the helicopter climbs, pitot pressure falls with lower ambient air density while trapped static stays high — causing the ASI to under-read.",
+        },
+      },
+      {
+        id: "ATG_OV_8_1",
+        partLabel: "8. Electrical Systems, Emergencies & Airworthiness",
+        sectionCode: "8.1",
+        title: "Helicopter Electrical System, Fire Protection & Airworthiness Limitations",
+        summary:
+          "Modern helicopters rely on a 12V/14V or 24V/28V DC electrical bus powered by an alternator and battery, onboard Halon fire suppression, and strict SACAA maintenance schedules.",
+        table: {
+          caption: "Electrical, Emergency & Airworthiness Core Exam Reference",
+          headers: ["Domain", "Key Concept / Component", "SACAA Exam & Operational Rule"],
+          rows: [
+            [
+              "Electrical System",
+              "Battery (12V/24V) & Alternator (14V/28V)",
+              "Alternator produces AC internally and converts to DC via rectifier diodes; output voltage is ~2V higher than battery nominal voltage to keep battery charged",
+            ],
+            [
+              "Circuit Protection",
+              "Busbars, Circuit Breakers (CBs) & Fuses",
+              "Protect wiring from overload/short-circuit fire. Never repeatedly reset a popped CB in flight (allow cool-down, reset once ONLY if essential for flight safety)",
+            ],
+            [
+              "Ammeter / Loadmeter",
+              "Centre-zero Ammeter vs. Loadmeter",
+              "Centre-zero shows net charge (+) or discharge (−) of battery; Loadmeter shows total alternator current output in amps",
+            ],
+            [
+              "Fire Protection",
+              "Halon (BCF) Portable Extinguisher",
+              "Preferred for cabin/electrical fires (leaves no conductive residue, interrupts combustion chain); ventilate cabin after use due to toxic fumes",
+            ],
+            [
+              "Airworthiness",
+              "MPI, Release to Service & Component Lives",
+              "Mandatory Periodic Inspection (MPI) every 100 flight hours or 12 months (whichever comes first); helicopters have strict life-limited components (blades, spindles, gearboxes) tracked in logbooks",
+            ],
+          ],
+        },
+        quickCheck: {
+          question:
+            "Why does a 24-volt helicopter electrical system's alternator regulate its output voltage to approximately 28 volts?",
+          options: [
+            "To compensate for high altitude air density.",
+            "To maintain a voltage higher than the 24V battery's nominal voltage so charging current flows into the battery while powering avionics.",
+            "To power the engine magnetos during start-up.",
+            "Because circuit breakers only trip above 28 volts.",
+          ],
+          correctIndex: 1,
+          explanation:
+            "Current only flows into a battery to recharge it when the alternator's regulated bus voltage (~14V for a 12V system, ~28V for a 24V system) exceeds the battery's nominal voltage.",
         },
       },
     ],
@@ -912,6 +1280,19 @@ export const SubjectOverviewProgress = {
     try {
       localStorage.setItem(safeKey(REVIEWED_STORAGE_PREFIX, userId, subjectCode), JSON.stringify(next));
       window.dispatchEvent(new Event("rotorcraft_overview_progress_updated"));
+      if (userId && userId !== "guest") {
+        const code = String(subjectCode).toUpperCase();
+        fetch("/api/telemetry", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+          keepalive: true,
+          body: JSON.stringify({
+            userId,
+            overviewCompletedSections: { [code]: next },
+          }),
+        }).catch(() => {});
+      }
     } catch {
       // ignore storage errors
     }
@@ -923,6 +1304,19 @@ export const SubjectOverviewProgress = {
     try {
       localStorage.setItem(safeKey(REVIEWED_STORAGE_PREFIX, userId, subjectCode), JSON.stringify(itemIds));
       window.dispatchEvent(new Event("rotorcraft_overview_progress_updated"));
+      if (userId && userId !== "guest") {
+        const code = String(subjectCode).toUpperCase();
+        fetch("/api/telemetry", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+          keepalive: true,
+          body: JSON.stringify({
+            userId,
+            overviewCompletedSections: { [code]: itemIds },
+          }),
+        }).catch(() => {});
+      }
     } catch {
       // ignore storage errors
     }

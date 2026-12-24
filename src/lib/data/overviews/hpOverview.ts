@@ -847,5 +847,169 @@ export const HP_OVERVIEW: SubjectOverviewContent = {
           "CO emergency steps: 1) Cabin heater OFF, 2) Open fresh air vents/windows fully, 3) Don supplemental O₂ if available, 4) Land as soon as safety permits. Increasing +G progresses from Grey Out → Black Out → G-LOC.",
       },
     },
+    {
+      id: "HP_OV_5_1",
+      partLabel: "5. Cardiovascular Physiology & The Nervous System",
+      sectionCode: "5.1",
+      title: "Heart, Blood Circulation & Autonomic Nervous System Responses",
+      summary:
+        "Oxygen delivery to the brain depends on healthy cardiovascular circulation, while the Central, Peripheral, and Autonomic Nervous Systems govern pilot reflexes, stress arousal, and flight control coordination.",
+      table: {
+        caption: "Circulatory & Nervous System Essentials for SACAA HP(H)",
+        headers: ["System / Component", "Physiological Function", "Aviation & Exam Significance"],
+        rows: [
+          [
+            "Heart & Blood Pressure",
+            "Normal resting BP ≈ 120/80 mmHg (Systolic / Diastolic); Left ventricle pumps oxygenated blood to body (systemic), Right ventricle pumps to lungs (pulmonary)",
+            "Hypertension (> 140/90) increases stroke/coronary risk (medical disqualifier if uncontrolled); Hypotension lowers +G tolerance",
+          ],
+          [
+            "Haemoglobin (Red Blood Cells)",
+            "Carries ~98% of blood oxygen from lungs to brain and tissues",
+            "Anaemia, blood donation (wait 24–48 hrs before flying), or Carbon Monoxide binding (200–250× affinity) causes Anaemic/Hypemic Hypoxia",
+          ],
+          [
+            "Central Nervous System (CNS)",
+            "Brain & Spinal Cord — processes sensory inputs, judgment, and motor commands",
+            "Most sensitive organ to oxygen deprivation (brain uses ~20% of body's O₂); severely impaired by hypoxia, alcohol & fatigue",
+          ],
+          [
+            "Autonomic Nervous System (Sympathetic vs. Parasympathetic)",
+            "Sympathetic = 'Fight or Flight' (adrenaline, elevated heart rate/BP, pupil dilation); Parasympathetic = 'Rest & Digest'",
+            "Acute cockpit emergencies trigger Sympathetic surge — useful briefly, but prolonged stress degrades fine cyclic/pedal motor control",
+          ],
+        ],
+      },
+      quickCheck: {
+        question:
+          "Which division of the Autonomic Nervous System is activated during an acute in-flight helicopter emergency, releasing adrenaline to increase heart rate and alertness?",
+        options: [
+          "The Parasympathetic Nervous System.",
+          "The Sympathetic Nervous System ('Fight or Flight').",
+          "The Somatic Vestibular System.",
+          "The Pulmonary Venous System.",
+        ],
+        correctIndex: 1,
+        explanation:
+          "The Sympathetic Nervous System mobilizes the body's 'Fight or Flight' response via adrenaline — raising heart rate, blood pressure, and blood flow to muscles, whereas the Parasympathetic system restores calm 'Rest and Digest' balance.",
+      },
+    },
+    {
+      id: "HP_OV_6_1",
+      partLabel: "6. Human Information Processing, Situational Awareness & ADM",
+      sectionCode: "6.1",
+      title: "Memory, Attention, Situational Awareness, Workload & Error Models",
+      summary:
+        "Most helicopter accidents stem not from mechanical failure, but from cognitive bottlenecks — working-memory overload, tunnel vision, loss of situational awareness, and latent organizational/human errors.",
+      subItemsLayout: "grid-2",
+      subItems: [
+        {
+          badge: "MEMORY & ATTENTION",
+          title: "Information Processing Bottlenecks",
+          details: [
+            { label: "Short-Term / Working Memory", value: "Limited to ~7 ± 2 items for ~15–30 seconds unless rehearsed (write down ATC clearances/frequencies immediately!)", tone: "amber" },
+            { label: "Long-Term Memory", value: "Virtually unlimited; stores semantic facts & procedural motor skills (hovering, autorotations)", tone: "emerald" },
+            { label: "Attention Traps", value: "Channelised Attention (fixating on one gauge/GPS) & Confirmation Bias (seeing only what you expect to see)", tone: "rose" },
+          ],
+        },
+        {
+          badge: "WORKLOAD & SAFETY MODELS",
+          title: "Yerkes-Dodson Arousal Curve & Reason's Swiss Cheese",
+          details: [
+            { label: "Yerkes-Dodson Law", value: "Performance peaks at MODERATE arousal/workload; both under-arousal (boredom/complacency) and over-arousal (panic/overload) sharply degrade performance", tone: "cyan" },
+            { label: "Reason's Swiss Cheese Model", value: "Accidents happen when holes (active pilot errors + latent system failures) align through multiple defensive layers", tone: "amber" },
+            { label: "Situational Awareness (SA)", value: "3 levels: 1. Perceive current state · 2. Comprehend meaning · 3. Project future status ahead of the helicopter", tone: "emerald" },
+          ],
+        },
+      ],
+      quickCheck: {
+        question:
+          "According to the Yerkes-Dodson arousal-performance relationship, at what level of stress/arousal is a helicopter pilot's cognitive and motor performance optimal?",
+        options: [
+          "At zero arousal (complete drowsiness).",
+          "At maximum panic-level arousal.",
+          "At a moderate, optimal level of arousal — where alertness is high without cognitive overload.",
+          "Arousal has no measurable effect on pilot performance.",
+        ],
+        correctIndex: 2,
+        explanation:
+          "The Yerkes-Dodson inverted-U curve shows that performance peaks at moderate arousal. Too little arousal produces complacency/missed checks; excessive arousal causes tunnel vision, working-memory collapse, and errors.",
+      },
+    },
+    {
+      id: "HP_OV_6_2",
+      partLabel: "6. Human Information Processing, Situational Awareness & ADM",
+      sectionCode: "6.2",
+      title: "Aeronautical Decision Making (ADM), 5 Hazardous Attitudes & TEM",
+      summary:
+        "Good airmanship relies on structured decision-making (3P / DECIDE models), Threat and Error Management (TEM), and actively countering the five classic Hazardous Attitudes with their specific antidotes.",
+      table: {
+        caption: "The Five Hazardous Attitudes & Mandatory Antidotes (SACAA Exam Favourite)",
+        headers: ["Hazardous Attitude", "Typical Thought Pattern", "Corrective Antidote"],
+        rows: [
+          ["Anti-Authority", "'Don't tell me what to do — those rules are for someone else.'", "'Follow the rules. They are usually right.'"],
+          ["Impulsivity", "'Do something quickly — anything!'", "'Not so fast. Think first.'"],
+          ["Invulnerability", "'It won't happen to me.'", "'It could happen to me.'"],
+          ["Macho", "'I can do it — watch this!'", "'Taking chances is foolish.'"],
+          ["Resignation", "'What's the use? There's nothing I can do.'", "'I'm not helpless. I can make a difference.'"],
+        ],
+      },
+      callout: {
+        type: "exam-tip",
+        title: "Threat & Error Management (TEM) & 3P Model",
+        body: "TEM identifies external Threats (weather, high DA, terrain, ATC) and pilot Errors (slips, lapses, mistakes) before they produce an Undesired Aircraft State (UAS). Use 3P continuously: Perceive (PAVE) → Process (CARE) → Perform (TEAM).",
+      },
+      quickCheck: {
+        question:
+          "A helicopter pilot ignores a deteriorating weather briefing and says, 'I'll be fine — bad weather accidents only happen to inexperienced pilots.' Which hazardous attitude is this, and what is its antidote?",
+        options: [
+          "Resignation — 'I'm not helpless. I can make a difference.'",
+          "Invulnerability — 'It could happen to me.'",
+          "Impulsivity — 'Not so fast. Think first.'",
+          "Anti-Authority — 'Follow the rules. They are usually right.'",
+        ],
+        correctIndex: 1,
+        explanation:
+          "Believing 'it won't happen to me' is the Invulnerability hazardous attitude. Its antidote is consciously reminding yourself: 'It could happen to me.'",
+      },
+    },
+    {
+      id: "HP_OV_7_1",
+      partLabel: "7. Flying Fitness, Fatigue, Substances & Pilot Health",
+      sectionCode: "7.1",
+      title: "IMSAFE Self-Assessment, Alcohol/Medications, Fatigue & Circadian Rhythms",
+      summary:
+        "Even with a valid SACAA Class 1 or 2 Medical Certificate, the Pilot-in-Command is legally obligated to verify personal physiological and mental fitness before every single flight using the IMSAFE checklist.",
+      table: {
+        caption: "IMSAFE Pre-Flight Fitness Checklist & SACAA Physiological Limits",
+        headers: ["Factor", "Key Risk & Aviation Rule", "Operational Action"],
+        rows: [
+          ["I — Illness", "Colds/sinus infections block Eustachian tubes → severe ear/sinus barotrauma in descent", "Do NOT fly with upper respiratory congestion or fever"],
+          ["M — Medication", "Antihistamines, painkillers, sedatives & decongestants impair alertness and reaction time", "Never self-medicate; consult a Designated Aviation Medical Examiner (DAME)"],
+          ["S — Stress", "Acute (cockpit workload) & Chronic (financial/personal) stress narrows attention", "Recognize stress spillover; delay non-essential flights during major life crises"],
+          ["A — Alcohol", "SACAA CAR 91: Minimum 8 hours 'bottle to throttle', BAC < 0.02 g/100 ml, AND no lingering hangover effects", "Alcohol causes histotoxic hypoxia, impairs vestibular balance, and lingers longer at altitude"],
+          ["F — Fatigue", "Acute (short-term sleep loss) & Chronic (cumulative); Circadian Rhythm low ('Window of Circadian Low') occurs ~02:00–06:00", "Prioritize 7–8 hrs quality sleep; caffeine only masks fatigue temporarily — only sleep cures it"],
+          ["E — Eating / Emotion", "Hypoglycaemia (skipped meals) & dehydration cause headaches, poor judgment & lower +G tolerance", "Stay hydrated and eat balanced meals before flying; never fly emotionally distressed"],
+        ],
+      },
+      callout: {
+        type: "caution",
+        title: "SCUBA Diving Before Flying (Decompression Sickness)",
+        body: "Never fly immediately after SCUBA diving — dissolved nitrogen in body tissues forms painful/fatal bubbles as cabin pressure drops. Wait at least 12 hours after a single no-decompression dive, and at least 24 hours after multiple dives or any decompression-stop dive.",
+      },
+      quickCheck: {
+        question:
+          "Under SACAA regulations and aviation physiology standards, why is flying with a hangover still unsafe even if more than 8 hours have passed since your last alcoholic drink?",
+        options: [
+          "Because alcohol improves vestibular stability after 8 hours.",
+          "Because residual alcohol/hangover symptoms still impair judgment, balance, and cellular oxygen utilization (histotoxic hypoxia), and SACAA prohibits flying while still under any after-effects.",
+          "Because the 8-hour rule only applies to night flights.",
+          "Because alcohol evaporates instantly above 5,000 ft.",
+        ],
+        correctIndex: 1,
+        explanation:
+          "The 8-hour rule is an absolute legal MINIMUM — you must ALSO have a BAC below 0.02 g/100 ml and be completely free of any hangover or physiological impairment before acting as flight crew.",
+      },
+    },
   ],
 };

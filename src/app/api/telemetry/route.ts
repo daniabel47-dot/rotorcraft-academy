@@ -31,6 +31,9 @@ interface StoredTelemetryPayload {
   totalStudyHours?: number;
   /** Active study seconds spent in Subject Study Overviews & interactive modules (counts toward study time, NEVER affects scores) */
   overviewStudySeconds?: Record<string, number>;
+  /** Completed / reviewed Study Overview section IDs per subject code (synced for Superadmin visibility & cross-device persistence) */
+  overviewCompletedSections?: Record<string, string[]>;
+  overviewUpdatedAt?: string;
 }
 
 function jsonResponse(payload: unknown, status = 200) {
@@ -215,6 +218,25 @@ export async function POST(request: Request) {
         }
       }
       existingData.overviewStudySeconds = mergedOverview;
+    }
+
+    // Persist Study Overview section completion checklists per subject (for cross-device sync & Superadmin tracking)
+    if (body.overviewCompletedSections && typeof body.overviewCompletedSections === "object") {
+      const nextCompleted: Record<string, string[]> = {
+        ...(existingData.overviewCompletedSections || {}),
+      };
+      for (const [subjCode, ids] of Object.entries(body.overviewCompletedSections as Record<string, unknown>)) {
+        if (Array.isArray(ids)) {
+          const cleanCode = String(subjCode || "").toUpperCase();
+          if (cleanCode) {
+            nextCompleted[cleanCode] = Array.from(
+              new Set(ids.filter((x): x is string => typeof x === "string" && x.trim().length > 0))
+            );
+          }
+        }
+      }
+      existingData.overviewCompletedSections = nextCompleted;
+      existingData.overviewUpdatedAt = new Date().toISOString();
     }
 
     await writeUniversalStore(key, file, existingData);
