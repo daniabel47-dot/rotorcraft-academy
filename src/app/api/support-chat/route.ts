@@ -238,8 +238,28 @@ function runReminderEngine(state: SupportChatState): boolean {
   }
 
   // 2. Daily System Issue Reminders strictly for Dani Abel until RESOLVED
+  // Never repeat notifications for active tickets that have already been marked as read
+  // or already have an unread reminder queued.
   for (const issue of state.issues) {
     if (issue.status === "RESOLVED") continue;
+
+    const issueNotifs = state.notifications.filter(
+      (n) =>
+        n.issueId === issue.id &&
+        (n.type === "SYSTEM_ISSUE_CREATED" || n.type === "SYSTEM_ISSUE_DAILY_REMINDER")
+    );
+    const alreadyAcknowledgedOrRead = issueNotifs.some(
+      (n) => Array.isArray(n.readByIds) && n.readByIds.length > 0
+    );
+    const hasUnreadDailyReminder = issueNotifs.some(
+      (n) =>
+        n.type === "SYSTEM_ISSUE_DAILY_REMINDER" &&
+        (!Array.isArray(n.readByIds) || n.readByIds.length === 0)
+    );
+    if (alreadyAcknowledgedOrRead || hasUnreadDailyReminder) {
+      continue;
+    }
+
     const baseIso = issue.lastRemindedAt || issue.createdAt;
     const baseMs = new Date(baseIso).getTime();
     if (isNaN(baseMs)) continue;
@@ -332,10 +352,20 @@ function sanitizeStateForUser(
 
 export async function GET(request: Request) {
   try {
-    const state = await readState(false);
-    const mutated = runReminderEngine(state);
-    if (mutated) {
-      await writeState(state);
+    let state = await readState(false);
+    const previewState: SupportChatState = {
+      threads: state.threads.map((t) => ({ ...t })),
+      issues: state.issues.map((i) => ({ ...i })),
+      notifications: state.notifications.map((n) => ({ ...n, readByIds: [...(n.readByIds || [])] })),
+    };
+    if (runReminderEngine(previewState)) {
+      state = await withMutationLock(async () => {
+        const fresh = await readState(false);
+        if (runReminderEngine(fresh)) {
+          await writeState(fresh);
+        }
+        return fresh;
+      });
     }
     const { searchParams } = new URL(request.url);
     const scope = (searchParams.get("scope") || "").trim().toLowerCase();
@@ -450,12 +480,15 @@ export async function POST(request: Request) {
           return jsonResponse({ error: "Missing user details or message body." }, 400);
         }
 
-        // Enforce live chat support permissions against the authoritative permanent user directory
+        // Enforce live chat support permissions & resolve package-based support priority
+        let resolvedSupportPriority: "STANDARD" | "PRIORITY" | "DEDICATED" = "STANDARD";
+        let resolvedPackageLabel: string | undefined;
         try {
           const dir = await readPermanentUserDirectory();
           const allUsers = Array.isArray(dir?.users) ? dir.users : [];
+          let matchedUser: UserProfile | undefined;
           if (allUsers.length > 0) {
-            const matchedUser = allUsers.find(
+            matchedUser = allUsers.find(
               (u) =>
                 u &&
                 (u.id === userId ||
@@ -471,6 +504,21 @@ export async function POST(request: Request) {
               );
             }
           }
+          const { SCHOOLS_FILE_NAME, SCHOOLS_STORE_KEY, isSchoolNameMatch, normalizeRegisteredSchool } =
+            await import("@/lib/schoolManager");
+          const { getPackageEntitlements } = await import("@/lib/packageEntitlements");
+          const rawSchools = await readUniversalStore<any[]>(
+            SCHOOLS_STORE_KEY,
+            SCHOOLS_FILE_NAME,
+            []
+          ).catch(() => []);
+          const targetSchoolName = (flightSchool || matchedUser?.flightSchool || matchedUser?.ato_name || "").trim();
+          const matchedSchool = (Array.isArray(rawSchools) ? rawSchools : [])
+            .map((s) => normalizeRegisteredSchool(s))
+            .find((s) => s && targetSchoolName && isSchoolNameMatch(s.displayName, targetSchoolName));
+          const entitlements = getPackageEntitlements(matchedUser || { role: userRole, flightSchool }, matchedSchool);
+          resolvedSupportPriority = entitlements.supportPriority;
+          resolvedPackageLabel = entitlements.definition.shortLabel;
         } catch {
           // Do not fail open/closed on transient read error; widget also enforces locally
         }
@@ -502,6 +550,8 @@ export async function POST(request: Request) {
             userEmail,
             userRole,
             flightSchool,
+            supportPriority: resolvedSupportPriority,
+            packageLabel: resolvedPackageLabel,
             status: "OPEN",
             createdAt: msgIso,
             updatedAt: msgIso,
@@ -520,6 +570,8 @@ export async function POST(request: Request) {
           thread.userName = userName || thread.userName;
           thread.userEmail = userEmail || thread.userEmail;
           thread.flightSchool = flightSchool || thread.flightSchool;
+          thread.supportPriority = resolvedSupportPriority;
+          thread.packageLabel = resolvedPackageLabel || thread.packageLabel;
           thread.status = "OPEN";
           thread.updatedAt = msgIso;
           thread.lastMessageAt = msgIso;
@@ -1276,11 +1328,54 @@ export async function POST(request: Request) {
         const actorEmail = String(body.actorEmail || body.userEmail || "").trim().toLowerCase();
         const ids: string[] = Array.isArray(body.notificationIds) ? body.notificationIds : [];
         let mutated = mergedFromClient;
-        if (actorId) {
+        if (actorId || actorEmail === DANI_EMAIL) {
+          const readIdsToAdd = new Set<string>();
+          if (actorId) readIdsToAdd.add(actorId);
+          if (actorId === DANI_USER_ID || actorEmail === DANI_EMAIL) {
+            readIdsToAdd.add(DANI_USER_ID);
+          }
+
+          const acknowledgedIssueIds = new Set<string>();
+
           for (const n of state.notifications) {
             if (ids.length === 0 || ids.includes(n.id)) {
-              if (!n.readByIds.includes(actorId)) {
-                n.readByIds.push(actorId);
+              if (!Array.isArray(n.readByIds)) n.readByIds = [];
+              readIdsToAdd.forEach((rid) => {
+                if (!n.readByIds.includes(rid)) {
+                  n.readByIds.push(rid);
+                  mutated = true;
+                }
+              });
+              if (
+                n.issueId &&
+                (n.type === "SYSTEM_ISSUE_CREATED" || n.type === "SYSTEM_ISSUE_DAILY_REMINDER")
+              ) {
+                acknowledgedIssueIds.add(n.issueId);
+              }
+            }
+          }
+
+          // Mark ALL notifications belonging to any acknowledged ticket as read too,
+          // and bump issue.lastRemindedAt so no previous or duplicate reminders repeat.
+          if (acknowledgedIssueIds.size > 0) {
+            for (const n of state.notifications) {
+              if (
+                n.issueId &&
+                acknowledgedIssueIds.has(n.issueId) &&
+                (n.type === "SYSTEM_ISSUE_CREATED" || n.type === "SYSTEM_ISSUE_DAILY_REMINDER")
+              ) {
+                if (!Array.isArray(n.readByIds)) n.readByIds = [];
+                readIdsToAdd.forEach((rid) => {
+                  if (!n.readByIds.includes(rid)) {
+                    n.readByIds.push(rid);
+                    mutated = true;
+                  }
+                });
+              }
+            }
+            for (const iss of state.issues) {
+              if (acknowledgedIssueIds.has(iss.id)) {
+                iss.lastRemindedAt = nowIso;
                 mutated = true;
               }
             }

@@ -373,11 +373,38 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
               </div>
 
               <div className="min-w-0">
-                <div className="font-bold text-sm truncate leading-tight">
-                  Customer Support
+                <div className="font-bold text-sm truncate leading-tight flex items-center gap-1.5">
+                  <span>Customer Support</span>
+                  {(() => {
+                    const ctx = UserManager.getPackageContextForUser(currentUser);
+                    if (ctx.entitlements.supportPriority === "DEDICATED") {
+                      return (
+                        <span className="text-[9px] font-mono font-black uppercase px-1.5 py-0.5 rounded bg-amber-400 text-indigo-950 flex-shrink-0">
+                          Dedicated Specialist
+                        </span>
+                      );
+                    }
+                    if (ctx.entitlements.supportPriority === "PRIORITY") {
+                      return (
+                        <span className="text-[9px] font-mono font-black uppercase px-1.5 py-0.5 rounded bg-cyan-400 text-indigo-950 flex-shrink-0">
+                          Priority SLA
+                        </span>
+                      );
+                    }
+                    return null;
+                  })()}
                 </div>
                 <p className="text-[11px] text-emerald-300/90 truncate">
-                  Online • Live Support Team
+                  {(() => {
+                    const ctx = UserManager.getPackageContextForUser(currentUser);
+                    if (ctx.entitlements.supportPriority === "DEDICATED") {
+                      return `Enterprise Priority • ${ctx.school?.accountSpecialist?.name || "Dedicated Account Specialist"}`;
+                    }
+                    if (ctx.entitlements.supportPriority === "PRIORITY") {
+                      return "Priority Customer & Syllabus Support Active";
+                    }
+                    return "Online • Live Support Team";
+                  })()}
                 </p>
               </div>
             </div>

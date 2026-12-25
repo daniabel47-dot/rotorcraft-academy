@@ -448,11 +448,69 @@ export class SupportChatManager {
     });
   }
 
+  public static isNotificationReadByActor(
+    notif: SupportNotificationItem,
+    actor?: Pick<UserProfile, "id" | "email"> | null
+  ): boolean {
+    if (!actor || !actor.id) return false;
+    const readBy = Array.isArray(notif?.readByIds) ? notif.readByIds : [];
+    if (readBy.includes(actor.id)) return true;
+    if (this.isDaniAbel(actor) && readBy.includes(DANI_ABEL_ID)) return true;
+    return false;
+  }
+
   public static async markNotificationsRead(
     actorId: string,
     notificationIds: string[],
     options?: { userScoped?: boolean; userEmail?: string }
   ): Promise<SupportChatState> {
+    const isUserScoped = Boolean(options?.userScoped);
+    const readIdsToAdd = new Set<string>();
+    if (actorId) readIdsToAdd.add(actorId);
+    if (
+      actorId === DANI_ABEL_ID ||
+      (options?.userEmail || "").trim().toLowerCase() === DANI_ABEL_EMAIL
+    ) {
+      readIdsToAdd.add(DANI_ABEL_ID);
+    }
+
+    // Optimistically update local cache immediately so concurrent polls or immediate navigation/logout
+    // never revert read receipts back to unread.
+    if (this.isBrowser() && readIdsToAdd.size > 0) {
+      const cached = this.getCachedState({ userScoped: isUserScoped });
+      const idsSet = new Set(notificationIds || []);
+      const ackIssueIds = new Set<string>();
+      for (const n of cached.notifications) {
+        if (
+          (idsSet.size === 0 || idsSet.has(n.id)) &&
+          n.issueId &&
+          (n.type === "SYSTEM_ISSUE_CREATED" || n.type === "SYSTEM_ISSUE_DAILY_REMINDER")
+        ) {
+          ackIssueIds.add(n.issueId);
+        }
+      }
+      const updatedNotifs = cached.notifications.map((n) => {
+        const shouldMark =
+          idsSet.size === 0 ||
+          idsSet.has(n.id) ||
+          (Boolean(n.issueId) &&
+            ackIssueIds.has(n.issueId!) &&
+            (n.type === "SYSTEM_ISSUE_CREATED" || n.type === "SYSTEM_ISSUE_DAILY_REMINDER"));
+        if (!shouldMark) return n;
+        const nextReadBy = Array.from(
+          new Set([...(Array.isArray(n.readByIds) ? n.readByIds : []), ...Array.from(readIdsToAdd)])
+        );
+        return { ...n, readByIds: nextReadBy };
+      });
+      this.setCachedState(
+        {
+          ...cached,
+          notifications: updatedNotifs,
+        },
+        { userScoped: isUserScoped }
+      );
+    }
+
     return this.postAction(
       {
         action: "MARK_NOTIFICATIONS_READ",
@@ -460,7 +518,7 @@ export class SupportChatManager {
         actorEmail: options?.userEmail,
         notificationIds,
       },
-      { userScoped: Boolean(options?.userScoped) }
+      { userScoped: isUserScoped }
     );
   }
 
@@ -512,7 +570,7 @@ export class SupportChatManager {
   ): number {
     if (!actor || !actor.id) return 0;
     const relevant = this.getNotificationsForActor(state, actor);
-    return relevant.filter((n) => !n.readByIds.includes(actor.id)).length;
+    return relevant.filter((n) => !this.isNotificationReadByActor(n, actor)).length;
   }
 
   public static getUnresolvedIssuesForThread(

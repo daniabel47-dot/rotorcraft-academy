@@ -375,21 +375,31 @@ function SupportChatConsoleContent() {
     );
   };
 
-  const filteredThreads = chatState.threads.filter((t) => {
-    if (chatFilter === "UNREAD" && !t.unreadForAdmin && t.id !== selectedChatId) return false;
-    if (chatFilter === "OPEN" && t.status !== "OPEN") return false;
-    if (chatFilter === "RESOLVED" && t.status !== "RESOLVED") return false;
-    if (chatFilter === "PINGED" && !isThreadTaggedToAdmin(t)) return false;
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      return (
-        t.userName.toLowerCase().includes(q) ||
-        t.userEmail.toLowerCase().includes(q) ||
-        t.lastMessagePreview.toLowerCase().includes(q)
-      );
-    }
-    return true;
-  });
+  const priorityWeight = (p?: string) => (p === "DEDICATED" ? 2 : p === "PRIORITY" ? 1 : 0);
+
+  const filteredThreads = chatState.threads
+    .filter((t) => {
+      if (chatFilter === "UNREAD" && !t.unreadForAdmin && t.id !== selectedChatId) return false;
+      if (chatFilter === "OPEN" && t.status !== "OPEN") return false;
+      if (chatFilter === "RESOLVED" && t.status !== "RESOLVED") return false;
+      if (chatFilter === "PINGED" && !isThreadTaggedToAdmin(t)) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        return (
+          t.userName.toLowerCase().includes(q) ||
+          t.userEmail.toLowerCase().includes(q) ||
+          t.lastMessagePreview.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      // Unread/open high-priority threads always float to top
+      const aPri = a.status === "OPEN" ? priorityWeight(a.supportPriority) : 0;
+      const bPri = b.status === "OPEN" ? priorityWeight(b.supportPriority) : 0;
+      if (aPri !== bPri) return bPri - aPri;
+      return Date.parse(b.lastMessageAt || "") - Date.parse(a.lastMessageAt || "");
+    });
 
   const unreadChatsCount = chatState.threads.filter((t) => t.unreadForAdmin).length;
   const selectedThreadOpenIssues = SupportChatManager.getUnresolvedIssuesForThread(
@@ -797,15 +807,27 @@ function SupportChatConsoleContent() {
                   {/* Name, preview, badges */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={`text-sm truncate ${
-                          t.unreadForAdmin
-                            ? "font-black text-slate-900 dark:text-white"
-                            : "font-semibold text-slate-800 dark:text-slate-100"
-                        }`}
-                      >
-                        {t.userName}
-                      </span>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className={`text-sm truncate ${
+                            t.unreadForAdmin
+                              ? "font-black text-slate-900 dark:text-white"
+                              : "font-semibold text-slate-800 dark:text-slate-100"
+                          }`}
+                        >
+                          {t.userName}
+                        </span>
+                        {t.supportPriority === "DEDICATED" && (
+                          <span className="text-[9px] font-mono font-black uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 flex-shrink-0">
+                            Enterprise
+                          </span>
+                        )}
+                        {t.supportPriority === "PRIORITY" && (
+                          <span className="text-[9px] font-mono font-black uppercase px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-900 border border-cyan-300 flex-shrink-0">
+                            Priority
+                          </span>
+                        )}
+                      </div>
                       <span
                         className={`text-[10px] font-mono flex-shrink-0 ${
                           t.unreadForAdmin

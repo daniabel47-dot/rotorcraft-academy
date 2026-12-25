@@ -10,11 +10,17 @@ import {
 } from "@/lib/schoolManager";
 import {
   RegisteredSchool,
+  SchoolPackageTier,
   SchoolStatus,
   UserProfile,
   UserAccessStatus,
   SubjectCode,
 } from "@/types";
+import {
+  getDefaultSeatsForSchoolTier,
+  getPackageDefinition,
+  normalizeSchoolPackageTier,
+} from "@/lib/packageEntitlements";
 import { ModalPortal } from "@/components/ui/ModalPortal";
 import {
   Building2,
@@ -75,6 +81,7 @@ interface SchoolFormState {
   contactEmail: string;
   contactPhone: string;
   status: SchoolStatus;
+  packageTier: SchoolPackageTier;
   studentSeatLimit: number;
   atoSeatLimit: number;
   notes: string;
@@ -94,8 +101,9 @@ const EMPTY_SCHOOL_FORM: SchoolFormState = {
   contactEmail: "",
   contactPhone: "",
   status: "ACTIVE",
+  packageTier: "ATO_COHORT",
   studentSeatLimit: 10,
-  atoSeatLimit: 20,
+  atoSeatLimit: 5,
   notes: "",
   createInitialAto: false,
   initialAtoName: "",
@@ -335,6 +343,7 @@ export default function AdminSchoolsPage() {
 
   // Open Edit School Modal
   const openEditSchoolModal = (school: RegisteredSchool) => {
+    const resolvedTier = normalizeSchoolPackageTier(school.packageTier, school.studentSeatLimit);
     setIsEditingSchool(true);
     setSchoolForm({
       id: school.id,
@@ -345,8 +354,9 @@ export default function AdminSchoolsPage() {
       contactEmail: school.contactEmail || "",
       contactPhone: school.contactPhone || "",
       status: school.status,
+      packageTier: resolvedTier,
       studentSeatLimit: school.studentSeatLimit || 10,
-      atoSeatLimit: school.atoSeatLimit || 20,
+      atoSeatLimit: school.atoSeatLimit || 5,
       notes: school.notes || "",
       createInitialAto: false,
       initialAtoName: "",
@@ -423,8 +433,9 @@ export default function AdminSchoolsPage() {
           contactEmail: schoolForm.contactEmail.trim() || undefined,
           contactPhone: schoolForm.contactPhone.trim() || undefined,
           status: schoolForm.status,
+          packageTier: schoolForm.packageTier,
           studentSeatLimit: Number(schoolForm.studentSeatLimit) || 10,
-          atoSeatLimit: Number(schoolForm.atoSeatLimit) || 20,
+          atoSeatLimit: schoolForm.packageTier === "ATO_ENTERPRISE" ? 9999 : Number(schoolForm.atoSeatLimit) || 5,
           notes: schoolForm.notes.trim() || undefined,
         });
 
@@ -433,7 +444,7 @@ export default function AdminSchoolsPage() {
           return;
         }
 
-        // Propagate renamed displayName / atoNumber / seat limits to associated users
+        // Propagate renamed displayName / atoNumber / seat limits / packageTier to associated users
         if (previousSchool) {
           const prevUsers = SchoolManager.getUsersForSchool(previousSchool, users).all;
           const nameChanged = previousSchool.displayName !== res.school.displayName;
@@ -441,13 +452,20 @@ export default function AdminSchoolsPage() {
           const seatsChanged =
             previousSchool.studentSeatLimit !== res.school.studentSeatLimit ||
             previousSchool.atoSeatLimit !== res.school.atoSeatLimit;
+          const tierChanged = previousSchool.packageTier !== res.school.packageTier;
 
-          if (nameChanged || atoChanged || seatsChanged) {
+          if (nameChanged || atoChanged || seatsChanged || tierChanged) {
             for (const u of prevUsers) {
               const userPatch: Partial<UserProfile> = {
                 flightSchool: res.school.displayName,
                 ato_name: res.school.displayName,
                 ...(res.school.atoNumber ? { ato_id: res.school.atoNumber } : {}),
+                ...(res.school.packageTier && !u.isIndependentStudent
+                  ? {
+                      packageTier: res.school.packageTier,
+                      active_pass_type: res.school.packageTier,
+                    }
+                  : {}),
               };
               if (u.role === "ATO_MANAGER") {
                 userPatch.student_seat_limit = res.school.studentSeatLimit;
@@ -463,7 +481,7 @@ export default function AdminSchoolsPage() {
 
         loadLocal();
         setIsSchoolModalOpen(false);
-        showToast(`Updated "${res.school.displayName}" and synced associated users.`);
+        showToast(`Updated "${res.school.displayName}" (${getPackageDefinition(schoolForm.packageTier).name}) and synced associated users.`);
       } else {
         const res = await SchoolManager.createSchool(
           {
@@ -474,8 +492,9 @@ export default function AdminSchoolsPage() {
             contactEmail: schoolForm.contactEmail.trim() || undefined,
             contactPhone: schoolForm.contactPhone.trim() || undefined,
             status: schoolForm.status,
+            packageTier: schoolForm.packageTier,
             studentSeatLimit: Number(schoolForm.studentSeatLimit) || 10,
-            atoSeatLimit: Number(schoolForm.atoSeatLimit) || 20,
+            atoSeatLimit: schoolForm.packageTier === "ATO_ENTERPRISE" ? 9999 : Number(schoolForm.atoSeatLimit) || 5,
             notes: schoolForm.notes.trim() || undefined,
           },
           activeAdmin
@@ -1111,6 +1130,21 @@ export default function AdminSchoolsPage() {
                     >
                       {school.status}
                     </span>
+                    {(() => {
+                      const tier = normalizeSchoolPackageTier(school.packageTier, school.studentSeatLimit);
+                      const def = getPackageDefinition(tier);
+                      const cls =
+                        tier === "ATO_ENTERPRISE"
+                          ? "bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800"
+                          : tier === "ATO_PRO"
+                          ? "bg-cyan-100 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 border-cyan-300 dark:border-cyan-800"
+                          : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700";
+                      return (
+                        <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border uppercase ${cls}`}>
+                          {def.badgeText}
+                        </span>
+                      );
+                    })()}
                   </div>
 
                   {/* Contact Info Row */}
@@ -1139,7 +1173,7 @@ export default function AdminSchoolsPage() {
                           Student Seats
                         </span>
                         <span className="font-mono font-bold text-indigo-950 dark:text-white">
-                          {stats.students.length} / {school.studentSeatLimit}
+                          {stats.students.filter((u) => !u.isGraduated).length} / {school.studentSeatLimit}
                         </span>
                       </div>
                       <div className="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
@@ -1158,7 +1192,7 @@ export default function AdminSchoolsPage() {
                           ATO / Staff Seats
                         </span>
                         <span className="font-mono font-bold text-indigo-950 dark:text-white">
-                          {stats.atoManagers.length} / {school.atoSeatLimit}
+                          {stats.atoManagers.length} / {normalizeSchoolPackageTier(school.packageTier, school.studentSeatLimit) === "ATO_ENTERPRISE" ? "Unlimited" : school.atoSeatLimit}
                         </span>
                       </div>
                       <div className="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
@@ -1428,6 +1462,30 @@ export default function AdminSchoolsPage() {
                   </div>
                 </div>
 
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Active Flight School Package Tier
+                  </label>
+                  <select
+                    value={schoolForm.packageTier}
+                    onChange={(e) => {
+                      const nextTier = e.target.value as SchoolPackageTier;
+                      const defaults = getDefaultSeatsForSchoolTier(nextTier);
+                      setSchoolForm({
+                        ...schoolForm,
+                        packageTier: nextTier,
+                        studentSeatLimit: defaults.studentSeatLimit,
+                        atoSeatLimit: defaults.atoSeatLimit,
+                      });
+                    }}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+                  >
+                    <option value="ATO_COHORT">Student Cohort Pass — 10 Student Seats (R 14,500)</option>
+                    <option value="ATO_PRO">Flight School Pro — 25 Student Seats, Branding, Analytics, Priority Support, Seat Reallocation (R 32,500)</option>
+                    <option value="ATO_ENTERPRISE">Academy Enterprise — 50+ Student Seats, Unlimited Instructors, Question Bank Ingestion, FMS API, Briefings</option>
+                  </select>
+                </div>
+
                 <div className="grid sm:grid-cols-3 gap-4">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -1450,12 +1508,13 @@ export default function AdminSchoolsPage() {
 
                   <div>
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      ATO / Staff Seat Limit
+                      ATO / Staff Seat Limit {schoolForm.packageTier === "ATO_ENTERPRISE" ? "(Unlimited)" : ""}
                     </label>
                     <input
                       type="number"
                       min={1}
-                      max={500}
+                      max={9999}
+                      disabled={schoolForm.packageTier === "ATO_ENTERPRISE"}
                       value={schoolForm.atoSeatLimit}
                       onChange={(e) =>
                         setSchoolForm({
@@ -1463,7 +1522,7 @@ export default function AdminSchoolsPage() {
                           atoSeatLimit: Math.max(1, parseInt(e.target.value || "1", 10)),
                         })
                       }
-                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500 disabled:opacity-60"
                     />
                   </div>
 

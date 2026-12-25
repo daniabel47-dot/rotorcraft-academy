@@ -2,6 +2,10 @@ import { UserProfile, UserAccessStatus, UserRole, SubjectCode, RegisteredSchool 
 import { ProfileManager } from "./profileManager";
 import { TelemetryManager } from "./telemetry";
 import { SchoolManager } from "./schoolManager";
+import {
+  getPackageEntitlements,
+  resolveSchoolPackageTier,
+} from "./packageEntitlements";
 
 const USERS_STORAGE_KEY = "rotorcraft_all_users";
 const ACTIVE_ATO_ID_KEY = "rotorcraft_active_ato_id";
@@ -1227,25 +1231,44 @@ export class UserManager {
     });
   }
 
+  public static getPackageContextForUser(user?: UserProfile | null) {
+    const resolvedUser = user || this.getCurrentUser();
+    const schoolName = (resolvedUser?.flightSchool || resolvedUser?.ato_name || "").trim();
+    const registeredSchool = schoolName ? SchoolManager.findSchoolByName(schoolName) : undefined;
+    const entitlements = getPackageEntitlements(resolvedUser, registeredSchool);
+    return {
+      user: resolvedUser,
+      school: registeredSchool,
+      entitlements,
+    };
+  }
+
   public static getAtoSeatStats(atoUser?: UserProfile | null) {
     const ato = atoUser || this.getActiveAtoUser();
     const allUsers = this.getAllStoredUsers();
     const atoSchool = ato?.flightSchool || ato?.ato_name || "";
     const registeredSchool = atoSchool ? SchoolManager.findSchoolByName(atoSchool) : undefined;
+    const schoolTier = resolveSchoolPackageTier(registeredSchool, ato);
+    const entitlements = getPackageEntitlements(ato, registeredSchool);
 
     const schoolUpdatedTs = registeredSchool?.updatedAt ? Date.parse(registeredSchool.updatedAt) || 0 : 0;
     const atoUpdatedTs = ato?.updatedAt ? Date.parse(ato.updatedAt) || 0 : 0;
     const preferAtoLimits = Boolean(ato && atoUpdatedTs > schoolUpdatedTs);
 
     const studentSeatsTotal = preferAtoLimits
-      ? ato?.student_seat_limit || registeredSchool?.studentSeatLimit || 10
-      : registeredSchool?.studentSeatLimit || ato?.student_seat_limit || 10;
-    const atoSeatsTotal = preferAtoLimits
-      ? ato?.ato_seat_limit || registeredSchool?.atoSeatLimit || 20
-      : registeredSchool?.atoSeatLimit || ato?.ato_seat_limit || 20;
+      ? ato?.student_seat_limit || registeredSchool?.studentSeatLimit || entitlements.definition.defaultStudentSeats
+      : registeredSchool?.studentSeatLimit || ato?.student_seat_limit || entitlements.definition.defaultStudentSeats;
+    const unlimitedInstructors = entitlements.unlimitedInstructors;
+    const atoSeatsTotal = unlimitedInstructors
+      ? 9999
+      : preferAtoLimits
+      ? ato?.ato_seat_limit || registeredSchool?.atoSeatLimit || entitlements.definition.defaultInstructorSeats
+      : registeredSchool?.atoSeatLimit || ato?.ato_seat_limit || entitlements.definition.defaultInstructorSeats;
 
     // Enrolled students belonging strictly to this flight school account
     const enrolledStudents = this.getStudentsForAto(ato);
+    const activeEnrolledStudents = enrolledStudents.filter((u) => !u.isGraduated);
+    const graduatedStudents = enrolledStudents.filter((u) => Boolean(u.isGraduated));
 
     // Other ATO managers / instructors for this flight school (by school match, ATO number, or creator)
     const allAtoStaff = allUsers.filter((u) => {
@@ -1265,24 +1288,76 @@ export class UserManager {
     // "Other" ATO staff count (excluding primary/current ATO manager)
     const otherAtoStaff = allAtoStaff.filter((u) => u.id !== ato?.id);
 
-    const studentSeatsUsed = enrolledStudents.length;
+    // Graduated students do NOT consume an active seat (Pro & Enterprise Instant Seat Reallocation)
+    const studentSeatsUsed = activeEnrolledStudents.length;
     const atoSeatsUsed = allAtoStaff.length;
 
     return {
+      packageTier: schoolTier,
+      entitlements,
+      unlimitedInstructors,
       studentSeatsTotal,
       studentSeatsUsed,
       studentSeatsAvailable: Math.max(0, studentSeatsTotal - studentSeatsUsed),
       isStudentSeatLimitReached: studentSeatsUsed >= studentSeatsTotal,
       atoSeatsTotal,
       atoSeatsUsed,
-      atoSeatsAvailable: Math.max(0, atoSeatsTotal - atoSeatsUsed),
-      isAtoSeatLimitReached: atoSeatsUsed >= atoSeatsTotal,
-      canAddStudent: this.canUserAddUsers(ato) && (studentSeatsUsed < studentSeatsTotal),
-      canAddAto: this.canUserAddUsers(ato) && (atoSeatsUsed < atoSeatsTotal),
+      atoSeatsAvailable: unlimitedInstructors ? 9999 : Math.max(0, atoSeatsTotal - atoSeatsUsed),
+      isAtoSeatLimitReached: unlimitedInstructors ? false : atoSeatsUsed >= atoSeatsTotal,
+      canAddStudent: this.canUserAddUsers(ato) && studentSeatsUsed < studentSeatsTotal,
+      canAddAto: this.canUserAddUsers(ato) && (unlimitedInstructors || atoSeatsUsed < atoSeatsTotal),
       enrolledStudents,
+      activeEnrolledStudents,
+      graduatedStudents,
       allAtoStaff,
       otherAtoStaff,
     };
+  }
+
+  /**
+   * Flight School Pro & Academy Enterprise feature:
+   * Marks a student as graduated so their historical clearance & telemetry are preserved
+   * while immediately releasing their active seat back to the school's seat pool.
+   */
+  public static graduateStudentAndFreeSeat(
+    studentId: string,
+    actor?: UserProfile | null,
+    note?: string
+  ): { success: boolean; user?: UserProfile; error?: string } {
+    const actingUser = actor || this.getActiveAtoUser();
+    const { entitlements } = this.getPackageContextForUser(actingUser);
+    if (!entitlements.features.instantSeatReallocation) {
+      return {
+        success: false,
+        error:
+          "Instant Seat Reallocation for graduated students requires Flight School Pro or Academy Enterprise.",
+      };
+    }
+
+    const updated = this.updateUser(studentId, {
+      isGraduated: true,
+      graduatedAt: new Date().toISOString(),
+      graduatedBy: actingUser?.name || "ATO Chief Flight Instructor",
+      graduationNote: note?.trim() || "Graduated — seat reallocated to school pool",
+      readiness_status: "EXAM_READY",
+    });
+
+    if (!updated) {
+      return { success: false, error: "Student account not found." };
+    }
+
+    return { success: true, user: updated };
+  }
+
+  public static assignInstructorToStudent(
+    studentId: string,
+    instructorId?: string,
+    instructorName?: string
+  ): UserProfile | null {
+    return this.updateUser(studentId, {
+      assignedInstructorId: instructorId || undefined,
+      assignedInstructorName: instructorName || undefined,
+    });
   }
 
   public static requestSeatIncrease(atoId: string, requestedStudentSeats: number, requestedAtoSeats: number, reason: string): UserProfile | null {

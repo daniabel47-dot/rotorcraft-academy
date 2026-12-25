@@ -12,6 +12,7 @@ import {
   isSchoolNameMatch,
 } from "@/lib/schoolManager";
 import { AddUsersPermissionRequestsBanner } from "@/components/ato/AddUsersPermissionRequestsBanner";
+import { CertificateBrandingPanel } from "@/components/ato/CertificateBrandingPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { UserProfile, SubjectCode, UserAccessStatus } from "@/types";
 import { 
@@ -45,7 +46,8 @@ import {
   User,
   Eye,
   EyeOff,
-  Sun
+  Sun,
+  Palette
 } from "lucide-react";
 
 const ALL_PPLH_SUBJECTS: { code: SubjectCode; name: string; shortName: string; desc: string }[] = [
@@ -92,7 +94,15 @@ function resolveInitialFormValues(ato: UserProfile) {
 export default function AtoAccountPage() {
   const [activeAto, setActiveAto] = useState<UserProfile>(() => UserManager.getActiveAtoUser());
   const [seatStats, setSeatStats] = useState(() => UserManager.getAtoSeatStats());
-  const [activeTab, setActiveTab] = useState<"DETAILS" | "MEMBERSHIPS" | "SUBJECT_REGISTER" | "SEATS" | "SECURITY">("DETAILS");
+  const [activeTab, setActiveTab] = useState<"DETAILS" | "MEMBERSHIPS" | "SUBJECT_REGISTER" | "SEATS" | "BRANDING" | "SECURITY">("DETAILS");
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const tabParam = new URLSearchParams(window.location.search).get("tab");
+      if (tabParam === "BRANDING" || tabParam === "SEATS" || tabParam === "MEMBERSHIPS" || tabParam === "SUBJECT_REGISTER" || tabParam === "SECURITY") {
+        setActiveTab(tabParam);
+      }
+    }
+  }, []);
   const [cadets, setCadets] = useState<UserProfile[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -674,6 +684,22 @@ export default function AtoAccountPage() {
 
           <button
             type="button"
+            onClick={() => setActiveTab("BRANDING")}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+              activeTab === "BRANDING"
+                ? "bg-indigo-900 text-white shadow-sm"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800"
+            }`}
+          >
+            <Palette className="w-3.5 h-3.5" />
+            <span>Certificate Branding</span>
+            {!seatStats.entitlements?.features.customCertificateBranding && (
+              <Lock className="w-3 h-3 text-amber-500" />
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setActiveTab("SECURITY")}
             className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
               activeTab === "SECURITY"
@@ -685,6 +711,15 @@ export default function AtoAccountPage() {
             <span>Account Security</span>
           </button>
         </div>
+
+        {/* CERTIFICATE BRANDING TAB (Flight School Pro & Academy Enterprise) */}
+        {activeTab === "BRANDING" && (
+          <CertificateBrandingPanel
+            activeAto={activeAto}
+            school={UserManager.getPackageContextForUser(activeAto).school}
+            onSaved={(msg) => showToast(msg)}
+          />
+        )}
 
         {/* TAB 1: PROFILE & FLIGHT SCHOOL DETAILS */}
         {activeTab === "DETAILS" && (

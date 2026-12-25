@@ -79,6 +79,11 @@ export interface Question {
   deactivated_by?: string;
   deactivated_by_id?: string;
   deactivation_reason?: string;
+  schoolId?: string;
+  schoolName?: string;
+  isSchoolInternal?: boolean;
+  uploadedBy?: string;
+  uploadedAt?: string;
 }
 
 export interface UserAnswerRecord {
@@ -161,6 +166,80 @@ export type UserRole = 'STUDENT' | 'ATO_MANAGER' | 'ADMIN';
 export type UserAccessStatus = 'ACTIVE' | 'PAUSED' | 'SUSPENDED' | 'REVOKED';
 export type SchoolStatus = 'ACTIVE' | 'PAUSED' | 'SUSPENDED';
 
+export type SchoolPackageTier = 'ATO_COHORT' | 'ATO_PRO' | 'ATO_ENTERPRISE';
+export type PackageTier =
+  | 'STUDENT_6M'
+  | 'STUDENT_12M'
+  | SchoolPackageTier
+  | 'ADMIN';
+
+export type SupportPriorityTier = 'STANDARD' | 'PRIORITY' | 'DEDICATED';
+
+export interface SchoolBrandingConfig {
+  logoDataUrl?: string;
+  accentColor?: string; // Hex color e.g. '#0891b2'
+  certificateTitle?: string;
+  certificateTagline?: string;
+  signatoryName?: string;
+  signatoryTitle?: string;
+  signatoryLicense?: string;
+  footerNote?: string;
+  updatedAt?: string;
+}
+
+export interface AccountSpecialistInfo {
+  name: string;
+  title: string;
+  email: string;
+  phone?: string;
+  availability?: string;
+  notes?: string;
+}
+
+export interface FmsApiKeyRecord {
+  id: string;
+  label: string;
+  keyPrefix: string; // e.g. "rca_live_xxxx"
+  keyHash: string;
+  createdAt: string;
+  lastUsedAt?: string;
+  revokedAt?: string;
+}
+
+export interface FmsIntegrationConfig {
+  enabled: boolean;
+  webhookUrl?: string;
+  webhookEvents?: Array<'student.enrolled' | 'student.cleared' | 'student.graduated' | 'mock.completed'>;
+  apiKeys?: FmsApiKeyRecord[];
+  lastSyncedAt?: string;
+  lastWebhookTestAt?: string;
+  lastWebhookStatus?: string;
+}
+
+export interface SyllabusBriefing {
+  id: string;
+  quarter: string; // e.g. "Q4 2026"
+  title: string;
+  publishedAt: string;
+  sacaaReference: string;
+  affectedSubjects: SubjectCode[];
+  summary: string;
+  keyChanges: string[];
+  actionItems: string[];
+  presenterName?: string;
+  scheduledDate?: string;
+  schoolRequests?: Array<{
+    schoolId: string;
+    schoolName: string;
+    requestedBy: string;
+    requestedEmail: string;
+    preferredDate: string;
+    notes?: string;
+    requestedAt: string;
+    status: 'REQUESTED' | 'CONFIRMED' | 'COMPLETED';
+  }>;
+}
+
 export interface RegisteredSchool {
   id: string;
   name: string;
@@ -171,8 +250,13 @@ export interface RegisteredSchool {
   contactEmail?: string;
   contactPhone?: string;
   status: SchoolStatus;
+  packageTier?: SchoolPackageTier;
+  poolValidUntil?: string;
   studentSeatLimit: number;
   atoSeatLimit: number;
+  branding?: SchoolBrandingConfig;
+  accountSpecialist?: AccountSpecialistInfo;
+  fmsIntegration?: FmsIntegrationConfig;
   notes?: string;
   createdAt: string;
   updatedAt: string;
@@ -208,7 +292,18 @@ export interface UserProfile {
   bio?: string;
   access_expires_at: string;
   access_until_revoked?: boolean;
-  active_pass_type: '6_MONTH' | '12_MONTH' | 'ATO_BUNDLE' | 'ADMIN' | 'FULL_ACCESS' | 'PERPETUAL' | string;
+  active_pass_type:
+    | '6_MONTH'
+    | '12_MONTH'
+    | 'ATO_COHORT'
+    | 'ATO_PRO'
+    | 'ATO_ENTERPRISE'
+    | 'ATO_BUNDLE'
+    | 'ADMIN'
+    | 'FULL_ACCESS'
+    | 'PERPETUAL'
+    | string;
+  packageTier?: PackageTier;
   canAddUsers?: boolean; // Controls whether ATO or Admin can add/provision users
   canAccessLiveChat?: boolean; // Controls whether a Super Admin is part of the Customer Support Team (can chat with users regarding issues and create issue tickets for Dani)
   canUseLiveSupportChat?: boolean; // Always true for Students & ATOs so the Customer Support Chat button never disappears
@@ -218,6 +313,12 @@ export interface UserProfile {
   companyTitle?: string;
   cfiLicenseNumber?: string;
   assignedSubjects?: SubjectCode[]; // PPL(H) subjects assigned to this cadet (defaults to all 8 if undefined)
+  assignedInstructorId?: string; // Supervising CFI / instructor within the school (for Pro Instructor Analytics)
+  assignedInstructorName?: string;
+  isGraduated?: boolean; // True when graduated via Pro+ Instant Seat Reallocation (frees active student seat)
+  graduatedAt?: string;
+  graduatedBy?: string;
+  graduationNote?: string;
   student_flight_hours?: number;
   readiness_status?: 'NOT_STARTED' | 'NOT_READY' | 'APPROACHING' | 'EXAM_READY';
   isIndependentStudent?: boolean; // Paid for own license independently
@@ -240,7 +341,7 @@ export interface UserProfile {
   extension_approved_by?: string;
   extension_rejected_reason?: string;
   student_seat_limit?: number; // Dedicated student seats allocated to this ATO (default 10)
-  ato_seat_limit?: number; // Other ATO / Instructor seats allocated to this ATO (default 20)
+  ato_seat_limit?: number; // Other ATO / Instructor seats allocated to this ATO (default 5/15/unlimited by package)
   seat_increase_status?: 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED'; // Seat increase request from ATO to Rotorcraft Superadmin
   seat_increase_requested_at?: string;
   seat_increase_student_seats?: number;
@@ -277,6 +378,11 @@ export interface AtoStudentSummary {
   readiness_status: 'NOT_STARTED' | 'NOT_READY' | 'APPROACHING' | 'EXAM_READY';
   subject_scores: Record<string, number>;
   assignedSubjects?: SubjectCode[];
+  assignedInstructorId?: string;
+  assignedInstructorName?: string;
+  isGraduated?: boolean;
+  graduatedAt?: string;
+  graduatedBy?: string;
   subjectExamDates?: Partial<Record<SubjectCode, string>>;
   status?: UserAccessStatus;
   statusReason?: string;
@@ -339,6 +445,9 @@ export interface SupportChatThread {
   userEmail: string;
   userRole: UserRole;
   flightSchool?: string;
+  supportPriority?: SupportPriorityTier;
+  packageLabel?: string;
+  supportTopic?: 'GENERAL' | 'SYLLABUS' | 'ACCOUNT_SPECIALIST';
   status: 'OPEN' | 'RESOLVED';
   createdAt: string;
   updatedAt: string;

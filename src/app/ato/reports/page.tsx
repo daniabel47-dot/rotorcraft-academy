@@ -7,10 +7,12 @@ import { ProfileManager } from "@/lib/profileManager";
 import { UserManager } from "@/lib/userManager";
 import { SacaaClearanceCertificate } from "@/components/certificate/SacaaClearanceCertificate";
 import { AtoStudentSummary } from "@/types";
-import { FileCheck, ShieldCheck, Printer, ArrowLeft, CheckCircle2, X } from "lucide-react";
+import { FileCheck, Printer, CheckCircle2, X, Palette, Lock, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { TelemetryManager } from "@/lib/telemetry";
 import { triggerOfficialPrint } from "@/lib/contentSecurity";
+import { SchoolManager, SCHOOLS_UPDATED_EVENT } from "@/lib/schoolManager";
+import { RegisteredSchool } from "@/types";
 
 function AtoReportsContent() {
   const searchParams = useSearchParams();
@@ -18,17 +20,21 @@ function AtoReportsContent() {
 
   const [students, setStudents] = useState<AtoStudentSummary[]>([]);
   const [selectedStudentId, setSelectedStudentId] = useState<string>(studentIdParam || "");
+  const [activeSchool, setActiveSchool] = useState<RegisteredSchool | undefined>(undefined);
+  const [allowCustomBranding, setAllowCustomBranding] = useState(false);
+  const [packageName, setPackageName] = useState("Student Cohort Pass");
 
   useEffect(() => {
     const sync = () => {
       const currentAto = UserManager.getActiveAtoUser();
+      const pkgCtx = UserManager.getPackageContextForUser(currentAto);
+      setActiveSchool(pkgCtx.school);
+      setAllowCustomBranding(pkgCtx.entitlements.features.customCertificateBranding);
+      setPackageName(pkgCtx.entitlements.definition.name);
+
       const cadetUsers = UserManager.getStudentsForAto(currentAto);
 
       const mapped: AtoStudentSummary[] = cadetUsers.map((u) => {
-        const existingSummary = MOCK_ATO_STUDENTS.find(
-          (s) => s.id === u.id || s.email.toLowerCase() === u.email.toLowerCase()
-        );
-
         const expiry = u.access_expires_at ? new Date(u.access_expires_at).getTime() : 0;
         const diff = expiry - Date.now();
         const daysRemaining = diff <= 0 ? 0 : Math.ceil(diff / (1000 * 60 * 60 * 24));
@@ -37,7 +43,6 @@ function AtoReportsContent() {
         const telSessions = TelemetryManager.getTestSessions(u.id);
         const hasRealTelData = telSessions.length > 0 || Object.values(telScores).some((s) => (s.totalAnswered || 0) > 0);
 
-        // Only genuine demo seed accounts retain initial mock scores if they have no real tests yet
         const isDemoSeed = UserManager.isDemoUser(u) && MOCK_ATO_STUDENTS.some((s) => s.id === u.id);
         const demoSummary = isDemoSeed ? MOCK_ATO_STUDENTS.find((s) => s.id === u.id) : undefined;
 
@@ -79,6 +84,8 @@ function AtoReportsContent() {
           statusReason: u.statusReason,
           flightSchool: u.flightSchool || u.ato_name,
           ato_id: u.ato_id,
+          isGraduated: u.isGraduated,
+          graduatedAt: u.graduatedAt,
         };
       });
 
@@ -95,13 +102,16 @@ function AtoReportsContent() {
     };
 
     sync();
+    SchoolManager.fetchSchoolsFromServer().then(sync).catch(() => {});
     window.addEventListener("rotorcraft_telemetry_updated", sync);
     window.addEventListener("rotorcraft_profile_updated", sync);
     window.addEventListener("rotorcraft_users_updated", sync);
+    window.addEventListener(SCHOOLS_UPDATED_EVENT, sync);
     return () => {
       window.removeEventListener("rotorcraft_telemetry_updated", sync);
       window.removeEventListener("rotorcraft_profile_updated", sync);
       window.removeEventListener("rotorcraft_users_updated", sync);
+      window.removeEventListener(SCHOOLS_UPDATED_EVENT, sync);
     };
   }, [studentIdParam]);
 
@@ -117,7 +127,7 @@ function AtoReportsContent() {
       {/* Top Banner (Hidden when printing) */}
       <div className="bg-white rounded-2xl border border-canvas-border p-6 shadow-card flex flex-col md:flex-row items-start md:items-center justify-between gap-4 print:hidden">
         <div>
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex items-center gap-2 mb-1 flex-wrap">
             <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-cyan-100 text-cyan-900 uppercase">
               SACAA CAR 61.02 Compliance
             </span>
@@ -134,7 +144,7 @@ function AtoReportsContent() {
 
         {/* Student Selector */}
         {students.length > 0 ? (
-          <div className="flex items-center gap-3 w-full md:w-auto">
+          <div className="flex items-center gap-3 w-full md:w-auto flex-wrap">
             <select
               value={selectedStudentId}
               onChange={(e) => setSelectedStudentId(e.target.value)}
@@ -142,7 +152,7 @@ function AtoReportsContent() {
             >
               {students.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name} ({s.overallScore.toFixed(1)}% - {s.overallScore >= 75 ? "OFFICIALLY CLEARED" : "CLEARANCE FAILED"})
+                  {s.name} ({s.overallScore.toFixed(1)}% - {s.isGraduated ? "GRADUATED" : s.overallScore >= 75 ? "OFFICIALLY CLEARED" : "CLEARANCE FAILED"})
                 </option>
               ))}
             </select>
@@ -155,7 +165,6 @@ function AtoReportsContent() {
               <span>Print / Save PDF</span>
             </button>
 
-            {/* Quick-Close Button for Desktop */}
             <Link
               href="/ato/dashboard"
               className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:border-slate-400 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 font-bold text-xs transition-colors shadow-xs cursor-pointer flex-shrink-0"
@@ -173,11 +182,49 @@ function AtoReportsContent() {
         )}
       </div>
 
+      {/* Custom Certificate Branding Status Bar (Pro+ vs Cohort) */}
+      <div className="print:hidden">
+        {allowCustomBranding ? (
+          <div className="p-4 rounded-xl bg-cyan-50/70 border border-cyan-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2.5 text-cyan-950">
+              <Sparkles className="w-4 h-4 text-cyan-600 flex-shrink-0" />
+              <span>
+                <strong>Custom Flight School Branding Active ({packageName}):</strong> Your school logo, accent color, and CFI signatory details are applied to exported PDFs.
+              </span>
+            </div>
+            <Link
+              href="/ato/account?tab=BRANDING"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-900 hover:bg-indigo-800 text-cyan-300 font-bold text-xs flex-shrink-0"
+            >
+              <Palette className="w-3.5 h-3.5" />
+              <span>Customize Certificate Branding</span>
+            </Link>
+          </div>
+        ) : (
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2.5 text-slate-700">
+              <Lock className="w-4 h-4 text-amber-600 flex-shrink-0" />
+              <span>
+                <strong>Standard Rotorcraft Certificate ({packageName}):</strong> Custom Flight School Branding on Certificates (custom school logo, colors &amp; CFI signatory) is unlocked on <strong>Flight School Pro</strong> and <strong>Academy Enterprise</strong>.
+              </span>
+            </div>
+            <Link
+              href="/ato/account"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs flex-shrink-0"
+            >
+              <span>View Package</span>
+            </Link>
+          </div>
+        )}
+      </div>
+
       {/* Official Certificate Component */}
       <div className="py-4">
         {selectedStudent ? (
           <SacaaClearanceCertificate
             student={selectedStudent}
+            schoolBranding={activeSchool?.branding}
+            allowCustomBranding={allowCustomBranding}
             onPrint={handlePrint}
           />
         ) : (

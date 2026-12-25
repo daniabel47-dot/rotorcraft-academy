@@ -48,6 +48,7 @@ export function AdminNotificationBell() {
   const [adminNotifs, setAdminNotifs] = useState<AdminNotification[]>([]);
   const [supportNotifs, setSupportNotifs] = useState<SupportNotificationItem[]>([]);
   const [currentActorId, setCurrentActorId] = useState<string>("");
+  const [currentActorEmail, setCurrentActorEmail] = useState<string>("");
   const [openExtendMenuId, setOpenExtendMenuId] = useState<string | null>(null);
   const [toastNotification, setToastNotification] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -74,6 +75,7 @@ export function AdminNotificationBell() {
       const rawActor = UserManager.getCurrentUser() || UserManager.getActiveAdminUser();
       const actor = rawActor?.id ? UserManager.getUserById(rawActor.id) || rawActor : rawActor;
       setCurrentActorId(actor?.id || "");
+      setCurrentActorEmail(actor?.email || "");
       const sState = SupportChatManager.getCachedState();
       setSupportNotifs(SupportChatManager.getNotificationsForActor(sState, actor));
     };
@@ -124,16 +126,19 @@ export function AdminNotificationBell() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [isOpen]);
 
+  const currentActorRefObj = currentActorId
+    ? { id: currentActorId, email: currentActorEmail }
+    : null;
   const chatNotifs = supportNotifs.filter((n) => !isTicketNotification(n));
   const ticketNotifs = supportNotifs.filter((n) => isTicketNotification(n));
 
   const unreadNotifsCount = adminNotifs.filter((n) => !n.read).length;
   const unreadFlagsCount = FlaggedQuestionManager.getUnreadCount();
-  const unreadChatCount = currentActorId
-    ? chatNotifs.filter((n) => !n.readByIds.includes(currentActorId)).length
+  const unreadChatCount = currentActorRefObj
+    ? chatNotifs.filter((n) => !SupportChatManager.isNotificationReadByActor(n, currentActorRefObj)).length
     : 0;
-  const unreadTicketCount = currentActorId
-    ? ticketNotifs.filter((n) => !n.readByIds.includes(currentActorId)).length
+  const unreadTicketCount = currentActorRefObj
+    ? ticketNotifs.filter((n) => !SupportChatManager.isNotificationReadByActor(n, currentActorRefObj)).length
     : 0;
   const unreadSupportCount = unreadChatCount + unreadTicketCount;
   const totalUnread = unreadNotifsCount + unreadFlagsCount + unreadSupportCount;
@@ -796,10 +801,13 @@ export function AdminNotificationBell() {
                       onClick={(e) => {
                         e.stopPropagation();
                         const unreadIds = visibleList
-                          .filter((n) => !n.readByIds.includes(currentActorId))
+                          .filter((n) => !SupportChatManager.isNotificationReadByActor(n, currentActorRefObj))
                           .map((n) => n.id);
                         if (unreadIds.length > 0) {
-                          SupportChatManager.markNotificationsRead(currentActorId, unreadIds).catch(() => {});
+                          MessageNotificationEngine.markAlertedIds(currentActorId, unreadIds);
+                          SupportChatManager.markNotificationsRead(currentActorId, unreadIds, {
+                            userEmail: currentActorEmail,
+                          }).catch(() => {});
                         }
                       }}
                       className="text-[10px] font-bold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer"
@@ -827,7 +835,9 @@ export function AdminNotificationBell() {
                       const isIssue = isTicketNotification(sn);
                       const isPing = sn.type === "ADMIN_PING";
                       const isReminder24h = sn.type === "UNOPENED_24H_REMINDER";
-                      const isUnread = Boolean(currentActorId && !sn.readByIds.includes(currentActorId));
+                      const isUnread = Boolean(
+                        currentActorRefObj && !SupportChatManager.isNotificationReadByActor(sn, currentActorRefObj)
+                      );
                       const targetHref = isIssue
                         ? "/admin/tickets"
                         : sn.chatId
@@ -838,7 +848,10 @@ export function AdminNotificationBell() {
                           key={sn.id}
                           onClick={() => {
                             if (isUnread && currentActorId) {
-                              SupportChatManager.markNotificationsRead(currentActorId, [sn.id]).catch(() => {});
+                              MessageNotificationEngine.markAlertedIds(currentActorId, [sn.id]);
+                              SupportChatManager.markNotificationsRead(currentActorId, [sn.id], {
+                                userEmail: currentActorEmail,
+                              }).catch(() => {});
                             }
                             setIsOpen(false);
                             router.push(targetHref);

@@ -1,4 +1,9 @@
 import { RegisteredSchool, SchoolStatus, UserProfile } from "@/types";
+import {
+  DEFAULT_ENTERPRISE_SPECIALIST,
+  getDefaultSeatsForSchoolTier,
+  normalizeSchoolPackageTier,
+} from "@/lib/packageEntitlements";
 
 export const SCHOOLS_STORE_KEY = "registered_schools";
 export const SCHOOLS_FILE_NAME = "registered-schools.json";
@@ -96,14 +101,24 @@ export function normalizeRegisteredSchool(
       ? statusCandidate
       : "ACTIVE";
 
+  const rawStudentSeats = Number.isFinite(Number(raw.studentSeatLimit))
+    ? Math.floor(Number(raw.studentSeatLimit))
+    : undefined;
+  const packageTier = normalizeSchoolPackageTier(raw.packageTier, rawStudentSeats);
+  const tierDefaults = getDefaultSeatsForSchoolTier(packageTier);
+
   const studentSeatLimit = Math.max(
     1,
-    Number.isFinite(Number(raw.studentSeatLimit)) ? Math.floor(Number(raw.studentSeatLimit)) : 10
+    rawStudentSeats !== undefined ? rawStudentSeats : tierDefaults.studentSeatLimit
   );
-  const atoSeatLimit = Math.max(
-    1,
-    Number.isFinite(Number(raw.atoSeatLimit)) ? Math.floor(Number(raw.atoSeatLimit)) : 20
-  );
+  const atoSeatLimit = tierDefaults.unlimitedInstructors
+    ? 9999
+    : Math.max(
+        1,
+        Number.isFinite(Number(raw.atoSeatLimit))
+          ? Math.floor(Number(raw.atoSeatLimit))
+          : tierDefaults.atoSeatLimit
+      );
 
   return {
     id:
@@ -118,8 +133,21 @@ export function normalizeRegisteredSchool(
     contactEmail: raw.contactEmail?.trim() || undefined,
     contactPhone: raw.contactPhone?.trim() || undefined,
     status,
+    packageTier,
+    poolValidUntil: raw.poolValidUntil?.trim() || undefined,
     studentSeatLimit,
     atoSeatLimit,
+    branding: raw.branding && typeof raw.branding === "object" ? { ...raw.branding } : undefined,
+    accountSpecialist:
+      raw.accountSpecialist && typeof raw.accountSpecialist === "object"
+        ? { ...raw.accountSpecialist }
+        : packageTier === "ATO_ENTERPRISE"
+        ? { ...DEFAULT_ENTERPRISE_SPECIALIST }
+        : undefined,
+    fmsIntegration:
+      raw.fmsIntegration && typeof raw.fmsIntegration === "object"
+        ? { ...raw.fmsIntegration }
+        : undefined,
     notes: raw.notes?.trim() || undefined,
     createdAt: raw.createdAt || now,
     updatedAt: raw.updatedAt || now,

@@ -188,6 +188,24 @@ function TicketManagementContent() {
     };
   }, [canViewTickets]);
 
+  // Automatically mark unread ticket notifications as read once the Super Admin opens /admin/tickets
+  useEffect(() => {
+    if (!canViewTickets || !activeAdmin?.id) return;
+    const relevant = SupportChatManager.getNotificationsForActor(chatState, activeAdmin);
+    const unreadTicketIds = relevant
+      .filter(
+        (n) =>
+          (n.type === "SYSTEM_ISSUE_CREATED" || n.type === "SYSTEM_ISSUE_DAILY_REMINDER") &&
+          !SupportChatManager.isNotificationReadByActor(n, activeAdmin)
+      )
+      .map((n) => n.id);
+    if (unreadTicketIds.length > 0) {
+      SupportChatManager.markNotificationsRead(activeAdmin.id, unreadTicketIds, {
+        userEmail: activeAdmin.email,
+      }).catch(() => {});
+    }
+  }, [canViewTickets, activeAdmin, chatState]);
+
   if (!canViewTickets) {
     return (
       <div className="max-w-xl mx-auto my-12 p-6 sm:p-8 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-card text-center space-y-4">

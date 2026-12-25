@@ -586,7 +586,21 @@ export function MessageNotificationCenter() {
 
                 <button
                   type="button"
-                  onClick={() => dismissPopup(alert.id)}
+                  onClick={() => {
+                    dismissPopup(alert.id);
+                    const actor = currentUserRef.current;
+                    if (
+                      !alert.isTest &&
+                      actor?.id &&
+                      alert.id &&
+                      !alert.id.startsWith("thread_")
+                    ) {
+                      SupportChatManager.markNotificationsRead(actor.id, [alert.id], {
+                        userScoped: !SupportChatManager.canAccessLiveChat(actor),
+                        userEmail: actor.email,
+                      }).catch(() => {});
+                    }
+                  }}
                   className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer flex-shrink-0"
                   aria-label="Dismiss notification"
                 >

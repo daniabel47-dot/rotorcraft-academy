@@ -471,12 +471,32 @@ export function SignUpModal({
       } else {
         // ==========================================
         // 2. FLIGHT SCHOOL / ATO PACKAGE LOGIC:
-        // Create an ATO Manager profile (Chief Flight Instructor / ATO Account)
-        // By default: 20 ATO Staff Seats and 10 Dedicated Student Seats (25 for Enterprise).
+        // Provision exact package tier:
+        // - Student Cohort Pass (ATO_COHORT): 10 Student Seats, 5 Instructor Seats
+        // - Flight School Pro (ATO_PRO): 25 Student Seats, 15 Instructor Seats
+        // - Academy Enterprise (ATO_ENTERPRISE): 50+ Student Seats, Unlimited Instructor Seats
         // ==========================================
         const schoolName = atoSchoolName.trim() || `${fullName.trim()}'s Flight Academy`;
         const expiresAt = "2099-12-31T23:59:59Z";
-        const studentSeats = selectedPlan.id === "ato-enterprise" ? 25 : 10;
+        const poolValidUntil = new Date(Date.now() + 365 * 86400000).toISOString();
+        const schoolPackageTier: "ATO_COHORT" | "ATO_PRO" | "ATO_ENTERPRISE" =
+          selectedPlan.id === "ato-enterprise"
+            ? "ATO_ENTERPRISE"
+            : selectedPlan.id === "ato-pro"
+            ? "ATO_PRO"
+            : "ATO_COHORT";
+        const studentSeats =
+          schoolPackageTier === "ATO_ENTERPRISE"
+            ? 50
+            : schoolPackageTier === "ATO_PRO"
+            ? 25
+            : 10;
+        const atoSeats =
+          schoolPackageTier === "ATO_ENTERPRISE"
+            ? 9999
+            : schoolPackageTier === "ATO_PRO"
+            ? 15
+            : 5;
 
         // Create the ATO Manager account (Primary Flight School Account)
         const atoProfile = UserManager.createUser({
@@ -488,16 +508,34 @@ export function SignUpModal({
           canAddUsers: true,
           isSuperAto: true,
           status: "ACTIVE",
-          active_pass_type: selectedPlan.id === "ato-enterprise" ? "ATO_ENTERPRISE" : "ATO_BUNDLE",
+          active_pass_type: schoolPackageTier,
+          packageTier: schoolPackageTier,
           student_seat_limit: studentSeats,
-          ato_seat_limit: 20,
+          ato_seat_limit: atoSeats,
           access_expires_at: expiresAt,
           access_until_revoked: true,
           flightSchool: schoolName,
           ato_name: schoolName,
+          ato_id: atoAccreditationNumber.trim() || undefined,
           phone: phone.trim() || "+27 11 000 0000",
           isDemo: false,
         });
+
+        // Register the school with its exact active package tier
+        SchoolManager.createSchool(
+          {
+            name: schoolName,
+            atoNumber: atoAccreditationNumber.trim() || undefined,
+            contactEmail: cleanEmail,
+            contactPhone: phone.trim() || undefined,
+            status: "ACTIVE",
+            packageTier: schoolPackageTier,
+            poolValidUntil,
+            studentSeatLimit: studentSeats,
+            atoSeatLimit: atoSeats,
+          },
+          { id: atoProfile.id, name: atoProfile.name }
+        ).catch(() => {});
 
         // Set active ATO persona pointer to this account
         UserManager.setActiveAtoUser(atoProfile.id);
@@ -506,6 +544,11 @@ export function SignUpModal({
         ProfileManager.setActiveProfile(atoProfile);
         NewUserTourManager.prepareLoginSession(atoProfile);
 
+        const instructorLabel =
+          schoolPackageTier === "ATO_ENTERPRISE"
+            ? "Unlimited Instructor Seats"
+            : `${atoSeats} Instructor Seats`;
+
         setCreatedSummary({
           accountType: "FLIGHT_SCHOOL",
           primaryRole: "ATO Manager (Primary Flight School Account)",
@@ -513,7 +556,7 @@ export function SignUpModal({
           email: atoProfile.email,
           passwordSent: password.trim(),
           organization: schoolName,
-          activePass: `${selectedPlan.title} • 20 ATO Staff Seats & ${studentSeats} Student Seats`,
+          activePass: `${selectedPlan.title} • ${studentSeats} Student Seats & ${instructorLabel}`,
           destinationUrl: "/ato/dashboard",
         });
 

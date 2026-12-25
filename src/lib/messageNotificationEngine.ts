@@ -97,7 +97,7 @@ export function extractIncomingMessageAlerts(
 
   for (const notif of relevantNotifs) {
     if (!notif || !notif.id) continue;
-    const isUnread = !(notif.readByIds || []).includes(actor.id);
+    const isUnread = !SupportChatManager.isNotificationReadByActor(notif, actor);
     if (!isUnread) continue;
 
     const isUserTicketNotif =

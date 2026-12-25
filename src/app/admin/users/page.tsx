@@ -2055,9 +2055,12 @@ export default function AdminUsersPage() {
                     onChange={(e) => setEditingUser({ ...editingUser, active_pass_type: e.target.value as any })}
                     className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs font-semibold cursor-pointer"
                   >
-                    <option value="6_MONTH">6-Month Pass</option>
-                    <option value="12_MONTH">12-Month Pass</option>
-                    <option value="ATO_BUNDLE">ATO Flight School Bundle</option>
+                    <option value="6_MONTH">6-Month Student Pass</option>
+                    <option value="12_MONTH">12-Month Extended Student Pass</option>
+                    <option value="ATO_COHORT">Student Cohort Pass (10 Seats)</option>
+                    <option value="ATO_PRO">Flight School Pro (25 Seats)</option>
+                    <option value="ATO_ENTERPRISE">Academy Enterprise (50+ Seats)</option>
+                    <option value="ATO_BUNDLE">ATO Flight School Bundle (Legacy)</option>
                     <option value="ADMIN">Administrative Pass</option>
                   </select>
                 </div>

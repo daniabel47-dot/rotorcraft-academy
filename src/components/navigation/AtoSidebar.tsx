@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { SidebarManager } from "@/lib/sidebarManager";
 import { UserManager } from "@/lib/userManager";
+import { SchoolManager, SCHOOLS_UPDATED_EVENT } from "@/lib/schoolManager";
 import { 
   Building2, 
   Users, 
@@ -16,8 +17,9 @@ import {
   X,
   LogOut,
   Sparkles,
-  ShieldCheck,
-  Lock
+  Lock,
+  BarChart3,
+  Crown
 } from "lucide-react";
 
 export function AtoSidebar() {
@@ -27,6 +29,7 @@ export function AtoSidebar() {
   const [isDesktopViewport, setIsDesktopViewport] = useState(true);
   const [activeAto, setActiveAto] = useState(() => UserManager.getActiveAtoUser());
   const [activeStudentCount, setActiveStudentCount] = useState(0);
+  const [pkgCtx, setPkgCtx] = useState(() => UserManager.getPackageContextForUser(UserManager.getActiveAtoUser()));
 
   useEffect(() => {
     setIsCollapsed(SidebarManager.isCollapsed());
@@ -43,12 +46,15 @@ export function AtoSidebar() {
     syncViewport();
 
     const syncAtoData = () => {
-      setActiveAto(UserManager.getActiveAtoUser());
-      const students = UserManager.getAllUsers().filter((u) => u.role === "STUDENT");
-      setActiveStudentCount(students.length);
+      const ato = UserManager.getActiveAtoUser();
+      setActiveAto(ato);
+      setPkgCtx(UserManager.getPackageContextForUser(ato));
+      const seatStats = UserManager.getAtoSeatStats(ato);
+      setActiveStudentCount(seatStats.studentSeatsUsed);
     };
 
     syncAtoData();
+    SchoolManager.fetchSchoolsFromServer().then(syncAtoData).catch(() => {});
 
     const handleSidebarToggle = (e: any) => {
       setIsCollapsed(e.detail?.collapsed ?? SidebarManager.isCollapsed());
@@ -63,6 +69,7 @@ export function AtoSidebar() {
     window.addEventListener("rotorcraft_sidebar_mobile_toggled", handleMobileToggle);
     window.addEventListener("rotorcraft_users_updated", syncAtoData);
     window.addEventListener("rotorcraft_profile_updated", syncAtoData);
+    window.addEventListener(SCHOOLS_UPDATED_EVENT, syncAtoData);
     return () => {
       mediaQuery.removeEventListener("change", syncViewport);
       window.removeEventListener("orientationchange", syncViewport);
@@ -70,6 +77,7 @@ export function AtoSidebar() {
       window.removeEventListener("rotorcraft_sidebar_mobile_toggled", handleMobileToggle);
       window.removeEventListener("rotorcraft_users_updated", syncAtoData);
       window.removeEventListener("rotorcraft_profile_updated", syncAtoData);
+      window.removeEventListener(SCHOOLS_UPDATED_EVENT, syncAtoData);
     };
   }, []);
 
@@ -85,11 +93,33 @@ export function AtoSidebar() {
   const effectiveCollapsed = isCollapsed && isDesktopViewport;
 
   const isSuperAto = activeAto ? UserManager.isSuperAto(activeAto) : false;
+  const hasPro = pkgCtx.entitlements.isProOrHigher;
+  const hasEnterprise = pkgCtx.entitlements.isEnterprise;
 
-  const navItems = [
+  const navItems: Array<{
+    name: string;
+    href: string;
+    icon: any;
+    badge?: string;
+    locked?: boolean;
+  }> = [
     { name: "Overview", href: "/ato/dashboard", icon: Building2 },
     { name: "Student Roster", href: "/ato/students", icon: Users, badge: `${activeStudentCount} Active` },
     { name: "SACAA Sign-off Reports", href: "/ato/reports", icon: FileCheck, badge: "PDF" },
+    {
+      name: "Instructor Analytics",
+      href: "/ato/analytics",
+      icon: BarChart3,
+      badge: "Pro",
+      locked: !hasPro,
+    },
+    {
+      name: "Enterprise Suite",
+      href: "/ato/enterprise",
+      icon: Crown,
+      badge: "Enterprise",
+      locked: !hasEnterprise,
+    },
     { 
       name: isSuperAto ? "Super ATO Settings" : "ATO Account & Profile", 
       href: "/ato/account", 
@@ -169,11 +199,19 @@ export function AtoSidebar() {
       {/* Nav */}
       <nav className={`flex-1 min-h-0 py-3 space-y-1.5 overflow-y-auto overscroll-contain ${effectiveCollapsed ? "px-2" : "px-3"}`}>
         {!effectiveCollapsed && (
-          <div className="mb-2.5 px-2.5 py-1.5 rounded-lg bg-indigo-950/80 text-[11px] text-slate-300 border border-indigo-800/80 font-mono flex items-center justify-between">
-            <span>{activeAto.ato_id ? activeAto.ato_id.replace("_", " ") : "ATO"}</span>
-            <span className="text-cyan-400 font-semibold truncate max-w-[130px]" title={activeAto.flightSchool || activeAto.ato_name || "Flight Academy"}>
-              {activeAto.ato_name || (activeAto.flightSchool ? activeAto.flightSchool.replace(/\s*\[.*\]$/, "") : "Flight Academy")}
-            </span>
+          <div className="mb-2.5 px-2.5 py-2 rounded-lg bg-indigo-950/80 text-[11px] text-slate-300 border border-indigo-800/80 font-mono space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span>{activeAto.ato_id ? activeAto.ato_id.replace("_", " ") : "ATO"}</span>
+              <span className="text-cyan-400 font-semibold truncate max-w-[130px]" title={activeAto.flightSchool || activeAto.ato_name || "Flight Academy"}>
+                {activeAto.ato_name || (activeAto.flightSchool ? activeAto.flightSchool.replace(/\s*\[.*\]$/, "") : "Flight Academy")}
+              </span>
+            </div>
+            <div className="flex items-center justify-between pt-1 border-t border-indigo-900/80 text-[10px]">
+              <span className="text-slate-400">Active Plan</span>
+              <span className={`font-bold ${hasEnterprise ? "text-amber-300" : hasPro ? "text-cyan-300" : "text-slate-200"}`}>
+                {pkgCtx.entitlements.definition.badgeText}
+              </span>
+            </div>
           </div>
         )}
         {!effectiveCollapsed && (
@@ -191,7 +229,7 @@ export function AtoSidebar() {
                 key={item.href}
                 href={item.href}
                 onClick={closeMobile}
-                title={`${item.name}${item.badge ? ` • ${item.badge}` : ""}`}
+                title={`${item.name}${item.badge ? ` • ${item.badge}` : ""}${item.locked ? " (Upgrade Required)" : ""}`}
                 aria-label={item.name}
                 className={`w-11 h-11 mx-auto flex items-center justify-center rounded-xl transition-all relative group cursor-pointer ${
                   isActive
@@ -204,9 +242,11 @@ export function AtoSidebar() {
                     isActive ? "text-indigo-950" : "text-slate-400 group-hover:text-cyan-400"
                   }`}
                 />
-                {item.badge && !isActive && (
+                {item.locked ? (
+                  <Lock className="w-2.5 h-2.5 absolute top-1.5 right-1.5 text-amber-400" />
+                ) : item.badge && !isActive ? (
                   <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-cyan-400 ring-1 ring-indigo-900" />
-                )}
+                ) : null}
               </Link>
             );
           }
@@ -219,17 +259,24 @@ export function AtoSidebar() {
               className={`flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium transition-all group ${
                 isActive
                   ? "bg-cyan-500 text-indigo-950 font-bold shadow-sm"
+                  : item.locked
+                  ? "text-slate-400 hover:bg-indigo-800/60 hover:text-slate-200"
                   : "text-slate-300 hover:bg-indigo-800/80 hover:text-white"
               }`}
             >
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <Icon className={`w-4 h-4 flex-shrink-0 ${isActive ? "text-indigo-950" : "text-slate-400 group-hover:text-cyan-400"}`} />
-                <span>{item.name}</span>
+                <span className="truncate">{item.name}</span>
               </div>
               {activeAto?.status === "REVOKED" || activeAto?.status === "SUSPENDED" ? (
                 <Lock className="w-3.5 h-3.5 text-red-400 flex-shrink-0" />
+              ) : item.locked ? (
+                <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold bg-indigo-950 text-amber-300 flex-shrink-0">
+                  <Lock className="w-2.5 h-2.5" />
+                  <span>{item.badge}</span>
+                </span>
               ) : item.badge ? (
-                <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold ${
+                <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold flex-shrink-0 ${
                   isActive ? "bg-indigo-950 text-cyan-400" : "bg-indigo-950 text-slate-300"
                 }`}>
                   {item.badge}

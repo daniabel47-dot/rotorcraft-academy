@@ -271,9 +271,12 @@ export default function AtoDashboardPage() {
       {/* Top Banner */}
       <div className="bg-white rounded-2xl border border-canvas-border p-6 sm:p-8 shadow-card flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div>
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex items-center gap-2 mb-1 flex-wrap">
             <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-indigo-900 text-cyan-400">
               {activeAto.ato_id ? activeAto.ato_id.replace("_", " ") : "ATO"}
+            </span>
+            <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-cyan-100 text-cyan-900 uppercase">
+              {seatStats.entitlements?.definition.name || "Student Cohort Pass"}
             </span>
             <span className="text-xs text-slate-500 font-semibold">Chief Flight Instructor Console</span>
           </div>
@@ -420,7 +423,7 @@ export default function AtoDashboardPage() {
             </span>
           </div>
           <div className="text-[11px] text-slate-400 mt-1">
-            {seatStats.studentSeatsUsed} of {seatStats.studentSeatsTotal} students • {overviewsCompletedStudentsCount}/{totalStudents} overviews done
+            {seatStats.studentSeatsUsed} of {seatStats.studentSeatsTotal} students • {seatStats.atoSeatsUsed} of {seatStats.unlimitedInstructors ? "Unlimited" : seatStats.atoSeatsTotal} ATOs • {overviewsCompletedStudentsCount}/{totalStudents} overviews done
           </div>
         </div>
 

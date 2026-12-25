@@ -247,6 +247,11 @@ export default function AtoStudentsPage() {
         readiness_status: !hasStarted ? "NOT_STARTED" : (u.readiness_status || computedReadiness),
         subject_scores: subjectScoresMap,
         assignedSubjects: u.assignedSubjects && u.assignedSubjects.length > 0 ? u.assignedSubjects : ALL_PPLH_SUBJECTS.map((s) => s.code),
+        assignedInstructorId: u.assignedInstructorId,
+        assignedInstructorName: u.assignedInstructorName,
+        isGraduated: u.isGraduated,
+        graduatedAt: u.graduatedAt,
+        graduatedBy: u.graduatedBy,
         subjectExamDates: u.subjectExamDates || {},
         status: u.status || "ACTIVE",
         statusReason: u.statusReason,
@@ -264,6 +269,33 @@ export default function AtoStudentsPage() {
       ...mapped.map((s) => s.id),
       ...(nextSeatStats.allAtoStaff || []).map((st) => st.id),
     ]);
+  };
+
+  const handleGraduateAndReallocate = (student: AtoStudentSummary) => {
+    if (!seatStats.entitlements?.features.instantSeatReallocation) {
+      setPermissionRequestToast(
+        "Instant Seat Reallocation for graduated students requires Flight School Pro or Academy Enterprise."
+      );
+      setTimeout(() => setPermissionRequestToast(null), 5000);
+      return;
+    }
+    const res = UserManager.graduateStudentAndFreeSeat(student.id, activeAto);
+    if (!res.success) {
+      setPermissionRequestToast(res.error || "Unable to reallocate seat.");
+      setTimeout(() => setPermissionRequestToast(null), 5000);
+      return;
+    }
+    loadStudents();
+    setPermissionRequestToast(
+      `${student.name} marked as Graduated! 1 active student seat has been instantly freed and returned to your school pool.`
+    );
+    setTimeout(() => setPermissionRequestToast(null), 5000);
+  };
+
+  const handleAssignInstructor = (studentId: string, instructorId: string) => {
+    const inst = seatStats.allAtoStaff.find((i) => i.id === instructorId);
+    UserManager.assignInstructorToStudent(studentId, inst?.id, inst?.name);
+    loadStudents();
   };
 
   const handleAcceptSeat = (student: UserProfile) => {
@@ -1762,6 +1794,12 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                         INDEPENDENT LINK
                       </span>
                     )}
+                    {st.isGraduated && (
+                      <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/80 text-indigo-800 dark:text-cyan-300 border border-indigo-300 dark:border-indigo-700 inline-flex items-center gap-1">
+                        <GraduationCap className="w-3 h-3" />
+                        <span>GRADUATED • SEAT REALLOCATED</span>
+                      </span>
+                    )}
                     {isRevoked ? (
                       <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded bg-red-100 dark:bg-red-950/80 text-red-800 dark:text-red-300">
                         REVOKED
@@ -1845,6 +1883,28 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                           : `Set Exam Dates (${Object.values(st.subjectExamDates || {}).filter(Boolean).length}/8)`}
                       </span>
                     </button>
+
+                    {/* Pro+ Instructor Attribution Selector */}
+                    {seatStats.entitlements?.features.instructorSubjectAnalytics && seatStats.allAtoStaff.length > 0 && (
+                      <>
+                        <span className="text-slate-300 dark:text-slate-700">•</span>
+                        <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                          <span className="font-semibold">Instructor:</span>
+                          <select
+                            value={st.assignedInstructorId || ""}
+                            onChange={(e) => handleAssignInstructor(st.id, e.target.value)}
+                            className="px-2 py-0.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-semibold text-indigo-950 dark:text-white"
+                          >
+                            <option value="">Default ({activeAto.name})</option>
+                            {seatStats.allAtoStaff.map((inst) => (
+                              <option key={inst.id} value={inst.id}>
+                                {inst.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </>
+                    )}
                   </div>
 
                   {/* Study Overviews Completion Status (Clickable to inspect completed sections) */}
@@ -1901,6 +1961,29 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5">
+                  {/* Pro+ Instant Seat Reallocation for Graduated Students */}
+                  {!st.isGraduated && !st.isIndependentStudent && (
+                    seatStats.entitlements?.features.instantSeatReallocation ? (
+                      <button
+                        type="button"
+                        onClick={() => handleGraduateAndReallocate(st)}
+                        className="px-3 py-1.5 rounded-xl border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 text-indigo-800 dark:text-cyan-300 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                        title="Mark student as graduated and instantly return their seat to your active student pool"
+                      >
+                        <GraduationCap className="w-3.5 h-3.5" />
+                        <span>Graduate &amp; Free Seat</span>
+                      </button>
+                    ) : (
+                      <span
+                        className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-400 text-[11px] font-semibold inline-flex items-center gap-1"
+                        title="Upgrade to Flight School Pro or Academy Enterprise to unlock Instant Seat Reallocation for graduated students"
+                      >
+                        <Lock className="w-3 h-3 text-amber-500" />
+                        <span>Reallocate Seat (Pro)</span>
+                      </span>
+                    )
+                  )}
+
                   {/* ATO Revoke / Reinstate Controls */}
                   {isRevoked ? (
                     <button

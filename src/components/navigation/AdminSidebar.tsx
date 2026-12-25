@@ -93,7 +93,7 @@ export function AdminSidebar() {
       const unreadChatNotifs = admin?.id
         ? relevantNotifs.filter(
             (n) =>
-              !n.readByIds.includes(admin.id) &&
+              !SupportChatManager.isNotificationReadByActor(n, admin) &&
               n.type !== "SYSTEM_ISSUE_CREATED" &&
               n.type !== "SYSTEM_ISSUE_DAILY_REMINDER"
           ).length
@@ -101,7 +101,7 @@ export function AdminSidebar() {
       const unreadTicketNotifs = admin?.id
         ? relevantNotifs.filter(
             (n) =>
-              !n.readByIds.includes(admin.id) &&
+              !SupportChatManager.isNotificationReadByActor(n, admin) &&
               (n.type === "SYSTEM_ISSUE_CREATED" || n.type === "SYSTEM_ISSUE_DAILY_REMINDER")
           ).length
         : 0;

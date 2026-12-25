@@ -109,12 +109,13 @@ export async function POST(request: Request) {
         return jsonResponse({ error: "Demo profiles are disabled" }, 400);
       }
 
-      // Server-side ATO seat limit enforcement on new user creation
-      if (body.action === "create" && body.actorRole === "ATO_MANAGER" && body.actorId) {
+      // Server-side ATO seat limit & package feature enforcement
+      if ((body.action === "create" || body.action === "upsert") && body.actorRole === "ATO_MANAGER" && body.actorId) {
         const dir = await readPermanentUserDirectory({ throwOnCloudError: false });
-        const alreadyExists = dir.users.some((u) => u.id === targetUser.id);
+        const existingTarget = dir.users.find((u) => u.id === targetUser.id);
+        const alreadyExists = Boolean(existingTarget);
         const actor = dir.users.find((u) => u.id === String(body.actorId));
-        if (!alreadyExists && actor && actor.role === "ATO_MANAGER") {
+        if (actor && actor.role === "ATO_MANAGER") {
           const actorSchool = (actor.flightSchool || actor.ato_name || "").trim();
           const rawSchools = await readUniversalStore<RegisteredSchool[]>(
             SCHOOLS_STORE_KEY,
@@ -125,55 +126,76 @@ export async function POST(request: Request) {
             .map((s) => normalizeRegisteredSchool(s))
             .find((s) => s && actorSchool && isSchoolNameMatch(s.displayName, actorSchool));
 
-          const schoolTs = regSchool?.updatedAt ? Date.parse(regSchool.updatedAt) || 0 : 0;
-          const atoTs = actor.updatedAt ? Date.parse(actor.updatedAt) || 0 : 0;
-          const preferAto = atoTs > schoolTs;
+          const { getPackageEntitlements } = await import("@/lib/packageEntitlements");
+          const entitlements = getPackageEntitlements(actor, regSchool);
 
-          const studentLimit = preferAto
-            ? actor.student_seat_limit || regSchool?.studentSeatLimit || 10
-            : regSchool?.studentSeatLimit || actor.student_seat_limit || 10;
-          const atoLimit = preferAto
-            ? actor.ato_seat_limit || regSchool?.atoSeatLimit || 20
-            : regSchool?.atoSeatLimit || actor.ato_seat_limit || 20;
+          // Gate Instant Seat Reallocation (marking a student graduated to free a seat) to Flight School Pro & Academy Enterprise
+          if (targetUser.isGraduated && !existingTarget?.isGraduated && !entitlements.features.instantSeatReallocation) {
+            return jsonResponse(
+              {
+                error:
+                  "Instant Seat Reallocation for graduated students requires the Flight School Pro or Academy Enterprise package.",
+                packageRestricted: true,
+                requiredPackage: "ATO_PRO",
+              },
+              403
+            );
+          }
 
-          if (targetUser.role === "STUDENT") {
-            const currentStudents = dir.users.filter((u) => {
-              if (u.role !== "STUDENT" || u.isDemo) return false;
-              if (u.seat_request_status === "PENDING" || u.seat_request_status === "REJECTED") return false;
-              const isCreator = u.createdBy === actor.id;
-              const isSchool = Boolean(actorSchool && isSchoolNameMatch(u.flightSchool || u.ato_name, actorSchool));
-              const isAtoCode = Boolean(actor.ato_id && u.ato_id === actor.ato_id);
-              if (!isCreator && !isSchool && !isAtoCode) return false;
-              if (u.isIndependentStudent || (!u.createdBy && !u.isDemo)) {
-                return u.ato_access_status === "APPROVED";
+          if (body.action === "create" && !alreadyExists) {
+            const schoolTs = regSchool?.updatedAt ? Date.parse(regSchool.updatedAt) || 0 : 0;
+            const atoTs = actor.updatedAt ? Date.parse(actor.updatedAt) || 0 : 0;
+            const preferAto = atoTs > schoolTs;
+
+            const studentLimit = preferAto
+              ? actor.student_seat_limit || regSchool?.studentSeatLimit || entitlements.definition.defaultStudentSeats
+              : regSchool?.studentSeatLimit || actor.student_seat_limit || entitlements.definition.defaultStudentSeats;
+            const atoLimit = entitlements.unlimitedInstructors
+              ? Number.POSITIVE_INFINITY
+              : preferAto
+              ? actor.ato_seat_limit || regSchool?.atoSeatLimit || entitlements.definition.defaultInstructorSeats
+              : regSchool?.atoSeatLimit || actor.ato_seat_limit || entitlements.definition.defaultInstructorSeats;
+
+            if (targetUser.role === "STUDENT") {
+              const currentStudents = dir.users.filter((u) => {
+                if (u.role !== "STUDENT" || u.isDemo) return false;
+                if (u.isGraduated) return false; // Graduated students free their seat
+                if (u.seat_request_status === "PENDING" || u.seat_request_status === "REJECTED") return false;
+                const isCreator = u.createdBy === actor.id;
+                const isSchool = Boolean(actorSchool && isSchoolNameMatch(u.flightSchool || u.ato_name, actorSchool));
+                const isAtoCode = Boolean(actor.ato_id && u.ato_id === actor.ato_id);
+                if (!isCreator && !isSchool && !isAtoCode) return false;
+                if (u.isIndependentStudent || (!u.createdBy && !u.isDemo)) {
+                  return u.ato_access_status === "APPROVED";
+                }
+                return true;
+              });
+              if (currentStudents.length >= studentLimit) {
+                return jsonResponse(
+                  {
+                    error: `Student seat limit reached (${currentStudents.length} / ${studentLimit}). Request additional student seats from Rotorcraft Admin.`,
+                    seatLimitReached: true,
+                  },
+                  403
+                );
               }
-              return true;
-            });
-            if (currentStudents.length >= studentLimit) {
-              return jsonResponse(
-                {
-                  error: `Student seat limit reached (${currentStudents.length} / ${studentLimit}). Request additional student seats from Rotorcraft Admin.`,
-                  seatLimitReached: true,
-                },
-                403
-              );
-            }
-          } else if (targetUser.role === "ATO_MANAGER") {
-            const currentAtos = dir.users.filter((u) => {
-              if (u.role !== "ATO_MANAGER" || u.isDemo) return false;
-              const isCreator = u.createdBy === actor.id;
-              const isSchool = Boolean(actorSchool && isSchoolNameMatch(u.flightSchool || u.ato_name, actorSchool));
-              const isAtoCode = Boolean(actor.ato_id && u.ato_id === actor.ato_id);
-              return isCreator || isSchool || isAtoCode;
-            });
-            if (currentAtos.length >= atoLimit) {
-              return jsonResponse(
-                {
-                  error: `ATO / Instructor seat limit reached (${currentAtos.length} / ${atoLimit}). Request additional ATO seats from Rotorcraft Admin.`,
-                  seatLimitReached: true,
-                },
-                403
-              );
+            } else if (targetUser.role === "ATO_MANAGER" && !entitlements.unlimitedInstructors) {
+              const currentAtos = dir.users.filter((u) => {
+                if (u.role !== "ATO_MANAGER" || u.isDemo) return false;
+                const isCreator = u.createdBy === actor.id;
+                const isSchool = Boolean(actorSchool && isSchoolNameMatch(u.flightSchool || u.ato_name, actorSchool));
+                const isAtoCode = Boolean(actor.ato_id && u.ato_id === actor.ato_id);
+                return isCreator || isSchool || isAtoCode;
+              });
+              if (currentAtos.length >= atoLimit) {
+                return jsonResponse(
+                  {
+                    error: `ATO / Instructor seat limit reached (${currentAtos.length} / ${atoLimit}). Upgrade to Academy Enterprise for Unlimited Instructor Accounts or request additional seats from Rotorcraft Admin.`,
+                    seatLimitReached: true,
+                  },
+                  403
+                );
+              }
             }
           }
         }
