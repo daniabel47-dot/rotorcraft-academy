@@ -248,6 +248,8 @@ function runReminderEngine(state: SupportChatState): boolean {
         n.issueId === issue.id &&
         (n.type === "SYSTEM_ISSUE_CREATED" || n.type === "SYSTEM_ISSUE_DAILY_REMINDER")
     );
+    const alreadyViewedByDani =
+      Array.isArray(issue.viewedByAdminIds) && issue.viewedByAdminIds.includes(DANI_USER_ID);
     const alreadyAcknowledgedOrRead = issueNotifs.some(
       (n) => Array.isArray(n.readByIds) && n.readByIds.length > 0
     );
@@ -256,7 +258,7 @@ function runReminderEngine(state: SupportChatState): boolean {
         n.type === "SYSTEM_ISSUE_DAILY_REMINDER" &&
         (!Array.isArray(n.readByIds) || n.readByIds.length === 0)
     );
-    if (alreadyAcknowledgedOrRead || hasUnreadDailyReminder) {
+    if (alreadyViewedByDani || alreadyAcknowledgedOrRead || hasUnreadDailyReminder) {
       continue;
     }
 
@@ -936,6 +938,12 @@ export async function POST(request: Request) {
         );
         const resolvedChatId = linkedThread?.id || rawChatId;
 
+        const createdByDani =
+          createdByAdminId === DANI_USER_ID || createdByAdminEmail === DANI_EMAIL;
+        const initialViewedBy = Array.from(
+          new Set([createdByAdminId, ...(createdByDani ? [DANI_USER_ID] : [])].filter(Boolean))
+        );
+
         const issueId = nextIssueId(state.issues);
         const issue: SystemIssueCard = {
           id: issueId,
@@ -954,6 +962,7 @@ export async function POST(request: Request) {
           assignedToUserEmail: DANI_EMAIL,
           chatId: resolvedChatId,
           createdAt: nowIso,
+          viewedByAdminIds: initialViewedBy,
           reminderCount: 0,
         };
 
@@ -1019,7 +1028,7 @@ export async function POST(request: Request) {
           targetEmail: DANI_EMAIL,
           issueId,
           chatId: resolvedChatId,
-          readByIds: [],
+          readByIds: createdByDani ? Array.from(new Set([createdByAdminId, DANI_USER_ID])) : [],
         });
 
         // Also notify the associated user immediately that their support ticket was created
@@ -1084,6 +1093,19 @@ export async function POST(request: Request) {
         issue.statusUpdatedAt = statusIso;
         issue.statusUpdatedByName = updatedByName || DANI_NAME;
         issue.statusUpdatedByEmail = DANI_EMAIL;
+        issue.viewedByAdminIds = Array.from(
+          new Set([...(Array.isArray(issue.viewedByAdminIds) ? issue.viewedByAdminIds : []), DANI_USER_ID])
+        );
+
+        for (const n of state.notifications) {
+          if (
+            n.issueId === issueId &&
+            n.targetRole === "DANI_ONLY" &&
+            !n.readByIds.includes(DANI_USER_ID)
+          ) {
+            n.readByIds.push(DANI_USER_ID);
+          }
+        }
 
         const associatedThread = state.threads.find((t) => isIssueAssociatedWithThread(issue, t));
 
@@ -1233,6 +1255,9 @@ export async function POST(request: Request) {
         issue.resolvedByName = resolvedByName || DANI_NAME;
         issue.resolvedByEmail = DANI_EMAIL;
         issue.resolutionNote = resolutionNote || "Resolved by Dani Abel.";
+        issue.viewedByAdminIds = Array.from(
+          new Set([...(Array.isArray(issue.viewedByAdminIds) ? issue.viewedByAdminIds : []), DANI_USER_ID])
+        );
 
         // Append internal team note AND user-visible ticket resolution notice on associated support chat
         const associatedThread = state.threads.find((t) => isIssueAssociatedWithThread(issue, t));
@@ -1323,6 +1348,60 @@ export async function POST(request: Request) {
         return jsonResponse({ success: true, issue, ...state, serverTime: resolveIso });
       }
 
+      if (action === "MARK_ISSUES_VIEWED") {
+        const actorId = String(body.actorId || "").trim();
+        const actorEmail = String(body.actorEmail || body.userEmail || "").trim().toLowerCase();
+        const issueIds: string[] = Array.isArray(body.issueIds) ? body.issueIds : [];
+        let mutated = mergedFromClient;
+
+        if (actorId || actorEmail === DANI_EMAIL) {
+          const readIdsToAdd = new Set<string>();
+          if (actorId) readIdsToAdd.add(actorId);
+          if (actorId === DANI_USER_ID || actorEmail === DANI_EMAIL) {
+            readIdsToAdd.add(DANI_USER_ID);
+          }
+
+          const viewedIssueIds = new Set<string>();
+          for (const iss of state.issues) {
+            const shouldMark =
+              issueIds.length === 0 ? iss.status !== "RESOLVED" : issueIds.includes(iss.id);
+            if (!shouldMark) continue;
+            viewedIssueIds.add(iss.id);
+            if (!Array.isArray(iss.viewedByAdminIds)) iss.viewedByAdminIds = [];
+            readIdsToAdd.forEach((rid) => {
+              if (!iss.viewedByAdminIds!.includes(rid)) {
+                iss.viewedByAdminIds!.push(rid);
+                mutated = true;
+              }
+            });
+            if (iss.lastRemindedAt !== nowIso) {
+              iss.lastRemindedAt = nowIso;
+              mutated = true;
+            }
+          }
+
+          for (const n of state.notifications) {
+            if (
+              (n.type === "SYSTEM_ISSUE_CREATED" || n.type === "SYSTEM_ISSUE_DAILY_REMINDER") &&
+              (issueIds.length === 0 || (n.issueId && viewedIssueIds.has(n.issueId)))
+            ) {
+              if (!Array.isArray(n.readByIds)) n.readByIds = [];
+              readIdsToAdd.forEach((rid) => {
+                if (!n.readByIds.includes(rid)) {
+                  n.readByIds.push(rid);
+                  mutated = true;
+                }
+              });
+            }
+          }
+        }
+
+        if (mutated) {
+          await writeState(state);
+        }
+        return jsonResponse({ success: true, ...state, serverTime: nowIso });
+      }
+
       if (action === "MARK_NOTIFICATIONS_READ") {
         const actorId = String(body.actorId || "").trim();
         const actorEmail = String(body.actorEmail || body.userEmail || "").trim().toLowerCase();
@@ -1356,7 +1435,7 @@ export async function POST(request: Request) {
           }
 
           // Mark ALL notifications belonging to any acknowledged ticket as read too,
-          // and bump issue.lastRemindedAt so no previous or duplicate reminders repeat.
+          // record viewedByAdminIds, and bump issue.lastRemindedAt so no previous or duplicate reminders repeat.
           if (acknowledgedIssueIds.size > 0) {
             for (const n of state.notifications) {
               if (
@@ -1375,6 +1454,12 @@ export async function POST(request: Request) {
             }
             for (const iss of state.issues) {
               if (acknowledgedIssueIds.has(iss.id)) {
+                if (!Array.isArray(iss.viewedByAdminIds)) iss.viewedByAdminIds = [];
+                readIdsToAdd.forEach((rid) => {
+                  if (!iss.viewedByAdminIds!.includes(rid)) {
+                    iss.viewedByAdminIds!.push(rid);
+                  }
+                });
                 iss.lastRemindedAt = nowIso;
                 mutated = true;
               }

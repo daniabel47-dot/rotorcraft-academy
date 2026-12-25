@@ -188,15 +188,30 @@ function TicketManagementContent() {
     };
   }, [canViewTickets]);
 
-  // Automatically mark unread ticket notifications as read once the Super Admin opens /admin/tickets
+  // Automatically mark unviewed tickets as viewed and unread ticket notifications as read
+  // once the Super Admin opens /admin/tickets
   useEffect(() => {
     if (!canViewTickets || !activeAdmin?.id) return;
+    const unviewedIssueIds = (chatState.issues || [])
+      .filter(
+        (iss) =>
+          iss.status !== "RESOLVED" &&
+          !SupportChatManager.isIssueViewedByActor(iss, activeAdmin)
+      )
+      .map((iss) => iss.id);
+    if (unviewedIssueIds.length > 0) {
+      SupportChatManager.markIssuesViewed(activeAdmin.id, unviewedIssueIds, {
+        userEmail: activeAdmin.email,
+      }).catch(() => {});
+    }
+
     const relevant = SupportChatManager.getNotificationsForActor(chatState, activeAdmin);
     const unreadTicketIds = relevant
       .filter(
         (n) =>
           (n.type === "SYSTEM_ISSUE_CREATED" || n.type === "SYSTEM_ISSUE_DAILY_REMINDER") &&
-          !SupportChatManager.isNotificationReadByActor(n, activeAdmin)
+          !SupportChatManager.isNotificationReadByActor(n, activeAdmin) &&
+          !(n.issueId && unviewedIssueIds.includes(n.issueId))
       )
       .map((n) => n.id);
     if (unreadTicketIds.length > 0) {

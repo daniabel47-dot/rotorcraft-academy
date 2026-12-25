@@ -162,6 +162,12 @@ export function mergeThread(a: SupportChatThread, b: SupportChatThread): Support
 }
 
 function mergeIssue(a: SystemIssueCard, b: SystemIssueCard): SystemIssueCard {
+  const viewedByAdminIds = Array.from(
+    new Set([
+      ...(Array.isArray(a.viewedByAdminIds) ? a.viewedByAdminIds : []),
+      ...(Array.isArray(b.viewedByAdminIds) ? b.viewedByAdminIds : []),
+    ])
+  );
   const aStatusMs = parseTimeMs(a.statusUpdatedAt || a.resolvedAt);
   const bStatusMs = parseTimeMs(b.statusUpdatedAt || b.resolvedAt);
 
@@ -171,13 +177,24 @@ function mergeIssue(a: SystemIssueCard, b: SystemIssueCard): SystemIssueCard {
     return {
       ...secondary,
       ...primary,
+      viewedByAdminIds: viewedByAdminIds.length > 0 ? viewedByAdminIds : undefined,
       lastRemindedAt: maxIso(a.lastRemindedAt, b.lastRemindedAt),
       reminderCount: Math.max(a.reminderCount || 0, b.reminderCount || 0),
     };
   }
 
-  if (a.status === "RESOLVED" && b.status !== "RESOLVED") return a;
-  if (b.status === "RESOLVED" && a.status !== "RESOLVED") return b;
+  if (a.status === "RESOLVED" && b.status !== "RESOLVED") {
+    return {
+      ...a,
+      viewedByAdminIds: viewedByAdminIds.length > 0 ? viewedByAdminIds : undefined,
+    };
+  }
+  if (b.status === "RESOLVED" && a.status !== "RESOLVED") {
+    return {
+      ...b,
+      viewedByAdminIds: viewedByAdminIds.length > 0 ? viewedByAdminIds : undefined,
+    };
+  }
   const bNewer =
     parseTimeMs(b.statusUpdatedAt || b.resolvedAt || b.lastRemindedAt || b.createdAt) >=
     parseTimeMs(a.statusUpdatedAt || a.resolvedAt || a.lastRemindedAt || a.createdAt);
@@ -186,6 +203,7 @@ function mergeIssue(a: SystemIssueCard, b: SystemIssueCard): SystemIssueCard {
   return {
     ...secondary,
     ...primary,
+    viewedByAdminIds: viewedByAdminIds.length > 0 ? viewedByAdminIds : undefined,
     lastRemindedAt: maxIso(a.lastRemindedAt, b.lastRemindedAt),
     reminderCount: Math.max(a.reminderCount || 0, b.reminderCount || 0),
   };
@@ -292,6 +310,7 @@ export function serverNeedsHeal(
     if (!si) return true;
     if (iss.status === "RESOLVED" && si.status !== "RESOLVED") return true;
     if (parseTimeMs(iss.statusUpdatedAt) > parseTimeMs(si.statusUpdatedAt)) return true;
+    if ((iss.viewedByAdminIds?.length || 0) > (si.viewedByAdminIds?.length || 0)) return true;
   }
 
   const serverNotifs = new Map((server.notifications || []).map((n) => [n.id, n]));

@@ -448,6 +448,17 @@ export class SupportChatManager {
     });
   }
 
+  public static isIssueViewedByActor(
+    issue: SystemIssueCard,
+    actor?: Pick<UserProfile, "id" | "email"> | null
+  ): boolean {
+    if (!actor || !actor.id) return false;
+    const viewedBy = Array.isArray(issue?.viewedByAdminIds) ? issue.viewedByAdminIds : [];
+    if (viewedBy.includes(actor.id)) return true;
+    if (this.isDaniAbel(actor) && viewedBy.includes(DANI_ABEL_ID)) return true;
+    return false;
+  }
+
   public static isNotificationReadByActor(
     notif: SupportNotificationItem,
     actor?: Pick<UserProfile, "id" | "email"> | null
@@ -457,6 +468,67 @@ export class SupportChatManager {
     if (readBy.includes(actor.id)) return true;
     if (this.isDaniAbel(actor) && readBy.includes(DANI_ABEL_ID)) return true;
     return false;
+  }
+
+  public static async markIssuesViewed(
+    actorId: string,
+    issueIds: string[],
+    options?: { userEmail?: string }
+  ): Promise<SupportChatState> {
+    const readIdsToAdd = new Set<string>();
+    if (actorId) readIdsToAdd.add(actorId);
+    if (
+      actorId === DANI_ABEL_ID ||
+      (options?.userEmail || "").trim().toLowerCase() === DANI_ABEL_EMAIL
+    ) {
+      readIdsToAdd.add(DANI_ABEL_ID);
+    }
+
+    if (this.isBrowser() && readIdsToAdd.size > 0) {
+      const cached = this.getCachedState();
+      const idsSet = new Set(issueIds || []);
+      const updatedIssues = cached.issues.map((iss) => {
+        const shouldMark = idsSet.size === 0 ? iss.status !== "RESOLVED" : idsSet.has(iss.id);
+        if (!shouldMark) return iss;
+        const nextViewedBy = Array.from(
+          new Set([
+            ...(Array.isArray(iss.viewedByAdminIds) ? iss.viewedByAdminIds : []),
+            ...Array.from(readIdsToAdd),
+          ])
+        );
+        return { ...iss, viewedByAdminIds: nextViewedBy };
+      });
+      const updatedNotifs = cached.notifications.map((n) => {
+        if (
+          n.type !== "SYSTEM_ISSUE_CREATED" &&
+          n.type !== "SYSTEM_ISSUE_DAILY_REMINDER"
+        ) {
+          return n;
+        }
+        const shouldMark =
+          idsSet.size === 0 || (Boolean(n.issueId) && idsSet.has(n.issueId!));
+        if (!shouldMark) return n;
+        const nextReadBy = Array.from(
+          new Set([
+            ...(Array.isArray(n.readByIds) ? n.readByIds : []),
+            ...Array.from(readIdsToAdd),
+          ])
+        );
+        return { ...n, readByIds: nextReadBy };
+      });
+      this.setCachedState({
+        ...cached,
+        issues: updatedIssues,
+        notifications: updatedNotifs,
+      });
+    }
+
+    return this.postAction({
+      action: "MARK_ISSUES_VIEWED",
+      actorId,
+      actorEmail: options?.userEmail,
+      issueIds,
+    });
   }
 
   public static async markNotificationsRead(
@@ -502,9 +574,23 @@ export class SupportChatManager {
         );
         return { ...n, readByIds: nextReadBy };
       });
+      const updatedIssues =
+        !isUserScoped && ackIssueIds.size > 0
+          ? cached.issues.map((iss) => {
+              if (!ackIssueIds.has(iss.id)) return iss;
+              const nextViewedBy = Array.from(
+                new Set([
+                  ...(Array.isArray(iss.viewedByAdminIds) ? iss.viewedByAdminIds : []),
+                  ...Array.from(readIdsToAdd),
+                ])
+              );
+              return { ...iss, viewedByAdminIds: nextViewedBy };
+            })
+          : cached.issues;
       this.setCachedState(
         {
           ...cached,
+          issues: updatedIssues,
           notifications: updatedNotifs,
         },
         { userScoped: isUserScoped }
@@ -571,6 +657,52 @@ export class SupportChatManager {
     if (!actor || !actor.id) return 0;
     const relevant = this.getNotificationsForActor(state, actor);
     return relevant.filter((n) => !this.isNotificationReadByActor(n, actor)).length;
+  }
+
+  /**
+   * Counts ONLY brand-new tickets that have not been viewed or acted on yet by `actor`.
+   * Excludes daily reminders, resolved or status-updated tickets, tickets created by the
+   * actor themselves, and any ticket already viewed or acknowledged.
+   */
+  public static getUnviewedNewTicketsCount(
+    state: SupportChatState,
+    actor?: UserProfile | null
+  ): number {
+    if (!actor || !actor.id) return 0;
+    const actorEmail = (actor.email || "").trim().toLowerCase();
+    const actorIsDani = this.isDaniAbel(actor);
+    const relevantNotifs = this.getNotificationsForActor(state, actor);
+
+    const unreadCreatedIssueIds = new Set<string>();
+    const acknowledgedIssueIds = new Set<string>();
+
+    for (const n of relevantNotifs) {
+      if (!n.issueId) continue;
+      if (n.type !== "SYSTEM_ISSUE_CREATED" && n.type !== "SYSTEM_ISSUE_DAILY_REMINDER") {
+        continue;
+      }
+      if (this.isNotificationReadByActor(n, actor)) {
+        acknowledgedIssueIds.add(n.issueId);
+      } else if (n.type === "SYSTEM_ISSUE_CREATED") {
+        unreadCreatedIssueIds.add(n.issueId);
+      }
+    }
+
+    return (state.issues || []).filter((issue) => {
+      if (!issue || !issue.id) return false;
+      if (issue.status !== "OPEN" || issue.statusUpdatedAt || issue.resolvedAt) return false;
+      if (this.isIssueViewedByActor(issue, actor)) return false;
+
+      const creatorEmail = (issue.createdByAdminEmail || "").trim().toLowerCase();
+      const createdBySelf =
+        issue.createdByAdminId === actor.id ||
+        (Boolean(actorEmail) && creatorEmail === actorEmail) ||
+        (actorIsDani &&
+          (issue.createdByAdminId === DANI_ABEL_ID || creatorEmail === DANI_ABEL_EMAIL));
+      if (createdBySelf) return false;
+
+      return unreadCreatedIssueIds.has(issue.id) && !acknowledgedIssueIds.has(issue.id);
+    }).length;
   }
 
   public static getUnresolvedIssuesForThread(

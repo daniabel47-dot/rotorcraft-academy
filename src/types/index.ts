@@ -494,6 +494,7 @@ export interface SystemIssueCard {
   assignedToUserEmail: string;
   chatId?: string;
   createdAt: string;
+  viewedByAdminIds?: string[];
   lastRemindedAt?: string;
   reminderCount: number;
   resolvedAt?: string;

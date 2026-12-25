@@ -40,7 +40,7 @@ export function AdminSidebar() {
   const [pendingFlagsCount, setPendingFlagsCount] = useState(0);
   const [unreadChatsCount, setUnreadChatsCount] = useState(0);
   const [activeTicketsCount, setActiveTicketsCount] = useState(0);
-  const [unreadTicketNotifsCount, setUnreadTicketNotifsCount] = useState(0);
+  const [unviewedNewTicketsCount, setUnviewedNewTicketsCount] = useState(0);
   const [activeAdmin, setActiveAdmin] = useState(() => UserManager.getActiveAdminUser());
 
   useEffect(() => {
@@ -98,17 +98,11 @@ export function AdminSidebar() {
               n.type !== "SYSTEM_ISSUE_DAILY_REMINDER"
           ).length
         : 0;
-      const unreadTicketNotifs = admin?.id
-        ? relevantNotifs.filter(
-            (n) =>
-              !SupportChatManager.isNotificationReadByActor(n, admin) &&
-              (n.type === "SYSTEM_ISSUE_CREATED" || n.type === "SYSTEM_ISSUE_DAILY_REMINDER")
-          ).length
-        : 0;
+      const unviewedNewTickets = SupportChatManager.getUnviewedNewTicketsCount(st, admin);
       const openTickets = st.issues.filter((i) => i.status !== "RESOLVED").length;
 
       setUnreadChatsCount(canChat ? Math.max(unreadThreads, unreadChatNotifs) : 0);
-      setUnreadTicketNotifsCount(unreadTicketNotifs);
+      setUnviewedNewTicketsCount(unviewedNewTickets);
       setActiveTicketsCount(openTickets);
     };
     const handleStorage = (e: StorageEvent) => {
@@ -204,18 +198,18 @@ export function AdminSidebar() {
       href: "/admin/tickets",
       icon: Ticket,
       badge:
-        unreadTicketNotifsCount > 0
-          ? `${unreadTicketNotifsCount} New`
+        unviewedNewTicketsCount > 0
+          ? `${unviewedNewTicketsCount} New`
           : activeTicketsCount > 0
           ? `${activeTicketsCount} Open`
           : "Clear",
       badgeColor:
-        unreadTicketNotifsCount > 0
+        unviewedNewTicketsCount > 0
           ? "bg-rose-600 text-white font-bold animate-pulse"
           : activeTicketsCount > 0
           ? "bg-amber-500 text-indigo-950 font-bold"
           : undefined,
-      hasFlag: unreadTicketNotifsCount > 0 || (isDani && activeTicketsCount > 0),
+      hasFlag: unviewedNewTicketsCount > 0 || (isDani && activeTicketsCount > 0),
     },
     { 
       name: "Question Bank (CRUD)", 
