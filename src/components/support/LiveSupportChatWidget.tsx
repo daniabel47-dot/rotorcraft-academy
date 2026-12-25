@@ -257,7 +257,7 @@ export function LiveSupportChatWidget({ user: propUser }: LiveSupportChatWidgetP
       );
     } else if (unreadUserNotifs > 0) {
       const unreadIds = SupportChatManager.getNotificationsForActor(chatState, currentUser)
-        .filter((n) => !n.readByIds.includes(currentUser.id))
+        .filter((n) => !SupportChatManager.isNotificationReadByActor(n, currentUser))
         .map((n) => n.id);
       if (unreadIds.length > 0) {
         SupportChatManager.markNotificationsRead(currentUser.id, unreadIds, {

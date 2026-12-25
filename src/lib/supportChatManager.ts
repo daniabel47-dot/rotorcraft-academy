@@ -131,18 +131,24 @@ export class SupportChatManager {
       });
   }
 
+  private static lastUserScopeKey = "";
+
   public static async fetchState(options?: {
     force?: boolean;
     userScope?: SupportChatUserScope;
   }): Promise<SupportChatState> {
     if (options?.userScope) {
-      if (this.inFlightUserFetch) {
+      const { userId, userEmail } = options.userScope;
+      const scopeKey = `${(userId || "").trim()}|${(userEmail || "").trim().toLowerCase()}`;
+      const scopeChanged = Boolean(this.lastUserScopeKey && this.lastUserScopeKey !== scopeKey);
+      this.lastUserScopeKey = scopeKey;
+
+      if (this.inFlightUserFetch && !scopeChanged) {
         return this.inFlightUserFetch;
       }
-      if (!options.force && Date.now() - this.lastUserFetchAt < 1200) {
+      if (!options.force && !scopeChanged && Date.now() - this.lastUserFetchAt < 1200) {
         return this.getCachedState({ userScoped: true });
       }
-      const { userId, userEmail } = options.userScope;
       const req = (async () => {
         try {
           const url = `/api/support-chat?scope=user&userId=${encodeURIComponent(userId)}&userEmail=${encodeURIComponent(userEmail)}`;
@@ -156,8 +162,16 @@ export class SupportChatManager {
               notifications: Array.isArray(data?.notifications) ? data.notifications : [],
               serverTime: data?.serverTime,
             };
-            this.setCachedState(serverState, { userScoped: true });
-            return serverState;
+            const cached = scopeChanged ? null : this.getCachedState({ userScoped: true });
+            const merged = cached
+              ? mergeSupportChatStates(cached, serverState)
+              : serverState;
+            const scopedMerged: SupportChatState = {
+              ...merged,
+              issues: [],
+            };
+            this.setCachedState(scopedMerged, { userScoped: true });
+            return scopedMerged;
           }
         } catch {}
         return this.getCachedState({ userScoped: true });
@@ -288,9 +302,14 @@ export class SupportChatManager {
     };
 
     if (isUserScoped) {
+      const mergedUser = mergeSupportChatStates(this.getCachedState({ userScoped: true }), serverState);
+      const scopedMerged: SupportChatState = {
+        ...mergedUser,
+        issues: [],
+      };
       this.lastUserFetchAt = Date.now();
-      this.setCachedState(serverState, { userScoped: true });
-      return { ...data, ...serverState };
+      this.setCachedState(scopedMerged, { userScoped: true });
+      return { ...data, ...scopedMerged };
     }
 
     const merged = mergeSupportChatStates(this.getCachedState(), serverState);
@@ -448,26 +467,92 @@ export class SupportChatManager {
     });
   }
 
+  public static getActorReceiptKeys(
+    actor?: Pick<UserProfile, "id" | "email"> | null
+  ): string[] {
+    if (!actor) return [];
+    const keys = new Set<string>();
+    const cleanId = (actor.id || "").trim();
+    const cleanEmail = (actor.email || "").trim().toLowerCase();
+    if (cleanId) keys.add(cleanId);
+    if (cleanEmail) keys.add(`email:${cleanEmail}`);
+    if (this.isDaniAbel(actor)) keys.add(DANI_ABEL_ID);
+    return Array.from(keys);
+  }
+
   public static isIssueViewedByActor(
     issue: SystemIssueCard,
     actor?: Pick<UserProfile, "id" | "email"> | null
   ): boolean {
-    if (!actor || !actor.id) return false;
+    const keys = this.getActorReceiptKeys(actor);
+    if (keys.length === 0) return false;
     const viewedBy = Array.isArray(issue?.viewedByAdminIds) ? issue.viewedByAdminIds : [];
-    if (viewedBy.includes(actor.id)) return true;
-    if (this.isDaniAbel(actor) && viewedBy.includes(DANI_ABEL_ID)) return true;
-    return false;
+    return keys.some((k) => viewedBy.includes(k));
   }
 
   public static isNotificationReadByActor(
     notif: SupportNotificationItem,
     actor?: Pick<UserProfile, "id" | "email"> | null
   ): boolean {
-    if (!actor || !actor.id) return false;
+    const keys = this.getActorReceiptKeys(actor);
+    if (keys.length === 0) return false;
     const readBy = Array.isArray(notif?.readByIds) ? notif.readByIds : [];
-    if (readBy.includes(actor.id)) return true;
-    if (this.isDaniAbel(actor) && readBy.includes(DANI_ABEL_ID)) return true;
-    return false;
+    return keys.some((k) => readBy.includes(k));
+  }
+
+  public static isNotificationAlertedForActor(
+    notif: SupportNotificationItem,
+    actor?: Pick<UserProfile, "id" | "email"> | null
+  ): boolean {
+    if (this.isNotificationReadByActor(notif, actor)) return true;
+    const keys = this.getActorReceiptKeys(actor);
+    if (keys.length === 0) return false;
+    const alertedBy = Array.isArray(notif?.alertedByIds) ? notif.alertedByIds : [];
+    return keys.some((k) => alertedBy.includes(k));
+  }
+
+  public static async markNotificationsAlerted(
+    actorId: string,
+    notificationIds: string[],
+    options?: { userScoped?: boolean; userEmail?: string }
+  ): Promise<SupportChatState> {
+    const isUserScoped = Boolean(options?.userScoped);
+    const keys = this.getActorReceiptKeys({ id: actorId, email: options?.userEmail || "" });
+    const idsSet = new Set((notificationIds || []).filter(Boolean));
+    if (keys.length === 0 || idsSet.size === 0) {
+      return this.getCachedState({ userScoped: isUserScoped });
+    }
+
+    if (this.isBrowser()) {
+      const cached = this.getCachedState({ userScoped: isUserScoped });
+      let changed = false;
+      const updatedNotifs = cached.notifications.map((n) => {
+        if (!idsSet.has(n.id)) return n;
+        const existing = Array.isArray(n.alertedByIds) ? n.alertedByIds : [];
+        const nextAlertedBy = Array.from(new Set([...existing, ...keys]));
+        if (nextAlertedBy.length !== existing.length) changed = true;
+        return { ...n, alertedByIds: nextAlertedBy };
+      });
+      if (changed) {
+        this.setCachedState(
+          {
+            ...cached,
+            notifications: updatedNotifs,
+          },
+          { userScoped: isUserScoped }
+        );
+      }
+    }
+
+    return this.postAction(
+      {
+        action: "MARK_NOTIFICATIONS_ALERTED",
+        actorId,
+        actorEmail: options?.userEmail,
+        notificationIds: Array.from(idsSet),
+      },
+      { userScoped: isUserScoped }
+    );
   }
 
   public static async markIssuesViewed(
@@ -475,14 +560,9 @@ export class SupportChatManager {
     issueIds: string[],
     options?: { userEmail?: string }
   ): Promise<SupportChatState> {
-    const readIdsToAdd = new Set<string>();
-    if (actorId) readIdsToAdd.add(actorId);
-    if (
-      actorId === DANI_ABEL_ID ||
-      (options?.userEmail || "").trim().toLowerCase() === DANI_ABEL_EMAIL
-    ) {
-      readIdsToAdd.add(DANI_ABEL_ID);
-    }
+    const readIdsToAdd = new Set<string>(
+      this.getActorReceiptKeys({ id: actorId, email: options?.userEmail || "" })
+    );
 
     if (this.isBrowser() && readIdsToAdd.size > 0) {
       const cached = this.getCachedState();
@@ -514,7 +594,13 @@ export class SupportChatManager {
             ...Array.from(readIdsToAdd),
           ])
         );
-        return { ...n, readByIds: nextReadBy };
+        const nextAlertedBy = Array.from(
+          new Set([
+            ...(Array.isArray(n.alertedByIds) ? n.alertedByIds : []),
+            ...Array.from(readIdsToAdd),
+          ])
+        );
+        return { ...n, readByIds: nextReadBy, alertedByIds: nextAlertedBy };
       });
       this.setCachedState({
         ...cached,
@@ -537,14 +623,9 @@ export class SupportChatManager {
     options?: { userScoped?: boolean; userEmail?: string }
   ): Promise<SupportChatState> {
     const isUserScoped = Boolean(options?.userScoped);
-    const readIdsToAdd = new Set<string>();
-    if (actorId) readIdsToAdd.add(actorId);
-    if (
-      actorId === DANI_ABEL_ID ||
-      (options?.userEmail || "").trim().toLowerCase() === DANI_ABEL_EMAIL
-    ) {
-      readIdsToAdd.add(DANI_ABEL_ID);
-    }
+    const readIdsToAdd = new Set<string>(
+      this.getActorReceiptKeys({ id: actorId, email: options?.userEmail || "" })
+    );
 
     // Optimistically update local cache immediately so concurrent polls or immediate navigation/logout
     // never revert read receipts back to unread.
@@ -572,7 +653,13 @@ export class SupportChatManager {
         const nextReadBy = Array.from(
           new Set([...(Array.isArray(n.readByIds) ? n.readByIds : []), ...Array.from(readIdsToAdd)])
         );
-        return { ...n, readByIds: nextReadBy };
+        const nextAlertedBy = Array.from(
+          new Set([
+            ...(Array.isArray(n.alertedByIds) ? n.alertedByIds : []),
+            ...Array.from(readIdsToAdd),
+          ])
+        );
+        return { ...n, readByIds: nextReadBy, alertedByIds: nextAlertedBy };
       });
       const updatedIssues =
         !isUserScoped && ackIssueIds.size > 0

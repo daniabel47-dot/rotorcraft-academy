@@ -73,18 +73,25 @@ export class AdminNotificationManager {
         if (Array.isArray(serverList)) {
           const localList = this.getAllStored();
           const map = new Map<string, AdminNotification>();
+          let needsHeal = false;
           serverList.forEach((n) => {
             if (n && n.id && !n.id.includes("_demo") && !n.isDemo) map.set(n.id, n);
           });
           localList.forEach((n) => {
-            if (n && n.id && !map.has(n.id) && !n.id.includes("_demo") && !n.isDemo) {
+            if (!n || !n.id || n.id.includes("_demo") || n.isDemo) return;
+            const existing = map.get(n.id);
+            if (!existing) {
               map.set(n.id, n);
+              needsHeal = true;
+            } else if (n.read && !existing.read) {
+              map.set(n.id, { ...existing, read: true });
+              needsHeal = true;
             }
           });
           const merged = Array.from(map.values());
           localStorage.setItem(ADMIN_NOTIFICATIONS_STORAGE_KEY, JSON.stringify(merged));
           window.dispatchEvent(new Event("rotorcraft_admin_notifications_updated"));
-          if (merged.length > serverList.length) {
+          if (needsHeal || merged.length > serverList.length) {
             this.syncToServer(merged);
           }
           return merged;

@@ -34,7 +34,15 @@ export async function POST(request: Request) {
     if (!Array.isArray(body)) {
       return NextResponse.json({ error: "Expected notifications array" }, { status: 400 });
     }
-    const clean = sanitizeNotifications(body);
+    const existingRaw = await readUniversalStore<AdminNotification[]>(STORE_KEY, FILE_NAME, []);
+    const existingReadIds = new Set(
+      (Array.isArray(existingRaw) ? existingRaw : [])
+        .filter((n) => n && n.id && n.read)
+        .map((n) => n.id)
+    );
+    const clean = sanitizeNotifications(body).map((n) =>
+      existingReadIds.has(n.id) ? { ...n, read: true } : n
+    );
     await writeUniversalStore(STORE_KEY, FILE_NAME, clean);
     return NextResponse.json({ success: true, count: clean.length, notifications: clean });
   } catch (err) {

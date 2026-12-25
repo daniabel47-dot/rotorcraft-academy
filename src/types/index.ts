@@ -525,6 +525,7 @@ export interface SupportNotificationItem {
   chatId?: string;
   issueId?: string;
   readByIds: string[];
+  alertedByIds?: string[];
 }
 
 export interface SupportChatState {

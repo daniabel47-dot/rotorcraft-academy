@@ -118,10 +118,17 @@ export function MessageNotificationCenter() {
   );
 
   const scheduleAutoDismiss = useCallback(
-    (id: string, delayMs = POPUP_AUTO_DISMISS_MS) => {
+    (id: string, delayMs = POPUP_AUTO_DISMISS_MS, oneShotNotifId?: string) => {
       clearPopupTimer(id);
       const timer = setTimeout(() => {
         dismissPopup(id);
+        const actor = currentUserRef.current;
+        if (actor?.id && oneShotNotifId && !oneShotNotifId.startsWith("thread_")) {
+          SupportChatManager.markNotificationsRead(actor.id, [oneShotNotifId], {
+            userScoped: !SupportChatManager.canAccessLiveChat(actor),
+            userEmail: actor.email,
+          }).catch(() => {});
+        }
       }, delayMs);
       timersRef.current.set(id, timer);
     },
@@ -144,11 +151,19 @@ export function MessageNotificationCenter() {
         return;
       }
       const actor = currentUserRef.current;
-      if (actor?.id && detail.alertId && !detail.alertId.startsWith("thread_")) {
-        SupportChatManager.markNotificationsRead(actor.id, [detail.alertId], {
-          userScoped: !SupportChatManager.canAccessLiveChat(actor),
-          userEmail: actor.email,
-        }).catch(() => {});
+      if (actor?.id && detail.alertId) {
+        if (!detail.alertId.startsWith("thread_")) {
+          SupportChatManager.markNotificationsRead(actor.id, [detail.alertId], {
+            userScoped: !SupportChatManager.canAccessLiveChat(actor),
+            userEmail: actor.email,
+          }).catch(() => {});
+        } else if (detail.chatId) {
+          if (SupportChatManager.canAccessLiveChat(actor)) {
+            SupportChatManager.markOpenedByAdmin(detail.chatId, actor.id, actor.email).catch(() => {});
+          } else {
+            SupportChatManager.markOpenedByUser(detail.chatId, actor.id, actor.email).catch(() => {});
+          }
+        }
       }
       if (detail.openWidget) {
         window.dispatchEvent(new CustomEvent(OPEN_SUPPORT_WIDGET_EVENT));
@@ -216,7 +231,13 @@ export function MessageNotificationCenter() {
           ].slice(0, MAX_VISIBLE_POPUPS);
           return next;
         });
-        scheduleAutoDismiss(alert.id, POPUP_AUTO_DISMISS_MS);
+        const isOneShot =
+          !alert.isTest &&
+          (alert.type === "USER_TICKET_CREATED" ||
+            alert.type === "USER_TICKET_RESOLVED" ||
+            alert.type === "UNOPENED_24H_REMINDER" ||
+            alert.type === "SYSTEM_ISSUE_DAILY_REMINDER");
+        scheduleAutoDismiss(alert.id, POPUP_AUTO_DISMISS_MS, isOneShot ? alert.id : undefined);
       }
     },
     [scheduleAutoDismiss]
@@ -256,13 +277,24 @@ export function MessageNotificationCenter() {
       if (incoming.length === 0) return;
 
       const alertedSet = MessageNotificationEngine.getAlertedIds(actor.id);
-      const newlyArrived = incoming.filter((a) => !alertedSet.has(a.id));
+      const newlyArrived = incoming.filter((a) => !a.alreadyAlerted && !alertedSet.has(a.id));
       if (newlyArrived.length === 0) return;
 
       MessageNotificationEngine.markAlertedIds(
         actor.id,
         newlyArrived.map((a) => a.id)
       );
+
+      // Persist alerted receipts on the server so these notifications NEVER repeat on future logins or devices
+      const realNotifIds = newlyArrived
+        .map((a) => a.id)
+        .filter((id) => Boolean(id) && !id.startsWith("thread_"));
+      if (realNotifIds.length > 0) {
+        SupportChatManager.markNotificationsAlerted(actor.id, realNotifIds, {
+          userScoped: !SupportChatManager.canAccessLiveChat(actor),
+          userEmail: actor.email,
+        }).catch(() => {});
+      }
 
       // Present newest up to 3 alerts (play sound once for the highest-priority alert so it doesn't overlap)
       const toShow = newlyArrived.slice(0, MAX_VISIBLE_POPUPS);
@@ -280,7 +312,13 @@ export function MessageNotificationCenter() {
                 { alert, createdLocalMs: Date.now(), paused: false },
               ].slice(0, MAX_VISIBLE_POPUPS);
             });
-            scheduleAutoDismiss(alert.id, POPUP_AUTO_DISMISS_MS);
+            const isOneShot =
+              !alert.isTest &&
+              (alert.type === "USER_TICKET_CREATED" ||
+                alert.type === "USER_TICKET_RESOLVED" ||
+                alert.type === "UNOPENED_24H_REMINDER" ||
+                alert.type === "SYSTEM_ISSUE_DAILY_REMINDER");
+            scheduleAutoDismiss(alert.id, POPUP_AUTO_DISMISS_MS, isOneShot ? alert.id : undefined);
           }
         }
       });
@@ -589,16 +627,19 @@ export function MessageNotificationCenter() {
                   onClick={() => {
                     dismissPopup(alert.id);
                     const actor = currentUserRef.current;
-                    if (
-                      !alert.isTest &&
-                      actor?.id &&
-                      alert.id &&
-                      !alert.id.startsWith("thread_")
-                    ) {
-                      SupportChatManager.markNotificationsRead(actor.id, [alert.id], {
-                        userScoped: !SupportChatManager.canAccessLiveChat(actor),
-                        userEmail: actor.email,
-                      }).catch(() => {});
+                    if (!alert.isTest && actor?.id && alert.id) {
+                      if (!alert.id.startsWith("thread_")) {
+                        SupportChatManager.markNotificationsRead(actor.id, [alert.id], {
+                          userScoped: !SupportChatManager.canAccessLiveChat(actor),
+                          userEmail: actor.email,
+                        }).catch(() => {});
+                      } else if (alert.chatId) {
+                        if (SupportChatManager.canAccessLiveChat(actor)) {
+                          SupportChatManager.markOpenedByAdmin(alert.chatId, actor.id, actor.email).catch(() => {});
+                        } else {
+                          SupportChatManager.markOpenedByUser(alert.chatId, actor.id, actor.email).catch(() => {});
+                        }
+                      }
                     }
                   }}
                   className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer flex-shrink-0"

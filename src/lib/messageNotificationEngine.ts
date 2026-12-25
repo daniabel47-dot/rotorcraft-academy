@@ -27,6 +27,7 @@ export interface IncomingMessageAlert {
   soundVariant: AlertSoundVariant;
   accent: "cyan" | "rose" | "amber" | "purple" | "emerald";
   isTest?: boolean;
+  alreadyAlerted?: boolean;
 }
 
 export interface ActiveChatContext {
@@ -97,6 +98,18 @@ export function extractIncomingMessageAlerts(
 
   for (const notif of relevantNotifs) {
     if (!notif || !notif.id) continue;
+
+    // Track chatIds that already have a real notification (even if read or previously alerted)
+    // so dismissing a notification never causes the fallback thread loop to re-fire a duplicate pop-up.
+    if (
+      notif.chatId &&
+      (notif.type === "ADMIN_REPLY" ||
+        notif.type === "NEW_USER_MESSAGE" ||
+        notif.type === "UNOPENED_24H_REMINDER")
+    ) {
+      coveredChatIds.add(notif.chatId);
+    }
+
     const isUnread = !SupportChatManager.isNotificationReadByActor(notif, actor);
     if (!isUnread) continue;
 
@@ -161,6 +174,7 @@ export function extractIncomingMessageAlerts(
       openWidget,
       soundVariant: meta.soundVariant,
       accent: meta.accent,
+      alreadyAlerted: SupportChatManager.isNotificationAlertedForActor(notif, actor),
     });
   }
 
@@ -299,11 +313,7 @@ export class MessageNotificationEngine {
     if (!this.isBrowser()) return false;
     try {
       const raw = localStorage.getItem(PERMISSION_PROMPT_DISMISSED_KEY);
-      if (!raw) return false;
-      const dismissedAt = Number(raw);
-      if (!Number.isFinite(dismissedAt)) return false;
-      // Re-offer after 24 hours if still not granted
-      return Date.now() - dismissedAt < 24 * 60 * 60 * 1000;
+      return Boolean(raw);
     } catch {
       return false;
     }

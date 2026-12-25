@@ -44,20 +44,27 @@ export class FlaggedQuestionManager {
         if (Array.isArray(serverFlags)) {
           const localFlags = this.getAllStoredFlags();
           const map = new Map<string, FlaggedQuestionRecord>();
+          let needsHeal = false;
           serverFlags.forEach((f) => {
             if (f && f.id && !f.id.includes("_demo") && !DEMO_STUDENT_OR_ATO_IDS.has(f.flagged_by_id)) {
               map.set(f.id, f);
             }
           });
           localFlags.forEach((f) => {
-            if (f && f.id && !map.has(f.id) && !f.id.includes("_demo") && !DEMO_STUDENT_OR_ATO_IDS.has(f.flagged_by_id)) {
+            if (!f || !f.id || f.id.includes("_demo") || DEMO_STUDENT_OR_ATO_IDS.has(f.flagged_by_id)) return;
+            const existing = map.get(f.id);
+            if (!existing) {
               map.set(f.id, f);
+              needsHeal = true;
+            } else if (f.is_read_by_admin && !existing.is_read_by_admin) {
+              map.set(f.id, { ...existing, is_read_by_admin: true });
+              needsHeal = true;
             }
           });
           const merged = Array.from(map.values());
           localStorage.setItem(FLAGGED_QUESTIONS_STORAGE_KEY, JSON.stringify(merged));
           window.dispatchEvent(new Event("rotorcraft_flagged_questions_updated"));
-          if (merged.length > serverFlags.length) {
+          if (needsHeal || merged.length > serverFlags.length) {
             this.syncToServer(merged);
           }
           return merged;

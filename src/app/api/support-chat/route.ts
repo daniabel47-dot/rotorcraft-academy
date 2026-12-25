@@ -173,28 +173,51 @@ function nextIssueId(issues: SystemIssueCard[]): string {
   return `ISS-${String(maxNum + 1).padStart(5, "0")}`;
 }
 
+function buildReceiptKeys(actorId?: string, actorEmail?: string): string[] {
+  const keys = new Set<string>();
+  const cleanId = (actorId || "").trim();
+  const cleanEmail = (actorEmail || "").trim().toLowerCase();
+  if (cleanId) keys.add(cleanId);
+  if (cleanEmail) keys.add(`email:${cleanEmail}`);
+  if (cleanId === DANI_USER_ID || cleanEmail === DANI_EMAIL) {
+    keys.add(DANI_USER_ID);
+  }
+  return Array.from(keys);
+}
+
 /**
  * Evaluates and generates:
- * 1) 24-hour unopened chat message reminders (for both Support Admins and Users).
- * 2) Daily system issue reminders strictly for Dani Abel until each issue is marked RESOLVED.
+ * 1) One-time 24-hour unopened chat message reminders (for both Support Admins and Users)
+ *    that never repeat for the same latest message.
+ * 2) One-time system issue reminders strictly for Dani Abel if an open ticket has not yet
+ *    been viewed, read, or reminded.
  */
 function runReminderEngine(state: SupportChatState): boolean {
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
   let mutated = false;
 
-  // 1. 24-hour unopened chat reminders
+  // 1. One-time 24-hour unopened chat reminders (never repeat for the same message)
   for (const thread of state.threads) {
     if (thread.status !== "OPEN") continue;
     const lastMsgMs = new Date(thread.lastMessageAt).getTime();
     if (isNaN(lastMsgMs)) continue;
 
-    // Unopened by Support Admin >= 24h
+    // Unopened by Support Admin >= 24h (only once per latest unread message)
     if (thread.unreadForAdmin && nowMs - lastMsgMs >= HOURS_24_MS) {
       const lastRemMs = thread.lastAdminReminder24hAt
         ? new Date(thread.lastAdminReminder24hAt).getTime()
         : 0;
-      if (!lastRemMs || nowMs - lastRemMs >= HOURS_24_MS) {
+      const alreadyRemindedForLatest =
+        (lastRemMs > 0 && lastRemMs >= lastMsgMs) ||
+        state.notifications.some(
+          (n) =>
+            n.type === "UNOPENED_24H_REMINDER" &&
+            n.targetRole === "CHAT_ADMINS" &&
+            n.chatId === thread.id &&
+            new Date(n.createdAt).getTime() >= lastMsgMs
+        );
+      if (!alreadyRemindedForLatest) {
         const hoursWaiting = Math.max(24, Math.floor((nowMs - lastMsgMs) / 3600000));
         const notif: SupportNotificationItem = {
           id: makeId("snotif"),
@@ -212,12 +235,21 @@ function runReminderEngine(state: SupportChatState): boolean {
       }
     }
 
-    // Unopened reply by User >= 24h
+    // Unopened reply by User >= 24h (only once per latest unread reply)
     if (thread.unreadForUser && nowMs - lastMsgMs >= HOURS_24_MS) {
       const lastRemMs = thread.lastUserReminder24hAt
         ? new Date(thread.lastUserReminder24hAt).getTime()
         : 0;
-      if (!lastRemMs || nowMs - lastRemMs >= HOURS_24_MS) {
+      const alreadyRemindedForLatest =
+        (lastRemMs > 0 && lastRemMs >= lastMsgMs) ||
+        state.notifications.some(
+          (n) =>
+            n.type === "UNOPENED_24H_REMINDER" &&
+            n.targetRole === "SPECIFIC_USER" &&
+            n.chatId === thread.id &&
+            new Date(n.createdAt).getTime() >= lastMsgMs
+        );
+      if (!alreadyRemindedForLatest) {
         const notif: SupportNotificationItem = {
           id: makeId("snotif"),
           type: "UNOPENED_24H_REMINDER",
@@ -237,9 +269,8 @@ function runReminderEngine(state: SupportChatState): boolean {
     }
   }
 
-  // 2. Daily System Issue Reminders strictly for Dani Abel until RESOLVED
-  // Never repeat notifications for active tickets that have already been marked as read
-  // or already have an unread reminder queued.
+  // 2. System Issue Reminders strictly for Dani Abel — never repeat for tickets that have
+  // already been viewed, acknowledged, read, or reminded.
   for (const issue of state.issues) {
     if (issue.status === "RESOLVED") continue;
 
@@ -251,14 +282,14 @@ function runReminderEngine(state: SupportChatState): boolean {
     const alreadyViewedByDani =
       Array.isArray(issue.viewedByAdminIds) && issue.viewedByAdminIds.includes(DANI_USER_ID);
     const alreadyAcknowledgedOrRead = issueNotifs.some(
-      (n) => Array.isArray(n.readByIds) && n.readByIds.length > 0
-    );
-    const hasUnreadDailyReminder = issueNotifs.some(
       (n) =>
-        n.type === "SYSTEM_ISSUE_DAILY_REMINDER" &&
-        (!Array.isArray(n.readByIds) || n.readByIds.length === 0)
+        (Array.isArray(n.readByIds) && n.readByIds.length > 0) ||
+        (Array.isArray(n.alertedByIds) && n.alertedByIds.length > 0)
     );
-    if (alreadyViewedByDani || alreadyAcknowledgedOrRead || hasUnreadDailyReminder) {
+    const alreadyHasDailyReminder =
+      (issue.reminderCount || 0) > 0 ||
+      issueNotifs.some((n) => n.type === "SYSTEM_ISSUE_DAILY_REMINDER");
+    if (alreadyViewedByDani || alreadyAcknowledgedOrRead || alreadyHasDailyReminder) {
       continue;
     }
 
@@ -698,14 +729,20 @@ export async function POST(request: Request) {
           thread.lastUserReminder24hAt = undefined;
           mutated = true;
           const threadEmailLower = (thread.userEmail || "").trim().toLowerCase();
+          const userReceiptKeys = buildReceiptKeys(userId, body.userEmail || threadEmailLower);
           for (const n of state.notifications) {
             const matchesUserTarget =
               n.targetRole === "SPECIFIC_USER" &&
               (n.chatId === thread.id ||
                 (userId && n.targetUserId === userId) ||
                 (threadEmailLower && n.targetEmail?.toLowerCase() === threadEmailLower));
-            if (matchesUserTarget && userId && !n.readByIds.includes(userId)) {
-              n.readByIds.push(userId);
+            if (matchesUserTarget && userReceiptKeys.length > 0) {
+              if (!Array.isArray(n.readByIds)) n.readByIds = [];
+              if (!Array.isArray(n.alertedByIds)) n.alertedByIds = [];
+              for (const k of userReceiptKeys) {
+                if (!n.readByIds.includes(k)) n.readByIds.push(k);
+                if (!n.alertedByIds.includes(k)) n.alertedByIds.push(k);
+              }
             }
           }
         }
@@ -739,14 +776,20 @@ export async function POST(request: Request) {
           thread.lastOpenedByAdminAt = openIso;
           thread.lastAdminReminder24hAt = undefined;
           mutated = true;
+          const adminReceiptKeys = buildReceiptKeys(adminId, adminEmail);
           for (const n of state.notifications) {
             const matchesAdminTarget =
               n.targetRole === "CHAT_ADMINS" ||
               (n.targetRole === "SPECIFIC_ADMIN" &&
                 (n.targetUserId === adminId ||
                   (adminEmail && n.targetEmail?.toLowerCase() === adminEmail)));
-            if (n.chatId === thread.id && matchesAdminTarget && adminId && !n.readByIds.includes(adminId)) {
-              n.readByIds.push(adminId);
+            if (n.chatId === thread.id && matchesAdminTarget && adminReceiptKeys.length > 0) {
+              if (!Array.isArray(n.readByIds)) n.readByIds = [];
+              if (!Array.isArray(n.alertedByIds)) n.alertedByIds = [];
+              for (const k of adminReceiptKeys) {
+                if (!n.readByIds.includes(k)) n.readByIds.push(k);
+                if (!n.alertedByIds.includes(k)) n.alertedByIds.push(k);
+              }
             }
           }
         }
@@ -1354,13 +1397,8 @@ export async function POST(request: Request) {
         const issueIds: string[] = Array.isArray(body.issueIds) ? body.issueIds : [];
         let mutated = mergedFromClient;
 
-        if (actorId || actorEmail === DANI_EMAIL) {
-          const readIdsToAdd = new Set<string>();
-          if (actorId) readIdsToAdd.add(actorId);
-          if (actorId === DANI_USER_ID || actorEmail === DANI_EMAIL) {
-            readIdsToAdd.add(DANI_USER_ID);
-          }
-
+        const readIdsToAdd = buildReceiptKeys(actorId, actorEmail);
+        if (readIdsToAdd.length > 0) {
           const viewedIssueIds = new Set<string>();
           for (const iss of state.issues) {
             const shouldMark =
@@ -1386,9 +1424,14 @@ export async function POST(request: Request) {
               (issueIds.length === 0 || (n.issueId && viewedIssueIds.has(n.issueId)))
             ) {
               if (!Array.isArray(n.readByIds)) n.readByIds = [];
+              if (!Array.isArray(n.alertedByIds)) n.alertedByIds = [];
               readIdsToAdd.forEach((rid) => {
                 if (!n.readByIds.includes(rid)) {
                   n.readByIds.push(rid);
+                  mutated = true;
+                }
+                if (!n.alertedByIds!.includes(rid)) {
+                  n.alertedByIds!.push(rid);
                   mutated = true;
                 }
               });
@@ -1402,26 +1445,55 @@ export async function POST(request: Request) {
         return jsonResponse({ success: true, ...state, serverTime: nowIso });
       }
 
+      if (action === "MARK_NOTIFICATIONS_ALERTED") {
+        const actorId = String(body.actorId || "").trim();
+        const actorEmail = String(body.actorEmail || body.userEmail || "").trim().toLowerCase();
+        const ids: string[] = Array.isArray(body.notificationIds) ? body.notificationIds : [];
+        let mutated = mergedFromClient;
+        const receiptKeys = buildReceiptKeys(actorId, actorEmail);
+        if (receiptKeys.length > 0 && ids.length > 0) {
+          for (const n of state.notifications) {
+            if (ids.includes(n.id)) {
+              if (!Array.isArray(n.alertedByIds)) n.alertedByIds = [];
+              receiptKeys.forEach((rid) => {
+                if (!n.alertedByIds!.includes(rid)) {
+                  n.alertedByIds!.push(rid);
+                  mutated = true;
+                }
+              });
+            }
+          }
+        }
+        if (mutated) {
+          await writeState(state);
+        }
+        if (body?.scope === "user") {
+          const sanitized = sanitizeStateForUser(state, actorId, actorEmail || undefined);
+          return jsonResponse({ success: true, ...sanitized, serverTime: nowIso });
+        }
+        return jsonResponse({ success: true, ...state, serverTime: nowIso });
+      }
+
       if (action === "MARK_NOTIFICATIONS_READ") {
         const actorId = String(body.actorId || "").trim();
         const actorEmail = String(body.actorEmail || body.userEmail || "").trim().toLowerCase();
         const ids: string[] = Array.isArray(body.notificationIds) ? body.notificationIds : [];
         let mutated = mergedFromClient;
-        if (actorId || actorEmail === DANI_EMAIL) {
-          const readIdsToAdd = new Set<string>();
-          if (actorId) readIdsToAdd.add(actorId);
-          if (actorId === DANI_USER_ID || actorEmail === DANI_EMAIL) {
-            readIdsToAdd.add(DANI_USER_ID);
-          }
-
+        const readIdsToAdd = buildReceiptKeys(actorId, actorEmail);
+        if (readIdsToAdd.length > 0) {
           const acknowledgedIssueIds = new Set<string>();
 
           for (const n of state.notifications) {
             if (ids.length === 0 || ids.includes(n.id)) {
               if (!Array.isArray(n.readByIds)) n.readByIds = [];
+              if (!Array.isArray(n.alertedByIds)) n.alertedByIds = [];
               readIdsToAdd.forEach((rid) => {
                 if (!n.readByIds.includes(rid)) {
                   n.readByIds.push(rid);
+                  mutated = true;
+                }
+                if (!n.alertedByIds!.includes(rid)) {
+                  n.alertedByIds!.push(rid);
                   mutated = true;
                 }
               });
@@ -1444,9 +1516,14 @@ export async function POST(request: Request) {
                 (n.type === "SYSTEM_ISSUE_CREATED" || n.type === "SYSTEM_ISSUE_DAILY_REMINDER")
               ) {
                 if (!Array.isArray(n.readByIds)) n.readByIds = [];
+                if (!Array.isArray(n.alertedByIds)) n.alertedByIds = [];
                 readIdsToAdd.forEach((rid) => {
                   if (!n.readByIds.includes(rid)) {
                     n.readByIds.push(rid);
+                    mutated = true;
+                  }
+                  if (!n.alertedByIds!.includes(rid)) {
+                    n.alertedByIds!.push(rid);
                     mutated = true;
                   }
                 });

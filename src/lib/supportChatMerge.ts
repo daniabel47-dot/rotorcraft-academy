@@ -216,10 +216,17 @@ function mergeNotification(
   const readByIds = Array.from(
     new Set([...(Array.isArray(a.readByIds) ? a.readByIds : []), ...(Array.isArray(b.readByIds) ? b.readByIds : [])])
   );
+  const alertedByIds = Array.from(
+    new Set([
+      ...(Array.isArray(a.alertedByIds) ? a.alertedByIds : []),
+      ...(Array.isArray(b.alertedByIds) ? b.alertedByIds : []),
+    ])
+  );
   return {
     ...a,
     ...b,
     readByIds,
+    alertedByIds: alertedByIds.length > 0 ? alertedByIds : undefined,
   };
 }
 
@@ -318,6 +325,7 @@ export function serverNeedsHeal(
     const sn = serverNotifs.get(n.id);
     if (!sn) return true;
     if ((n.readByIds?.length || 0) > (sn.readByIds?.length || 0)) return true;
+    if ((n.alertedByIds?.length || 0) > (sn.alertedByIds?.length || 0)) return true;
   }
 
   return false;
