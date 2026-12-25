@@ -313,8 +313,6 @@ export interface UserProfile {
   companyTitle?: string;
   cfiLicenseNumber?: string;
   assignedSubjects?: SubjectCode[]; // PPL(H) subjects assigned to this cadet (defaults to all 8 if undefined)
-  assignedInstructorId?: string; // Supervising CFI / instructor within the school (for Pro Instructor Analytics)
-  assignedInstructorName?: string;
   isGraduated?: boolean; // True when graduated via Pro+ Instant Seat Reallocation (frees active student seat)
   graduatedAt?: string;
   graduatedBy?: string;
@@ -378,8 +376,6 @@ export interface AtoStudentSummary {
   readiness_status: 'NOT_STARTED' | 'NOT_READY' | 'APPROACHING' | 'EXAM_READY';
   subject_scores: Record<string, number>;
   assignedSubjects?: SubjectCode[];
-  assignedInstructorId?: string;
-  assignedInstructorName?: string;
   isGraduated?: boolean;
   graduatedAt?: string;
   graduatedBy?: string;

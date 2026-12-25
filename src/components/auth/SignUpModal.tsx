@@ -131,7 +131,6 @@ const AVAILABLE_PLANS: PlanDefinition[] = [
     features: [
       "Everything in Student Cohort",
       "Custom Flight School Branding on Certificates",
-      "Instructor Performance Analytics by Subject",
       "Priority Customer & Syllabus Support",
       "Instant Seat Reallocation for Graduated Students",
       "Creates Super Admin + Associated ATO Portal",

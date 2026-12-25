@@ -17,7 +17,6 @@ export interface PackageFeatureSet {
 
   // Flight School Pro
   customCertificateBranding: boolean;
-  instructorSubjectAnalytics: boolean;
   priorityCustomerSyllabusSupport: boolean;
   instantSeatReallocation: boolean;
 
@@ -74,7 +73,6 @@ export const PACKAGE_DEFINITIONS: Record<PackageTier, PackageDefinition> = {
       directRagTutor: true,
       cohortAveragePassTracking: false,
       customCertificateBranding: false,
-      instructorSubjectAnalytics: false,
       priorityCustomerSyllabusSupport: false,
       instantSeatReallocation: false,
       unlimitedInstructorAccounts: false,
@@ -103,7 +101,6 @@ export const PACKAGE_DEFINITIONS: Record<PackageTier, PackageDefinition> = {
       directRagTutor: true,
       cohortAveragePassTracking: false,
       customCertificateBranding: false,
-      instructorSubjectAnalytics: false,
       priorityCustomerSyllabusSupport: false,
       instantSeatReallocation: false,
       unlimitedInstructorAccounts: false,
@@ -132,7 +129,6 @@ export const PACKAGE_DEFINITIONS: Record<PackageTier, PackageDefinition> = {
       directRagTutor: true,
       cohortAveragePassTracking: true,
       customCertificateBranding: false,
-      instructorSubjectAnalytics: false,
       priorityCustomerSyllabusSupport: false,
       instantSeatReallocation: false,
       unlimitedInstructorAccounts: false,
@@ -161,7 +157,6 @@ export const PACKAGE_DEFINITIONS: Record<PackageTier, PackageDefinition> = {
       directRagTutor: true,
       cohortAveragePassTracking: true,
       customCertificateBranding: true,
-      instructorSubjectAnalytics: true,
       priorityCustomerSyllabusSupport: true,
       instantSeatReallocation: true,
       unlimitedInstructorAccounts: false,
@@ -190,7 +185,6 @@ export const PACKAGE_DEFINITIONS: Record<PackageTier, PackageDefinition> = {
       directRagTutor: true,
       cohortAveragePassTracking: true,
       customCertificateBranding: true,
-      instructorSubjectAnalytics: true,
       priorityCustomerSyllabusSupport: true,
       instantSeatReallocation: true,
       unlimitedInstructorAccounts: true,
@@ -219,7 +213,6 @@ export const PACKAGE_DEFINITIONS: Record<PackageTier, PackageDefinition> = {
       directRagTutor: true,
       cohortAveragePassTracking: true,
       customCertificateBranding: true,
-      instructorSubjectAnalytics: true,
       priorityCustomerSyllabusSupport: true,
       instantSeatReallocation: true,
       unlimitedInstructorAccounts: true,

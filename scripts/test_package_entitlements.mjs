@@ -28,7 +28,6 @@ assert.ok(cohortBlock.includes("automatedReadinessPdf: true"), "Cohort Pass must
 assert.ok(cohortBlock.includes("directRagTutor: true"), "Cohort Pass must include Direct RAG Ground Tutor");
 assert.ok(cohortBlock.includes("cohortAveragePassTracking: true"), "Cohort Pass must include Cohort Average Pass Tracking");
 assert.ok(cohortBlock.includes("customCertificateBranding: false"), "Cohort Pass must lock Custom Certificate Branding");
-assert.ok(cohortBlock.includes("instructorSubjectAnalytics: false"), "Cohort Pass must lock Instructor Analytics");
 assert.ok(cohortBlock.includes("priorityCustomerSyllabusSupport: false"), "Cohort Pass must lock Priority Support");
 assert.ok(cohortBlock.includes("instantSeatReallocation: false"), "Cohort Pass must lock Instant Seat Reallocation");
 assert.ok(cohortBlock.includes("unlimitedInstructorAccounts: false"), "Cohort Pass must lock Unlimited Instructors");
@@ -44,7 +43,6 @@ const proBlock = entitlementsSrc.slice(
 assert.ok(proBlock.includes("defaultStudentSeats: 25"), "Flight School Pro must default to 25 student seats");
 assert.ok(proBlock.includes('supportPriority: "PRIORITY"'), "Flight School Pro must have PRIORITY support");
 assert.ok(proBlock.includes("customCertificateBranding: true"), "Pro must unlock Custom Certificate Branding");
-assert.ok(proBlock.includes("instructorSubjectAnalytics: true"), "Pro must unlock Instructor Analytics");
 assert.ok(proBlock.includes("priorityCustomerSyllabusSupport: true"), "Pro must unlock Priority Support");
 assert.ok(proBlock.includes("instantSeatReallocation: true"), "Pro must unlock Instant Seat Reallocation");
 assert.ok(proBlock.includes("unlimitedInstructorAccounts: false"), "Pro must lock Unlimited Instructors");
@@ -71,7 +69,6 @@ assert.ok(entBlock.includes("quarterlyCaaBriefings: true"), "Enterprise must unl
 const requiredFiles = [
   "src/components/ato/PackageLockedPanel.tsx",
   "src/components/ato/CertificateBrandingPanel.tsx",
-  "src/app/ato/analytics/page.tsx",
   "src/app/ato/enterprise/page.tsx",
   "src/app/api/ato/question-bank/route.ts",
   "src/app/api/ato/fms/route.ts",

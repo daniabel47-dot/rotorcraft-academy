@@ -1349,17 +1349,6 @@ export class UserManager {
     return { success: true, user: updated };
   }
 
-  public static assignInstructorToStudent(
-    studentId: string,
-    instructorId?: string,
-    instructorName?: string
-  ): UserProfile | null {
-    return this.updateUser(studentId, {
-      assignedInstructorId: instructorId || undefined,
-      assignedInstructorName: instructorName || undefined,
-    });
-  }
-
   public static requestSeatIncrease(atoId: string, requestedStudentSeats: number, requestedAtoSeats: number, reason: string): UserProfile | null {
     const users = this.getAllStoredUsers();
     const idx = users.findIndex((u) => u.id === atoId);

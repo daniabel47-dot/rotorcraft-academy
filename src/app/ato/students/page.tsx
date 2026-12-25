@@ -247,8 +247,6 @@ export default function AtoStudentsPage() {
         readiness_status: !hasStarted ? "NOT_STARTED" : (u.readiness_status || computedReadiness),
         subject_scores: subjectScoresMap,
         assignedSubjects: u.assignedSubjects && u.assignedSubjects.length > 0 ? u.assignedSubjects : ALL_PPLH_SUBJECTS.map((s) => s.code),
-        assignedInstructorId: u.assignedInstructorId,
-        assignedInstructorName: u.assignedInstructorName,
         isGraduated: u.isGraduated,
         graduatedAt: u.graduatedAt,
         graduatedBy: u.graduatedBy,
@@ -290,12 +288,6 @@ export default function AtoStudentsPage() {
       `${student.name} marked as Graduated! 1 active student seat has been instantly freed and returned to your school pool.`
     );
     setTimeout(() => setPermissionRequestToast(null), 5000);
-  };
-
-  const handleAssignInstructor = (studentId: string, instructorId: string) => {
-    const inst = seatStats.allAtoStaff.find((i) => i.id === instructorId);
-    UserManager.assignInstructorToStudent(studentId, inst?.id, inst?.name);
-    loadStudents();
   };
 
   const handleAcceptSeat = (student: UserProfile) => {
@@ -1883,28 +1875,6 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                           : `Set Exam Dates (${Object.values(st.subjectExamDates || {}).filter(Boolean).length}/8)`}
                       </span>
                     </button>
-
-                    {/* Pro+ Instructor Attribution Selector */}
-                    {seatStats.entitlements?.features.instructorSubjectAnalytics && seatStats.allAtoStaff.length > 0 && (
-                      <>
-                        <span className="text-slate-300 dark:text-slate-700">•</span>
-                        <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
-                          <span className="font-semibold">Instructor:</span>
-                          <select
-                            value={st.assignedInstructorId || ""}
-                            onChange={(e) => handleAssignInstructor(st.id, e.target.value)}
-                            className="px-2 py-0.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-semibold text-indigo-950 dark:text-white"
-                          >
-                            <option value="">Default ({activeAto.name})</option>
-                            {seatStats.allAtoStaff.map((inst) => (
-                              <option key={inst.id} value={inst.id}>
-                                {inst.name}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      </>
-                    )}
                   </div>
 
                   {/* Study Overviews Completion Status (Clickable to inspect completed sections) */}

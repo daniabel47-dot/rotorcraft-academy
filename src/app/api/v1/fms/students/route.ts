@@ -116,8 +116,6 @@ export async function GET(request: Request) {
       isGraduated: Boolean(s.isGraduated),
       graduatedAt: s.graduatedAt,
       readinessStatus: s.readiness_status || "NOT_STARTED",
-      assignedInstructorId: s.assignedInstructorId,
-      assignedInstructorName: s.assignedInstructorName,
       assignedSubjects: s.assignedSubjects || [],
       accessExpiresAt: s.access_expires_at,
     })),

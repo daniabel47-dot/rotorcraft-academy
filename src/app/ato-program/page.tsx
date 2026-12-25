@@ -132,7 +132,6 @@ export default function AtoProgramPage() {
       features: [
         "Everything in Student Cohort",
         "Custom Flight School Branding on Certificates",
-        "Instructor Performance Analytics by Subject",
         "Priority Customer & Syllabus Support",
         "Instant Seat Reallocation for Graduated Students",
       ],

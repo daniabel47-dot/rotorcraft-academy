@@ -1550,7 +1550,7 @@ export default function AdminSchoolsPage() {
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500 disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     <option value="ATO_COHORT">Student Cohort Pass — 10 Student Seats (R 14,500)</option>
-                    <option value="ATO_PRO">Flight School Pro — 25 Student Seats, Branding, Analytics, Priority Support, Seat Reallocation (R 32,500)</option>
+                    <option value="ATO_PRO">Flight School Pro — 25 Student Seats, Branding, Priority Support, Seat Reallocation (R 32,500)</option>
                     <option value="ATO_ENTERPRISE">Academy Enterprise — 50+ Student Seats, Unlimited Instructors, Question Bank Ingestion, FMS API, Briefings</option>
                   </select>
                 </div>

@@ -18,7 +18,6 @@ import {
   LogOut,
   Sparkles,
   Lock,
-  BarChart3,
   Crown
 } from "lucide-react";
 
@@ -106,13 +105,6 @@ export function AtoSidebar() {
     { name: "Overview", href: "/ato/dashboard", icon: Building2 },
     { name: "Student Roster", href: "/ato/students", icon: Users, badge: `${activeStudentCount} Active` },
     { name: "SACAA Sign-off Reports", href: "/ato/reports", icon: FileCheck, badge: "PDF" },
-    {
-      name: "Instructor Analytics",
-      href: "/ato/analytics",
-      icon: BarChart3,
-      badge: "Pro",
-      locked: !hasPro,
-    },
     {
       name: "Enterprise Suite",
       href: "/ato/enterprise",
