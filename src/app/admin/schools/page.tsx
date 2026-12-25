@@ -21,6 +21,7 @@ import {
   getPackageDefinition,
   normalizeSchoolPackageTier,
 } from "@/lib/packageEntitlements";
+import { SupportChatManager } from "@/lib/supportChatManager";
 import { ModalPortal } from "@/components/ui/ModalPortal";
 import {
   Building2,
@@ -181,9 +182,56 @@ export default function AdminSchoolsPage() {
   const [showAssignExistingPanel, setShowAssignExistingPanel] = useState(false);
   const [assignSearch, setAssignSearch] = useState("");
 
+  const isDaniSuperAdmin = SupportChatManager.isDaniAbel(activeAdmin);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 4500);
+  };
+
+  const handleQuickChangeSchoolPackage = async (
+    school: RegisteredSchool,
+    nextTier: SchoolPackageTier
+  ) => {
+    if (!isDaniSuperAdmin) {
+      showToast("Only Super Admin (Dani Abel) can change a flight school's package tier.");
+      return;
+    }
+    const defaults = getDefaultSeatsForSchoolTier(nextTier);
+    const res = await SchoolManager.updateSchool(school.id, {
+      packageTier: nextTier,
+      studentSeatLimit: defaults.studentSeatLimit,
+      atoSeatLimit: defaults.atoSeatLimit,
+    });
+    if (res.error || !res.school) {
+      showToast(res.error || "Failed to update school package tier.");
+      return;
+    }
+
+    // Sync upgraded/changed package tier and seat limits across all school users
+    const schoolUsers = SchoolManager.getUsersForSchool(school, users).all;
+    for (const u of schoolUsers) {
+      const userPatch: Partial<UserProfile> = {
+        ...(!u.isIndependentStudent
+          ? {
+              packageTier: nextTier,
+              active_pass_type: nextTier,
+            }
+          : {}),
+      };
+      if (u.role === "ATO_MANAGER") {
+        userPatch.student_seat_limit = res.school.studentSeatLimit;
+        userPatch.ato_seat_limit = res.school.atoSeatLimit;
+      }
+      if (Object.keys(userPatch).length > 0) {
+        UserManager.updateUser(u.id, userPatch, activeAdmin);
+      }
+    }
+
+    loadLocal();
+    showToast(
+      `Updated "${res.school.displayName}" to ${getPackageDefinition(nextTier).name} (${res.school.studentSeatLimit} student seats) and synced ${schoolUsers.length} user${schoolUsers.length === 1 ? "" : "s"}.`
+    );
   };
 
   const loadLocal = () => {
@@ -1139,6 +1187,23 @@ export default function AdminSchoolsPage() {
                           : tier === "ATO_PRO"
                           ? "bg-cyan-100 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 border-cyan-300 dark:border-cyan-800"
                           : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700";
+                      if (isDaniSuperAdmin) {
+                        return (
+                          <select
+                            aria-label={`Change package tier for ${school.name}`}
+                            title="Super Admin (Dani Abel): Change or upgrade this flight school's active package"
+                            value={tier}
+                            onChange={(e) =>
+                              handleQuickChangeSchoolPackage(school, e.target.value as SchoolPackageTier)
+                            }
+                            className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border uppercase cursor-pointer focus:outline-none focus:ring-2 focus:ring-cyan-500 ${cls}`}
+                          >
+                            <option value="ATO_COHORT">Cohort Pass (10 Seats)</option>
+                            <option value="ATO_PRO">Flight School Pro (25 Seats)</option>
+                            <option value="ATO_ENTERPRISE">Academy Enterprise (50+ / Unlim. ATO)</option>
+                          </select>
+                        );
+                      }
                       return (
                         <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border uppercase ${cls}`}>
                           {def.badgeText}
@@ -1464,9 +1529,13 @@ export default function AdminSchoolsPage() {
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Active Flight School Package Tier
+                    Active Flight School Package Tier{" "}
+                    <span className="text-[10px] font-mono text-cyan-600 dark:text-cyan-400">
+                      (Super Admin: Dani Abel)
+                    </span>
                   </label>
                   <select
+                    disabled={!isDaniSuperAdmin}
                     value={schoolForm.packageTier}
                     onChange={(e) => {
                       const nextTier = e.target.value as SchoolPackageTier;
@@ -1478,7 +1547,7 @@ export default function AdminSchoolsPage() {
                         atoSeatLimit: defaults.atoSeatLimit,
                       });
                     }}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500 disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     <option value="ATO_COHORT">Student Cohort Pass — 10 Student Seats (R 14,500)</option>
                     <option value="ATO_PRO">Flight School Pro — 25 Student Seats, Branding, Analytics, Priority Support, Seat Reallocation (R 32,500)</option>

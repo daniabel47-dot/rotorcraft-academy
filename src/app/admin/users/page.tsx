@@ -4,7 +4,14 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { UserManager } from "@/lib/userManager";
 import { SchoolManager, SCHOOLS_UPDATED_EVENT } from "@/lib/schoolManager";
-import { UserProfile, UserAccessStatus, UserRole, SubjectCode, RegisteredSchool } from "@/types";
+import { SupportChatManager } from "@/lib/supportChatManager";
+import {
+  getDefaultSeatsForSchoolTier,
+  getPackageDefinition,
+  isSchoolPackageTier,
+  resolveUserPackageTier,
+} from "@/lib/packageEntitlements";
+import { UserProfile, UserAccessStatus, UserRole, SubjectCode, RegisteredSchool, PackageTier, SchoolPackageTier } from "@/types";
 import { ModalPortal } from "@/components/ui/ModalPortal";
 import { StudentPerformanceDossierModal } from "@/components/dossier/StudentPerformanceDossierModal";
 import { AddUsersPermissionRequestsBanner } from "@/components/ato/AddUsersPermissionRequestsBanner";
@@ -170,6 +177,76 @@ export default function AdminUsersPage() {
   // Active Admin Persona & Permission Tracking (STRICT: must be explicitly true)
   const [activeAdmin, setActiveAdmin] = useState<UserProfile>(() => UserManager.getActiveAdminUser());
   const canAdminAdd = UserManager.canUserAddUsers(activeAdmin);
+  const isDaniSuperAdmin = SupportChatManager.isDaniAbel(activeAdmin);
+
+  const passTypeToPackageTier = (passType?: string, role?: UserRole): PackageTier => {
+    if (role === "ADMIN" || passType === "ADMIN") return "ADMIN";
+    const upper = String(passType || "").trim().toUpperCase();
+    if (upper === "ATO_ENTERPRISE") return "ATO_ENTERPRISE";
+    if (upper === "ATO_PRO") return "ATO_PRO";
+    if (upper === "ATO_COHORT" || upper === "ATO_BUNDLE") return "ATO_COHORT";
+    if (upper === "12_MONTH" || upper === "PERPETUAL" || upper === "FULL_ACCESS") return "STUDENT_12M";
+    return "STUDENT_6M";
+  };
+
+  const handleQuickChangeUserPackage = async (user: UserProfile, nextTier: PackageTier) => {
+    if (!isDaniSuperAdmin) {
+      showToast("Only Super Admin (Dani Abel) can change a user's package level.");
+      return;
+    }
+    const nextPassType =
+      nextTier === "STUDENT_6M"
+        ? "6_MONTH"
+        : nextTier === "STUDENT_12M"
+        ? "12_MONTH"
+        : nextTier;
+
+    const patch: Partial<UserProfile> = {
+      packageTier: nextTier,
+      active_pass_type: nextPassType,
+    };
+
+    if (user.role === "ATO_MANAGER" && isSchoolPackageTier(nextTier)) {
+      const defaults = getDefaultSeatsForSchoolTier(nextTier);
+      patch.student_seat_limit = defaults.studentSeatLimit;
+      patch.ato_seat_limit = defaults.atoSeatLimit;
+    }
+
+    UserManager.updateUser(user.id, patch, activeAdmin);
+
+    // If upgrading an ATO Manager's package, also sync their registered school & school users
+    if (user.role === "ATO_MANAGER" && isSchoolPackageTier(nextTier)) {
+      const schoolName = (user.flightSchool || user.ato_name || "").trim();
+      const matchedSchool = schoolName ? SchoolManager.findSchoolByName(schoolName) : undefined;
+      if (matchedSchool) {
+        const defaults = getDefaultSeatsForSchoolTier(nextTier);
+        await SchoolManager.updateSchool(matchedSchool.id, {
+          packageTier: nextTier,
+          studentSeatLimit: defaults.studentSeatLimit,
+          atoSeatLimit: defaults.atoSeatLimit,
+        });
+        const allStored = UserManager.getAllStoredUsers();
+        const roster = SchoolManager.getUsersForSchool(matchedSchool, allStored).all;
+        for (const member of roster) {
+          if (member.id === user.id || member.isIndependentStudent) continue;
+          const memberPatch: Partial<UserProfile> = {
+            packageTier: nextTier,
+            active_pass_type: nextTier,
+          };
+          if (member.role === "ATO_MANAGER") {
+            memberPatch.student_seat_limit = defaults.studentSeatLimit;
+            memberPatch.ato_seat_limit = defaults.atoSeatLimit;
+          }
+          UserManager.updateUser(member.id, memberPatch, activeAdmin);
+        }
+      }
+    }
+
+    loadUsers();
+    showToast(
+      `Updated ${user.name}'s package level to ${getPackageDefinition(nextTier).name}.`
+    );
+  };
 
   // Pending Account Extension Requests (Users with revoked/expired access requesting admin extension)
   const [extensionRequests, setExtensionRequests] = useState<UserProfile[]>([]);
@@ -510,10 +587,12 @@ export default function AdminUsersPage() {
               ? Boolean(editingUser.canAccessLiveChat)
               : UserManager.canAccessLiveChat(editingUser as UserProfile)
             : false;
+        const resolvedPackageTier = passTypeToPackageTier(editingUser.active_pass_type, editingUser.role);
         UserManager.updateUser(editingUser.id, {
           ...editingUser,
           name: cleanName,
           email: cleanEmail,
+          packageTier: resolvedPackageTier,
           ...(updatedPassword ? { password: updatedPassword, initialPassword: updatedPassword } : {}),
           canAddUsers: editingUser.role === "STUDENT" ? false : editingUser.canAddUsers,
           canAccessLiveChat: resolvedAdminLiveChat,
@@ -1369,13 +1448,62 @@ export default function AdminUsersPage() {
 
                       {/* Pass & Validity */}
                       <td className="py-4 px-4 font-mono">
-                        <div className="font-bold text-slate-800 dark:text-slate-200 text-xs">
-                          {user.active_pass_type?.replace("_", " ") || "Full Pass"}
-                        </div>
-                        <div className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-0.5 flex items-center gap-1 font-bold">
-                          <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-                          <span>Active Until Revoked</span>
-                        </div>
+                        {(() => {
+                          const matchedSchool =
+                            user.flightSchool || user.ato_name
+                              ? SchoolManager.findSchoolByName(user.flightSchool || user.ato_name || "")
+                              : undefined;
+                          const resolvedTier = resolveUserPackageTier(user, matchedSchool);
+                          const def = getPackageDefinition(resolvedTier);
+
+                          if (isDaniSuperAdmin && user.role !== "ADMIN") {
+                            return (
+                              <div className="space-y-1">
+                                <select
+                                  aria-label={`Change package level for ${user.name}`}
+                                  title="Super Admin (Dani Abel): Upgrade or change this user's package level"
+                                  value={resolvedTier}
+                                  onChange={(e) =>
+                                    handleQuickChangeUserPackage(user, e.target.value as PackageTier)
+                                  }
+                                  className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-[11px] font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-cyan-500 max-w-[175px]"
+                                >
+                                  {user.role === "STUDENT" ? (
+                                    <>
+                                      <option value="STUDENT_6M">6-Month Student Pass</option>
+                                      <option value="STUDENT_12M">12-Month Extended Pass</option>
+                                      <option value="ATO_COHORT">School: Cohort Pass</option>
+                                      <option value="ATO_PRO">School: Flight School Pro</option>
+                                      <option value="ATO_ENTERPRISE">School: Enterprise</option>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <option value="ATO_COHORT">Cohort Pass (10 Seats)</option>
+                                      <option value="ATO_PRO">Flight School Pro (25 Seats)</option>
+                                      <option value="ATO_ENTERPRISE">Academy Enterprise (50+)</option>
+                                    </>
+                                  )}
+                                </select>
+                                <div className="text-[10px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-bold">
+                                  <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+                                  <span>Active Until Revoked</span>
+                                </div>
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <>
+                              <div className="font-bold text-slate-800 dark:text-slate-200 text-xs">
+                                {def.shortLabel}
+                              </div>
+                              <div className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-0.5 flex items-center gap-1 font-bold">
+                                <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+                                <span>Active Until Revoked</span>
+                              </div>
+                            </>
+                          );
+                        })()}
                       </td>
 
                       {/* Activity (Last Online) & Study Overviews Completion */}
@@ -2047,13 +2175,30 @@ export default function AdminUsersPage() {
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Pass Type <span className="text-rose-500">*</span>
+                    Package / Pass Level <span className="text-rose-500">*</span>
                   </label>
                   <select
                     required
+                    disabled={!isDaniSuperAdmin}
                     value={editingUser.active_pass_type || "6_MONTH"}
-                    onChange={(e) => setEditingUser({ ...editingUser, active_pass_type: e.target.value as any })}
-                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs font-semibold cursor-pointer"
+                    onChange={(e) => {
+                      const nextPass = e.target.value;
+                      const nextTier = passTypeToPackageTier(nextPass, editingUser.role);
+                      const seatPatch =
+                        editingUser.role === "ATO_MANAGER" && isSchoolPackageTier(nextTier)
+                          ? {
+                              student_seat_limit: getDefaultSeatsForSchoolTier(nextTier).studentSeatLimit,
+                              ato_seat_limit: getDefaultSeatsForSchoolTier(nextTier).atoSeatLimit,
+                            }
+                          : {};
+                      setEditingUser({
+                        ...editingUser,
+                        active_pass_type: nextPass as any,
+                        packageTier: nextTier,
+                        ...seatPatch,
+                      });
+                    }}
+                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs font-semibold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     <option value="6_MONTH">6-Month Student Pass</option>
                     <option value="12_MONTH">12-Month Extended Student Pass</option>
