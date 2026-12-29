@@ -1,6 +1,12 @@
 // Telemetry & Test Performance Persistence Store (LocalStorage + Server Synchronization)
 import { MandatorySubjectCode, SubTopicPerformance, SubjectCode, TestSession } from "@/types";
 import { MANDATORY_SUBJECT_CODES, isMandatorySubjectCode } from "./data/subjects";
+import {
+  ActivitySecondsMap,
+  ActivityTimeCategory,
+  PlatformTimeBreakdown,
+  computePlatformTimeBreakdown,
+} from "./userActivity";
 
 const STORAGE_KEYS = {
   SUBTOPIC_PERF: "rotorcraft_subtopic_performance",
@@ -9,6 +15,7 @@ const STORAGE_KEYS = {
   STUDY_HOURS: "rotorcraft_total_study_hours",
   QUESTION_HISTORY: "rotorcraft_question_history",
   OVERVIEW_STUDY_SECONDS: "rotorcraft_overview_study_seconds",
+  ACTIVITY_SECONDS: "rotorcraft_activity_seconds",
 };
 
 export interface QuestionAttemptRecord {
@@ -468,6 +475,32 @@ export class TelemetryManager {
           localHadExtra = true;
         }
 
+        // Sync categorized platform activity seconds (overview, practice, mock, rag, other)
+        const localAct = this.getActivitySecondsMap(uid);
+        const serverActRaw =
+          data.activitySeconds && typeof data.activitySeconds === "object"
+            ? (data.activitySeconds as Partial<ActivitySecondsMap>)
+            : null;
+        if (serverActRaw) {
+          const mergedAct: ActivitySecondsMap = { ...localAct };
+          const cats: ActivityTimeCategory[] = ["overview", "practice", "mock", "rag", "other"];
+          for (const cat of cats) {
+            const sVal = Math.max(0, Math.round(Number(serverActRaw[cat]) || 0));
+            const lVal = Math.max(0, Math.round(Number(localAct[cat]) || 0));
+            if (sVal >= lVal) {
+              mergedAct[cat] = sVal;
+            } else if (lVal > sVal) {
+              localHadExtra = true;
+            }
+          }
+          localStorage.setItem(
+            this.getUserKey(STORAGE_KEYS.ACTIVITY_SECONDS, uid),
+            JSON.stringify(mergedAct)
+          );
+        } else if (Object.values(localAct).some((v) => v > 0)) {
+          localHadExtra = true;
+        }
+
         // Sync Study Overview section completion checklists between server and localStorage
         const safeUid = uid.replace(/[^a-zA-Z0-9_-]/g, "_");
         const serverCompletedMap =
@@ -534,6 +567,7 @@ export class TelemetryManager {
               botInteractionCount: this.getBotInteractionCount(uid),
               totalStudyHours: parseFloat(localStorage.getItem(hoursKey) || "0") || 0,
               overviewStudySeconds: this.getOverviewStudySecondsMap(uid),
+              activitySeconds: this.getActivitySecondsMap(uid),
             }),
           }).catch(() => {});
         }
@@ -541,6 +575,159 @@ export class TelemetryManager {
         window.dispatchEvent(new Event("rotorcraft_telemetry_updated"));
       }
     } catch {}
+  }
+
+  /**
+   * Read-only hydration for Admin and ATO portals inspecting another user's telemetry.
+   * Pulls authoritative server telemetry into local cache without ever posting back.
+   */
+  public static async hydrateFromServerReadOnly(userId: string): Promise<boolean> {
+    if (!this.isBrowser() || !userId) return false;
+    try {
+      const res = await fetch(`/api/telemetry?userId=${encodeURIComponent(userId)}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) return false;
+      const data = await res.json();
+      if (!data || typeof data !== "object") return false;
+
+      if (Array.isArray(data.sessions)) {
+        const sorted = [...data.sessions].sort(
+          (a: TestSession, b: TestSession) =>
+            new Date(b.started_at || 0).getTime() - new Date(a.started_at || 0).getTime()
+        );
+        localStorage.setItem(this.getUserKey(STORAGE_KEYS.TEST_SESSIONS, userId), JSON.stringify(sorted));
+      }
+      if (data.subjectScores && typeof data.subjectScores === "object") {
+        localStorage.setItem(
+          this.getUserKey(STORAGE_KEYS.SUBJECT_SCORES, userId),
+          JSON.stringify(data.subjectScores)
+        );
+      }
+      if (data.subTopicPerformance && typeof data.subTopicPerformance === "object") {
+        localStorage.setItem(
+          this.getUserKey(STORAGE_KEYS.SUBTOPIC_PERF, userId),
+          JSON.stringify(data.subTopicPerformance)
+        );
+      }
+      if (data.questionHistory && typeof data.questionHistory === "object") {
+        localStorage.setItem(
+          this.getUserKey(STORAGE_KEYS.QUESTION_HISTORY, userId),
+          JSON.stringify(data.questionHistory)
+        );
+      }
+      if (typeof data.botInteractionCount === "number") {
+        localStorage.setItem(`rotorcraft_bot_queries_${userId}`, String(data.botInteractionCount));
+      }
+      if (typeof data.totalStudyHours === "number" && !Number.isNaN(data.totalStudyHours)) {
+        localStorage.setItem(
+          this.getUserKey(STORAGE_KEYS.STUDY_HOURS, userId),
+          data.totalStudyHours.toFixed(2)
+        );
+      }
+      if (data.overviewStudySeconds && typeof data.overviewStudySeconds === "object") {
+        localStorage.setItem(
+          this.getUserKey(STORAGE_KEYS.OVERVIEW_STUDY_SECONDS, userId),
+          JSON.stringify(data.overviewStudySeconds)
+        );
+      }
+      if (data.activitySeconds && typeof data.activitySeconds === "object") {
+        localStorage.setItem(
+          this.getUserKey(STORAGE_KEYS.ACTIVITY_SECONDS, userId),
+          JSON.stringify({
+            overview: Math.max(0, Math.round(Number(data.activitySeconds.overview) || 0)),
+            practice: Math.max(0, Math.round(Number(data.activitySeconds.practice) || 0)),
+            mock: Math.max(0, Math.round(Number(data.activitySeconds.mock) || 0)),
+            rag: Math.max(0, Math.round(Number(data.activitySeconds.rag) || 0)),
+            other: Math.max(0, Math.round(Number(data.activitySeconds.other) || 0)),
+          })
+        );
+      }
+
+      window.dispatchEvent(new Event("rotorcraft_telemetry_updated"));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // --- Categorized Active Platform Time Tracking (Overview, Practice, Mock, RAG, Other) ---
+  public static getActivitySecondsMap(userId?: string): ActivitySecondsMap {
+    const empty: ActivitySecondsMap = { overview: 0, practice: 0, mock: 0, rag: 0, other: 0 };
+    const uid = userId || this.getActiveUserId();
+    if (!this.isBrowser() || !uid) return empty;
+    try {
+      const raw = localStorage.getItem(this.getUserKey(STORAGE_KEYS.ACTIVITY_SECONDS, uid));
+      if (!raw) return empty;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return empty;
+      return {
+        overview: Math.max(0, Math.round(Number(parsed.overview) || 0)),
+        practice: Math.max(0, Math.round(Number(parsed.practice) || 0)),
+        mock: Math.max(0, Math.round(Number(parsed.mock) || 0)),
+        rag: Math.max(0, Math.round(Number(parsed.rag) || 0)),
+        other: Math.max(0, Math.round(Number(parsed.other) || 0)),
+      };
+    } catch {
+      return empty;
+    }
+  }
+
+  /**
+   * Logs active visible time spent in a platform category (overview, practice, mock, rag, other).
+   * NEVER touches exam scores or question mastery metrics.
+   */
+  public static recordActivityTime(
+    category: ActivityTimeCategory,
+    secondsSpent: number,
+    userId?: string
+  ): void {
+    if (!this.isBrowser()) return;
+    const uid = userId || this.getActiveUserId();
+    if (!uid || !category) return;
+    const clampedSeconds = Math.round(Number(secondsSpent) || 0);
+    if (clampedSeconds <= 0 || clampedSeconds > 3600) return;
+
+    try {
+      const map = this.getActivitySecondsMap(uid);
+      map[category] = (map[category] || 0) + clampedSeconds;
+      localStorage.setItem(
+        this.getUserKey(STORAGE_KEYS.ACTIVITY_SECONDS, uid),
+        JSON.stringify(map)
+      );
+
+      fetch("/api/telemetry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        keepalive: true,
+        body: JSON.stringify({
+          userId: uid,
+          activitySeconds: map,
+          activitySecondsDelta: { [category]: clampedSeconds },
+        }),
+      }).catch(() => {});
+
+      window.dispatchEvent(new Event("rotorcraft_telemetry_updated"));
+    } catch (err) {
+      console.error("Failed to record activity time:", err);
+    }
+  }
+
+  public static getPlatformTimeBreakdown(userId?: string): PlatformTimeBreakdown {
+    const uid = userId || this.getActiveUserId();
+    if (!this.isBrowser() || !uid) {
+      return computePlatformTimeBreakdown(null);
+    }
+    const hoursKey = this.getUserKey(STORAGE_KEYS.STUDY_HOURS, uid);
+    const totalStudyHours = parseFloat(localStorage.getItem(hoursKey) || "0") || 0;
+    return computePlatformTimeBreakdown({
+      sessions: this.getTestSessions(uid),
+      overviewStudySeconds: this.getOverviewStudySecondsMap(uid),
+      activitySeconds: this.getActivitySecondsMap(uid),
+      botInteractionCount: this.getBotInteractionCount(uid),
+      totalStudyHours,
+    });
   }
 
   // --- Study Overview & Interactive Module Study Time (Counts toward Study Time, NEVER affects Scores) ---
@@ -603,6 +790,16 @@ export class TelemetryManager {
         JSON.stringify(map)
       );
 
+      const actMap = this.getActivitySecondsMap(uid);
+      actMap.overview = Math.max(
+        (actMap.overview || 0) + clampedSeconds,
+        Object.values(map).reduce((acc, s) => acc + (Number(s) || 0), 0)
+      );
+      localStorage.setItem(
+        this.getUserKey(STORAGE_KEYS.ACTIVITY_SECONDS, uid),
+        JSON.stringify(actMap)
+      );
+
       fetch("/api/telemetry", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -611,6 +808,8 @@ export class TelemetryManager {
         body: JSON.stringify({
           userId: uid,
           overviewStudySeconds: map,
+          activitySeconds: actMap,
+          activitySecondsDelta: { overview: clampedSeconds },
         }),
       }).catch(() => {});
 
@@ -620,7 +819,7 @@ export class TelemetryManager {
     }
   }
 
-  public static getActualStudyDurationForSubject(subjectCode: SubjectCode, userId?: string): number {
+  public static getActualStudySecondsForSubject(subjectCode: SubjectCode, userId?: string): number {
     const uid = userId || this.getActiveUserId();
     const sessions = this.getTestSessions(uid).filter((s) => s.subject_code === subjectCode);
     let totalSeconds = this.getOverviewStudySecondsForSubject(subjectCode, uid);
@@ -638,30 +837,23 @@ export class TelemetryManager {
         totalSeconds += 1200;
       }
     }
+    return Math.max(0, Math.round(totalSeconds));
+  }
+
+  public static getActualStudyDurationForSubject(subjectCode: SubjectCode, userId?: string): number {
+    const totalSeconds = this.getActualStudySecondsForSubject(subjectCode, userId);
     if (totalSeconds <= 0) return 0;
     return parseFloat((totalSeconds / 3600).toFixed(1));
   }
 
+  public static getTotalActualStudySeconds(userId?: string): number {
+    return this.getPlatformTimeBreakdown(userId).totalSeconds;
+  }
+
   public static getTotalActualStudyHours(userId?: string): number {
-    const uid = userId || this.getActiveUserId();
-    const sessions = this.getTestSessions(uid);
-    let totalSeconds = this.getTotalOverviewStudySeconds(uid);
-    for (const s of sessions) {
-      if (s.completed_at && s.started_at) {
-        const diff = (new Date(s.completed_at).getTime() - new Date(s.started_at).getTime()) / 1000;
-        if (diff > 0 && diff < 86400) {
-          totalSeconds += diff;
-          continue;
-        }
-      }
-      if (s.answers && s.answers.length > 0) {
-        totalSeconds += s.answers.reduce((acc, a) => acc + (a.time_spent_seconds || 0), 0);
-      } else {
-        totalSeconds += 1200;
-      }
-    }
+    const totalSeconds = this.getTotalActualStudySeconds(userId);
     if (totalSeconds <= 0) return 0;
-    return parseFloat((totalSeconds / 3600).toFixed(1));
+    return parseFloat((totalSeconds / 3600).toFixed(2));
   }
 
   public static getOverallAverage(userId?: string): number {

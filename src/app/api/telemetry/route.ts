@@ -31,6 +31,15 @@ interface StoredTelemetryPayload {
   totalStudyHours?: number;
   /** Active study seconds spent in Subject Study Overviews & interactive modules (counts toward study time, NEVER affects scores) */
   overviewStudySeconds?: Record<string, number>;
+  /** Active platform time seconds broken down by category (overview, practice, mock, rag, other) */
+  activitySeconds?: {
+    overview?: number;
+    practice?: number;
+    mock?: number;
+    rag?: number;
+    other?: number;
+  };
+  activityUpdatedAt?: string;
   /** Completed / reviewed Study Overview section IDs per subject code (synced for Superadmin visibility & cross-device persistence) */
   overviewCompletedSections?: Record<string, string[]>;
   overviewUpdatedAt?: string;
@@ -218,6 +227,43 @@ export async function POST(request: Request) {
         }
       }
       existingData.overviewStudySeconds = mergedOverview;
+      existingData.activityUpdatedAt = new Date().toISOString();
+    }
+
+    // Merge active platform time per category (overview, practice, mock, rag, other)
+    const validActivityCategories = ["overview", "practice", "mock", "rag", "other"] as const;
+    if (
+      (body.activitySeconds && typeof body.activitySeconds === "object") ||
+      (body.activitySecondsDelta && typeof body.activitySecondsDelta === "object")
+    ) {
+      const mergedAct: Record<string, number> = {
+        overview: Math.max(0, Math.round(Number(existingData.activitySeconds?.overview) || 0)),
+        practice: Math.max(0, Math.round(Number(existingData.activitySeconds?.practice) || 0)),
+        mock: Math.max(0, Math.round(Number(existingData.activitySeconds?.mock) || 0)),
+        rag: Math.max(0, Math.round(Number(existingData.activitySeconds?.rag) || 0)),
+        other: Math.max(0, Math.round(Number(existingData.activitySeconds?.other) || 0)),
+      };
+
+      if (body.activitySecondsDelta && typeof body.activitySecondsDelta === "object") {
+        for (const cat of validActivityCategories) {
+          const delta = Math.round(Number((body.activitySecondsDelta as Record<string, unknown>)[cat]) || 0);
+          if (delta > 0 && delta <= 3600) {
+            mergedAct[cat] = (mergedAct[cat] || 0) + delta;
+          }
+        }
+      }
+
+      if (body.activitySeconds && typeof body.activitySeconds === "object") {
+        for (const cat of validActivityCategories) {
+          const incoming = Math.round(Number((body.activitySeconds as Record<string, unknown>)[cat]) || 0);
+          if (Number.isFinite(incoming) && incoming > 0) {
+            mergedAct[cat] = Math.max(mergedAct[cat] || 0, incoming);
+          }
+        }
+      }
+
+      existingData.activitySeconds = mergedAct;
+      existingData.activityUpdatedAt = new Date().toISOString();
     }
 
     // Persist Study Overview section completion checklists per subject (for cross-device sync & Superadmin tracking)

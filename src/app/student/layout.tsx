@@ -16,6 +16,7 @@ import { ContactAtoModal } from "@/components/student/ContactAtoModal";
 import { UserProfile } from "@/types";
 import { RevokedAccessLockout } from "@/components/auth/RevokedAccessLockout";
 import { SingleDeviceSessionGuard } from "@/components/auth/SingleDeviceSessionGuard";
+import { PlatformActivityTracker } from "@/components/analytics/PlatformActivityTracker";
 import { NewUserTour } from "@/components/tour/NewUserTour";
 import { LiveSupportChatWidget } from "@/components/support/LiveSupportChatWidget";
 import { MessageNotificationCenter } from "@/components/support/MessageNotificationCenter";
@@ -329,6 +330,9 @@ export default function StudentLayout({
 
       {/* Single-Device Sign-In Enforcement */}
       <SingleDeviceSessionGuard />
+
+      {/* Active Platform & Category Time Tracker (Overview, Practice, Mock, RAG, Portal) */}
+      <PlatformActivityTracker userId={profile?.id} />
     </div>
   );
 }

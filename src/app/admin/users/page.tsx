@@ -14,12 +14,14 @@ import {
 import { UserProfile, UserAccessStatus, UserRole, SubjectCode, RegisteredSchool, PackageTier, SchoolPackageTier } from "@/types";
 import { ModalPortal } from "@/components/ui/ModalPortal";
 import { StudentPerformanceDossierModal } from "@/components/dossier/StudentPerformanceDossierModal";
+import { PlatformTimeBreakdownModal } from "@/components/analytics/PlatformTimeBreakdownModal";
 import { AddUsersPermissionRequestsBanner } from "@/components/ato/AddUsersPermissionRequestsBanner";
 import {
   OverviewSectionMeta,
   UserActivitySummary,
   formatRelativeOnlineTime,
 } from "@/lib/userActivity";
+import { formatStudyDuration } from "@/lib/utils";
 import { 
   Users, 
   UserPlus, 
@@ -145,6 +147,8 @@ export default function AdminUsersPage() {
 
   // Student Performance Dossier Modal State
   const [dossierStudent, setDossierStudent] = useState<UserProfile | null>(null);
+  // Platform Time Breakdown Modal State (Click on Total Platform Time)
+  const [timeBreakdownUser, setTimeBreakdownUser] = useState<UserProfile | null>(null);
 
   // Notification Toast State
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -306,6 +310,7 @@ export default function AdminUsersPage() {
       setActiveAdmin(UserManager.getActiveAdminUser());
     });
     fetchUserActivity();
+    const activityInterval = setInterval(fetchUserActivity, 45_000);
     SchoolManager.fetchSchoolsFromServer().then((list) => {
       setRegisteredSchools(list);
     });
@@ -321,6 +326,7 @@ export default function AdminUsersPage() {
     window.addEventListener("rotorcraft_admin_notifications_updated", handleUpdate);
     window.addEventListener(SCHOOLS_UPDATED_EVENT, handleSchoolsUpdate);
     return () => {
+      clearInterval(activityInterval);
       window.removeEventListener("rotorcraft_users_updated", handleUpdate);
       window.removeEventListener("rotorcraft_profile_updated", handleUpdate);
       window.removeEventListener("rotorcraft_admin_notifications_updated", handleUpdate);
@@ -1544,6 +1550,16 @@ export default function AdminUsersPage() {
                                 </span>
                               </div>
 
+                              <button
+                                type="button"
+                                onClick={() => setTimeBreakdownUser(user)}
+                                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100 hover:bg-cyan-50 dark:bg-slate-800/80 dark:hover:bg-cyan-950/60 border border-slate-200 hover:border-cyan-300 dark:border-slate-700 dark:hover:border-cyan-700 text-[10px] font-mono font-bold text-slate-700 hover:text-cyan-700 dark:text-slate-200 dark:hover:text-cyan-300 transition-colors cursor-pointer"
+                                title="Click to inspect detailed platform time breakdown (Overview, Practice, Mock, RAG)"
+                              >
+                                <Clock className="w-3 h-3 text-cyan-600 dark:text-cyan-400 flex-shrink-0" />
+                                <span>{formatStudyDuration(act?.timeBreakdown?.totalSeconds || 0)}</span>
+                              </button>
+
                               {user.role === "STUDENT" && ov ? (
                                 <button
                                   type="button"
@@ -2602,6 +2618,16 @@ export default function AdminUsersPage() {
         onClose={() => setDossierStudent(null)}
         activityInfo={dossierStudent ? activityByUserId[dossierStudent.id] || null : null}
         sectionsBySubject={sectionsBySubject}
+      />
+
+      {/* PLATFORM TIME BREAKDOWN MODAL (Click on Total Platform Time) */}
+      <PlatformTimeBreakdownModal
+        isOpen={!!timeBreakdownUser}
+        onClose={() => setTimeBreakdownUser(null)}
+        userName={timeBreakdownUser?.name || "User"}
+        userEmail={timeBreakdownUser?.email}
+        userRole={timeBreakdownUser?.role}
+        activityInfo={timeBreakdownUser ? activityByUserId[timeBreakdownUser.id] || null : null}
       />
     </div>
   );

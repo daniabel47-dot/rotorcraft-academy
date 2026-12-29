@@ -22,10 +22,11 @@ import {
   BookOpen,
   ChevronRight
 } from "lucide-react";
-import { formatScoreBg } from "@/lib/utils";
+import { formatScoreBg, formatStudyDuration } from "@/lib/utils";
 import { TelemetryManager } from "@/lib/telemetry";
 import { AdminNotificationManager, AdminNotification } from "@/lib/adminNotifications";
 import { StudentPerformanceDossierModal } from "@/components/dossier/StudentPerformanceDossierModal";
+import { PlatformTimeBreakdownModal } from "@/components/analytics/PlatformTimeBreakdownModal";
 import { AtoSubjectReportModal } from "@/components/ato/AtoSubjectReportModal";
 import { AddUsersPermissionRequestsBanner } from "@/components/ato/AddUsersPermissionRequestsBanner";
 import { SUBJECTS } from "@/lib/data/subjects";
@@ -41,36 +42,137 @@ export default function AtoDashboardPage() {
   const [activeAto, setActiveAto] = React.useState(() => UserManager.getActiveAtoUser());
   const [seatStats, setSeatStats] = React.useState(() => UserManager.getAtoSeatStats());
   const [dossierStudent, setDossierStudent] = React.useState<any | null>(null);
+  const [timeBreakdownStudent, setTimeBreakdownStudent] = React.useState<AtoStudentSummary | null>(null);
   const [selectedSubjectCode, setSelectedSubjectCode] = React.useState<SubjectCode | null>(null);
   const [showAllSubjects, setShowAllSubjects] = React.useState(false);
   const [pendingRequests, setPendingRequests] = React.useState<AdminNotification[]>([]);
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
   const [activityByUserId, setActivityByUserId] = React.useState<Record<string, UserActivitySummary>>({});
+  const activityRef = React.useRef<Record<string, UserActivitySummary>>({});
   const [sectionsBySubject, setSectionsBySubject] = React.useState<Record<string, OverviewSectionMeta[]>>({});
   const [isRefreshingActivity, setIsRefreshingActivity] = React.useState(false);
   const canAddStudents = UserManager.canUserAddUsers(activeAto);
 
-  const fetchCohortActivity = React.useCallback(async (userIds: string[]) => {
-    const cleanIds = Array.from(new Set(userIds.filter(Boolean)));
-    if (cleanIds.length === 0) return;
-    try {
-      const res = await fetch(
-        `/api/admin/user-activity?userIds=${encodeURIComponent(cleanIds.join(","))}`,
-        { cache: "no-store" }
-      );
-      if (res.ok) {
-        const data = await res.json();
-        if (data?.activityByUserId && typeof data.activityByUserId === "object") {
-          setActivityByUserId(data.activityByUserId);
+  const buildMappedStudents = React.useCallback(
+    (ato: ReturnType<typeof UserManager.getActiveAtoUser>, actMap: Record<string, UserActivitySummary>): AtoStudentSummary[] => {
+      const cadetUsers = UserManager.getStudentsForAto(ato);
+
+      return cadetUsers.map((u) => {
+        const expiry = u.access_expires_at ? new Date(u.access_expires_at).getTime() : 0;
+        const diff = expiry - Date.now();
+        const daysRemaining = diff <= 0 ? 0 : Math.ceil(diff / (1000 * 60 * 60 * 24));
+
+        const serverAct = actMap[u.id];
+        const serverTel = serverAct?.telemetrySummary;
+        const serverTimeSecs = serverAct?.timeBreakdown?.totalSeconds || 0;
+
+        const telScores = TelemetryManager.getSubjectScores(u.id);
+        const telSessions = TelemetryManager.getTestSessions(u.id);
+        const localAnswered = Object.values(telScores).reduce((acc, s) => acc + (s.totalAnswered || 0), 0);
+        const localHasTests = telSessions.length > 0 || localAnswered > 0;
+        const serverHasTests = Boolean(serverTel && (serverTel.totalSessions > 0 || serverTel.totalAnswered > 0));
+        const localTimeSecs = TelemetryManager.getTotalActualStudySeconds(u.id);
+        const totalStudySeconds = Math.max(serverTimeSecs, localTimeSecs);
+
+        // Only genuine demo seed accounts retain initial mock scores if they have no real tests yet
+        const isDemoSeed = UserManager.isDemoUser(u) && MOCK_ATO_STUDENTS.some((s) => s.id === u.id);
+        const demoSummary = isDemoSeed ? MOCK_ATO_STUDENTS.find((s) => s.id === u.id) : undefined;
+
+        let overallScore = 0;
+        let completedMocks = 0;
+        let totalStudyHours =
+          totalStudySeconds > 0 ? parseFloat((totalStudySeconds / 3600).toFixed(2)) : 0;
+        let subjectScoresMap: Record<string, number> = {
+          POF_H: 0, ATG_H: 0, FPP_H: 0, ALW_H: 0, MET_H: 0, HP_H: 0, NAV_H: 0, COM_H: 0,
+        };
+
+        if (serverHasTests && (!localHasTests || (serverTel!.totalAnswered >= localAnswered && serverTel!.totalSessions >= telSessions.length))) {
+          overallScore = serverTel!.overallScore;
+          completedMocks = serverTel!.completedMocks;
+          Object.entries(serverTel!.subjectScores || {}).forEach(([code, data]) => {
+            subjectScoresMap[code] = data.score;
+          });
+        } else if (localHasTests) {
+          overallScore = TelemetryManager.getOverallAverage(u.id);
+          completedMocks = telSessions.filter((s) => s.mode === "MOCK").length;
+          Object.entries(telScores).forEach(([code, data]) => {
+            subjectScoresMap[code] = data.score;
+          });
+        } else if (isDemoSeed && demoSummary) {
+          overallScore = demoSummary.overallScore;
+          completedMocks = demoSummary.completedMocks;
+          if (totalStudyHours <= 0) totalStudyHours = demoSummary.totalStudyHours;
+          subjectScoresMap = demoSummary.subject_scores;
         }
-        if (data?.sectionsBySubject && typeof data.sectionsBySubject === "object") {
-          setSectionsBySubject(data.sectionsBySubject);
+
+        const hasStarted =
+          Boolean(serverTel?.hasStarted) ||
+          totalStudySeconds > 0 ||
+          TelemetryManager.hasStudentStarted({
+            id: u.id,
+            overallScore,
+            completedMocks,
+            totalStudyHours,
+            subject_scores: subjectScoresMap,
+          });
+
+        const computedReadiness: 'NOT_STARTED' | 'NOT_READY' | 'APPROACHING' | 'EXAM_READY' =
+          !hasStarted
+            ? "NOT_STARTED"
+            : overallScore >= 75
+            ? "EXAM_READY"
+            : "APPROACHING";
+
+        return {
+          id: u.id,
+          name: u.name,
+          email: u.email,
+          password: u.password || u.initialPassword,
+          enrolledDate: u.createdAt ? u.createdAt.split("T")[0] : "2026-11-13",
+          daysRemaining,
+          overallScore,
+          completedMocks,
+          totalStudyHours,
+          readiness_status: !hasStarted ? "NOT_STARTED" : (u.readiness_status || computedReadiness),
+          subject_scores: subjectScoresMap,
+          assignedSubjects: u.assignedSubjects && u.assignedSubjects.length > 0 ? u.assignedSubjects : [],
+          status: u.status || "ACTIVE",
+          statusReason: u.statusReason,
+          flightSchool: u.flightSchool || u.ato_name,
+          ato_id: u.ato_id,
+        };
+      });
+    },
+    []
+  );
+
+  const fetchCohortActivity = React.useCallback(
+    async (userIds: string[]) => {
+      const cleanIds = Array.from(new Set(userIds.filter(Boolean)));
+      if (cleanIds.length === 0) return;
+      try {
+        const res = await fetch(
+          `/api/admin/user-activity?userIds=${encodeURIComponent(cleanIds.join(","))}`,
+          { cache: "no-store" }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.activityByUserId && typeof data.activityByUserId === "object") {
+            activityRef.current = data.activityByUserId;
+            setActivityByUserId(data.activityByUserId);
+            const ato = UserManager.getActiveAtoUser();
+            setStudents(buildMappedStudents(ato, data.activityByUserId));
+          }
+          if (data?.sectionsBySubject && typeof data.sectionsBySubject === "object") {
+            setSectionsBySubject(data.sectionsBySubject);
+          }
         }
+      } catch {
+        // non-fatal
       }
-    } catch {
-      // non-fatal
-    }
-  }, []);
+    },
+    [buildMappedStudents]
+  );
 
   const handleRefreshActivity = async () => {
     setIsRefreshingActivity(true);
@@ -103,81 +205,7 @@ export default function AtoDashboardPage() {
       setSeatStats(nextSeatStats);
       setPendingRequests(AdminNotificationManager.getPendingExtensionRequests(ato?.flightSchool || ato?.ato_name));
 
-      const cadetUsers = UserManager.getStudentsForAto(ato);
-
-      const mapped: AtoStudentSummary[] = cadetUsers.map((u) => {
-        const existingSummary = MOCK_ATO_STUDENTS.find(
-          (s) => s.id === u.id || s.email.toLowerCase() === u.email.toLowerCase()
-        );
-
-        const expiry = u.access_expires_at ? new Date(u.access_expires_at).getTime() : 0;
-        const diff = expiry - Date.now();
-        const daysRemaining = diff <= 0 ? 0 : Math.ceil(diff / (1000 * 60 * 60 * 24));
-
-        const telScores = TelemetryManager.getSubjectScores(u.id);
-        const telSessions = TelemetryManager.getTestSessions(u.id);
-        const hasRealTelData = telSessions.length > 0 || Object.values(telScores).some((s) => (s.totalAnswered || 0) > 0);
-
-        // Only genuine demo seed accounts retain initial mock scores if they have no real tests yet
-        const isDemoSeed = UserManager.isDemoUser(u) && MOCK_ATO_STUDENTS.some((s) => s.id === u.id);
-        const demoSummary = isDemoSeed ? MOCK_ATO_STUDENTS.find((s) => s.id === u.id) : undefined;
-
-        let overallScore = 0;
-        let completedMocks = 0;
-        let totalStudyHours = 0;
-        let subjectScoresMap: Record<string, number> = {
-          POF_H: 0, ATG_H: 0, FPP_H: 0, ALW_H: 0, MET_H: 0, HP_H: 0, NAV_H: 0, COM_H: 0,
-        };
-
-        if (hasRealTelData) {
-          overallScore = TelemetryManager.getOverallAverage(u.id);
-          completedMocks = telSessions.filter((s) => s.mode === "MOCK").length;
-          totalStudyHours = TelemetryManager.getTotalActualStudyHours(u.id);
-          Object.entries(telScores).forEach(([code, data]) => {
-            subjectScoresMap[code] = data.score;
-          });
-        } else if (isDemoSeed && demoSummary) {
-          overallScore = demoSummary.overallScore;
-          completedMocks = demoSummary.completedMocks;
-          totalStudyHours = demoSummary.totalStudyHours;
-          subjectScoresMap = demoSummary.subject_scores;
-        }
-
-        const hasStarted = TelemetryManager.hasStudentStarted({
-          id: u.id,
-          overallScore,
-          completedMocks,
-          totalStudyHours,
-          subject_scores: subjectScoresMap,
-        });
-
-        const computedReadiness: 'NOT_STARTED' | 'NOT_READY' | 'APPROACHING' | 'EXAM_READY' = 
-          !hasStarted 
-            ? "NOT_STARTED" 
-            : overallScore >= 75 
-            ? "EXAM_READY" 
-            : "APPROACHING";
-
-        return {
-          id: u.id,
-          name: u.name,
-          email: u.email,
-          password: u.password || u.initialPassword,
-          enrolledDate: u.createdAt ? u.createdAt.split("T")[0] : "2026-11-13",
-          daysRemaining,
-          overallScore,
-          completedMocks,
-          totalStudyHours,
-          readiness_status: !hasStarted ? "NOT_STARTED" : (u.readiness_status || computedReadiness),
-          subject_scores: subjectScoresMap,
-          assignedSubjects: u.assignedSubjects && u.assignedSubjects.length > 0 ? u.assignedSubjects : [],
-          status: u.status || "ACTIVE",
-          statusReason: u.statusReason,
-          flightSchool: u.flightSchool || u.ato_name,
-          ato_id: u.ato_id,
-        };
-      });
-
+      const mapped = buildMappedStudents(ato, activityRef.current);
       setStudents(mapped);
       const activityIds = [
         ...mapped.map((s) => s.id),
@@ -837,7 +865,20 @@ export default function AtoDashboardPage() {
                       {student.completedMocks}
                     </td>
                     <td className="py-4 px-4 text-center font-mono text-slate-600">
-                      {student.totalStudyHours} hrs
+                      <button
+                        type="button"
+                        onClick={() => setTimeBreakdownStudent(student)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-cyan-50 border border-slate-200 hover:border-cyan-300 text-xs font-mono font-bold text-slate-700 hover:text-cyan-700 transition-colors cursor-pointer whitespace-nowrap"
+                        title="Click to view detailed platform time breakdown (Overview, Practice, Mock, RAG)"
+                      >
+                        <Clock className="w-3 h-3 text-cyan-600 flex-shrink-0" />
+                        <span>
+                          {formatStudyDuration(
+                            act?.timeBreakdown?.totalSeconds ||
+                              Math.round((student.totalStudyHours || 0) * 3600)
+                          )}
+                        </span>
+                      </button>
                     </td>
                     <td className="py-4 px-4 text-center">
                       <span className={`font-mono font-bold text-xs px-2.5 py-1 rounded border ${formatScoreBg(student.overallScore)}`}>
@@ -933,6 +974,16 @@ export default function AtoDashboardPage() {
         students={students}
         flightSchoolName={activeAto.flightSchool || activeAto.ato_name}
         onOpenDossier={(st) => setDossierStudent(st)}
+      />
+
+      {/* Platform Time Breakdown Modal (Click on Study Time) */}
+      <PlatformTimeBreakdownModal
+        isOpen={!!timeBreakdownStudent}
+        onClose={() => setTimeBreakdownStudent(null)}
+        userName={timeBreakdownStudent?.name || "Student"}
+        userEmail={timeBreakdownStudent?.email}
+        userRole="STUDENT"
+        activityInfo={timeBreakdownStudent ? activityByUserId[timeBreakdownStudent.id] || null : null}
       />
     </div>
   );

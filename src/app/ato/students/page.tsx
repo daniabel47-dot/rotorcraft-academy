@@ -9,6 +9,7 @@ import { TelemetryManager } from "@/lib/telemetry";
 import { AtoStudentSummary, UserProfile, SubjectCode } from "@/types";
 import { ModalPortal } from "@/components/ui/ModalPortal";
 import { StudentPerformanceDossierModal } from "@/components/dossier/StudentPerformanceDossierModal";
+import { PlatformTimeBreakdownModal } from "@/components/analytics/PlatformTimeBreakdownModal";
 import { 
   Users, 
   UserPlus, 
@@ -42,7 +43,7 @@ import {
   Calendar,
   Bell
 } from "lucide-react";
-import { formatScoreBg } from "@/lib/utils";
+import { formatScoreBg, formatStudyDuration } from "@/lib/utils";
 import { UserTemplateGuideModal } from "@/components/admin/UserTemplateGuideModal";
 import { AddUsersPermissionRequestsBanner } from "@/components/ato/AddUsersPermissionRequestsBanner";
 import { downloadUserImportTemplate, parseCSVToRows } from "@/lib/userTemplate";
@@ -127,8 +128,117 @@ export default function AtoStudentsPage() {
 
   // Live Online Status & Study Overview Completion Tracking for ATO Cohort & Staff
   const [activityByUserId, setActivityByUserId] = useState<Record<string, UserActivitySummary>>({});
+  const activityRef = React.useRef<Record<string, UserActivitySummary>>({});
   const [sectionsBySubject, setSectionsBySubject] = useState<Record<string, OverviewSectionMeta[]>>({});
   const [isRefreshingActivity, setIsRefreshingActivity] = useState(false);
+  const [timeBreakdownStudent, setTimeBreakdownStudent] = useState<AtoStudentSummary | null>(null);
+
+  const buildMappedRosterStudents = (
+    currentAto: ReturnType<typeof UserManager.getActiveAtoUser>,
+    actMap: Record<string, UserActivitySummary>
+  ): AtoStudentSummary[] => {
+    const cadetUsers = UserManager.getStudentsForAto(currentAto);
+
+    return cadetUsers.map((u) => {
+      const expiry = u.access_expires_at ? new Date(u.access_expires_at).getTime() : 0;
+      const diff = expiry - Date.now();
+      const daysRemaining = diff <= 0 ? 0 : Math.ceil(diff / (1000 * 60 * 60 * 24));
+
+      const serverAct = actMap[u.id];
+      const serverTel = serverAct?.telemetrySummary;
+      const serverTimeSecs = serverAct?.timeBreakdown?.totalSeconds || 0;
+
+      // Query real telemetry for this specific user (server authoritative + local fallback)
+      const telScores = TelemetryManager.getSubjectScores(u.id);
+      const telSessions = TelemetryManager.getTestSessions(u.id);
+      const localAnswered = Object.values(telScores).reduce((acc, s) => acc + (s.totalAnswered || 0), 0);
+      const localHasTests = telSessions.length > 0 || localAnswered > 0;
+      const serverHasTests = Boolean(serverTel && (serverTel.totalSessions > 0 || serverTel.totalAnswered > 0));
+      const localTimeSecs = TelemetryManager.getTotalActualStudySeconds(u.id);
+      const totalStudySeconds = Math.max(serverTimeSecs, localTimeSecs);
+
+      // Only genuine demo seed accounts retain initial mock scores if they have no real tests yet
+      const isDemoSeed = UserManager.isDemoUser(u) && MOCK_ATO_STUDENTS.some((s) => s.id === u.id);
+      const demoSummary = isDemoSeed ? MOCK_ATO_STUDENTS.find((s) => s.id === u.id) : undefined;
+
+      let overallScore = 0;
+      let completedMocks = 0;
+      let totalStudyHours =
+        totalStudySeconds > 0 ? parseFloat((totalStudySeconds / 3600).toFixed(2)) : 0;
+      let subjectScoresMap: Record<string, number> = {
+        POF_H: 0,
+        ATG_H: 0,
+        FPP_H: 0,
+        ALW_H: 0,
+        MET_H: 0,
+        HP_H: 0,
+        NAV_H: 0,
+        COM_H: 0,
+      };
+
+      if (serverHasTests && (!localHasTests || (serverTel!.totalAnswered >= localAnswered && serverTel!.totalSessions >= telSessions.length))) {
+        overallScore = serverTel!.overallScore;
+        completedMocks = serverTel!.completedMocks;
+        Object.entries(serverTel!.subjectScores || {}).forEach(([code, data]) => {
+          subjectScoresMap[code] = data.score;
+        });
+      } else if (localHasTests) {
+        overallScore = TelemetryManager.getOverallAverage(u.id);
+        completedMocks = telSessions.filter((s) => s.mode === "MOCK").length;
+        Object.entries(telScores).forEach(([code, data]) => {
+          subjectScoresMap[code] = data.score;
+        });
+      } else if (isDemoSeed && demoSummary) {
+        overallScore = demoSummary.overallScore;
+        completedMocks = demoSummary.completedMocks;
+        if (totalStudyHours <= 0) totalStudyHours = demoSummary.totalStudyHours;
+        subjectScoresMap = demoSummary.subject_scores;
+      }
+
+      const hasStarted =
+        Boolean(serverTel?.hasStarted) ||
+        totalStudySeconds > 0 ||
+        TelemetryManager.hasStudentStarted({
+          id: u.id,
+          overallScore,
+          completedMocks,
+          totalStudyHours,
+          subject_scores: subjectScoresMap,
+        });
+
+      const computedReadiness: 'NOT_STARTED' | 'NOT_READY' | 'APPROACHING' | 'EXAM_READY' =
+        !hasStarted
+          ? "NOT_STARTED"
+          : overallScore >= 75
+          ? "EXAM_READY"
+          : "APPROACHING";
+
+      return {
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        password: u.password || u.initialPassword,
+        enrolledDate: u.createdAt ? u.createdAt.split("T")[0] : "2026-11-13",
+        daysRemaining,
+        overallScore,
+        completedMocks,
+        totalStudyHours,
+        readiness_status: !hasStarted ? "NOT_STARTED" : (u.readiness_status || computedReadiness),
+        subject_scores: subjectScoresMap,
+        assignedSubjects: u.assignedSubjects && u.assignedSubjects.length > 0 ? u.assignedSubjects : ALL_PPLH_SUBJECTS.map((s) => s.code),
+        isGraduated: u.isGraduated,
+        graduatedAt: u.graduatedAt,
+        graduatedBy: u.graduatedBy,
+        subjectExamDates: u.subjectExamDates || {},
+        status: u.status || "ACTIVE",
+        statusReason: u.statusReason,
+        flightSchool: u.flightSchool || u.ato_name,
+        ato_id: u.ato_id,
+        isIndependentStudent: u.isIndependentStudent,
+        ato_access_status: u.ato_access_status,
+      };
+    });
+  };
 
   const fetchRosterActivity = async (userIds: string[]) => {
     const cleanIds = Array.from(new Set(userIds.filter(Boolean)));
@@ -141,7 +251,10 @@ export default function AtoStudentsPage() {
       if (res.ok) {
         const data = await res.json();
         if (data?.activityByUserId && typeof data.activityByUserId === "object") {
+          activityRef.current = data.activityByUserId;
           setActivityByUserId(data.activityByUserId);
+          const currentAto = UserManager.getActiveAtoUser();
+          setStudents(buildMappedRosterStudents(currentAto, data.activityByUserId));
         }
         if (data?.sectionsBySubject && typeof data.sectionsBySubject === "object") {
           setSectionsBySubject(data.sectionsBySubject);
@@ -171,94 +284,7 @@ export default function AtoStudentsPage() {
     const nextSeatStats = UserManager.getAtoSeatStats(currentAto);
     setSeatStats(nextSeatStats);
 
-    const cadetUsers = UserManager.getStudentsForAto(currentAto);
-
-    const mapped: AtoStudentSummary[] = cadetUsers.map((u) => {
-      const existingSummary = MOCK_ATO_STUDENTS.find(
-        (s) => s.id === u.id || s.email.toLowerCase() === u.email.toLowerCase()
-      );
-
-      const expiry = u.access_expires_at ? new Date(u.access_expires_at).getTime() : 0;
-      const diff = expiry - Date.now();
-      const daysRemaining = diff <= 0 ? 0 : Math.ceil(diff / (1000 * 60 * 60 * 24));
-
-      // Query real telemetry for this specific user
-      const telScores = TelemetryManager.getSubjectScores(u.id);
-      const telSessions = TelemetryManager.getTestSessions(u.id);
-      const hasRealTelData = telSessions.length > 0 || Object.values(telScores).some((s) => (s.totalAnswered || 0) > 0);
-
-      // Only genuine demo seed accounts retain initial mock scores if they have no real tests yet
-      const isDemoSeed = UserManager.isDemoUser(u) && MOCK_ATO_STUDENTS.some((s) => s.id === u.id);
-      const demoSummary = isDemoSeed ? MOCK_ATO_STUDENTS.find((s) => s.id === u.id) : undefined;
-
-      let overallScore = 0;
-      let completedMocks = 0;
-      let totalStudyHours = 0;
-      let subjectScoresMap: Record<string, number> = {
-        POF_H: 0,
-        ATG_H: 0,
-        FPP_H: 0,
-        ALW_H: 0,
-        MET_H: 0,
-        HP_H: 0,
-        NAV_H: 0,
-        COM_H: 0,
-      };
-
-      if (hasRealTelData) {
-        overallScore = TelemetryManager.getOverallAverage(u.id);
-        completedMocks = telSessions.filter((s) => s.mode === "MOCK").length;
-        totalStudyHours = TelemetryManager.getTotalActualStudyHours(u.id);
-        Object.entries(telScores).forEach(([code, data]) => {
-          subjectScoresMap[code] = data.score;
-        });
-      } else if (isDemoSeed && demoSummary) {
-        overallScore = demoSummary.overallScore;
-        completedMocks = demoSummary.completedMocks;
-        totalStudyHours = demoSummary.totalStudyHours;
-        subjectScoresMap = demoSummary.subject_scores;
-      }
-
-      const hasStarted = TelemetryManager.hasStudentStarted({
-        id: u.id,
-        overallScore,
-        completedMocks,
-        totalStudyHours,
-        subject_scores: subjectScoresMap,
-      });
-
-      const computedReadiness: 'NOT_STARTED' | 'NOT_READY' | 'APPROACHING' | 'EXAM_READY' = 
-        !hasStarted 
-          ? "NOT_STARTED" 
-          : overallScore >= 75 
-          ? "EXAM_READY" 
-          : "APPROACHING";
-
-      return {
-        id: u.id,
-        name: u.name,
-        email: u.email,
-        password: u.password || u.initialPassword,
-        enrolledDate: u.createdAt ? u.createdAt.split("T")[0] : "2026-11-13",
-        daysRemaining,
-        overallScore,
-        completedMocks,
-        totalStudyHours,
-        readiness_status: !hasStarted ? "NOT_STARTED" : (u.readiness_status || computedReadiness),
-        subject_scores: subjectScoresMap,
-        assignedSubjects: u.assignedSubjects && u.assignedSubjects.length > 0 ? u.assignedSubjects : ALL_PPLH_SUBJECTS.map((s) => s.code),
-        isGraduated: u.isGraduated,
-        graduatedAt: u.graduatedAt,
-        graduatedBy: u.graduatedBy,
-        subjectExamDates: u.subjectExamDates || {},
-        status: u.status || "ACTIVE",
-        statusReason: u.statusReason,
-        flightSchool: u.flightSchool || u.ato_name,
-        ato_id: u.ato_id,
-        isIndependentStudent: u.isIndependentStudent,
-        ato_access_status: u.ato_access_status,
-      };
-    });
+    const mapped = buildMappedRosterStudents(currentAto, activityRef.current);
 
     setStudents(mapped);
     setSeatRequests(UserManager.getPendingSeatRequests(currentAto));
@@ -1921,10 +1947,26 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
                     </button>
                   )}
 
-                  <div className="mt-3 flex items-center gap-4 text-xs text-slate-600 dark:text-slate-400">
+                  <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
                     <span>Mocks: <strong className="text-slate-900 dark:text-white">{st.completedMocks}</strong></span>
                     <span>•</span>
-                    <span>Study Time: <strong className="text-slate-900 dark:text-white">{st.totalStudyHours} hrs</strong></span>
+                    <button
+                      type="button"
+                      onClick={() => setTimeBreakdownStudent(st)}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 hover:bg-cyan-50 dark:bg-slate-800 dark:hover:bg-cyan-950/60 border border-slate-200 hover:border-cyan-300 dark:border-slate-700 dark:hover:border-cyan-700 text-xs font-mono text-slate-700 hover:text-cyan-700 dark:text-slate-200 dark:hover:text-cyan-300 transition-colors cursor-pointer"
+                      title="Click to inspect detailed platform time breakdown (Overview, Practice, Mock, RAG)"
+                    >
+                      <Clock className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
+                      <span>
+                        Platform Time:{" "}
+                        <strong className="text-slate-900 dark:text-white">
+                          {formatStudyDuration(
+                            act?.timeBreakdown?.totalSeconds ||
+                              Math.round((st.totalStudyHours || 0) * 3600)
+                          )}
+                        </strong>
+                      </span>
+                    </button>
                     <span>•</span>
                     <span>Overall: <strong className={isCleared ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}>{st.overallScore.toFixed(1)}%</strong></span>
                   </div>
@@ -2551,6 +2593,16 @@ Pretoria Helicopter Training Academy (ATO 0184)`;
           </form>
         </div>
       </ModalPortal>
+
+      {/* Platform Time Breakdown Modal (Click on Platform Time) */}
+      <PlatformTimeBreakdownModal
+        isOpen={!!timeBreakdownStudent}
+        onClose={() => setTimeBreakdownStudent(null)}
+        userName={timeBreakdownStudent?.name || "Student"}
+        userEmail={timeBreakdownStudent?.email}
+        userRole="STUDENT"
+        activityInfo={timeBreakdownStudent ? activityByUserId[timeBreakdownStudent.id] || null : null}
+      />
     </div>
   );
 }

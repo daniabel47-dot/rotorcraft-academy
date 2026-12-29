@@ -5,6 +5,7 @@ import { ModalPortal } from "@/components/ui/ModalPortal";
 import { SubjectCode, AtoStudentSummary } from "@/types";
 import { SUBJECTS } from "@/lib/data/subjects";
 import { triggerOfficialPrint } from "@/lib/contentSecurity";
+import { formatStudyHoursDuration } from "@/lib/utils";
 import { 
   X, 
   Printer, 
@@ -329,7 +330,7 @@ export function AtoSubjectReportModal({
                           </td>
                           <td className="py-3.5 px-4 text-center font-mono text-slate-600 dark:text-slate-400 text-xs">
                             <div>{student.completedMocks || 0} Mocks</div>
-                            <div className="text-[10px] text-slate-400">{student.totalStudyHours || 0} hrs total</div>
+                            <div className="text-[10px] text-slate-400">{formatStudyHoursDuration(student.totalStudyHours || 0)} total</div>
                           </td>
                           <td className="py-3.5 px-4 text-right">
                             {onOpenDossier && (

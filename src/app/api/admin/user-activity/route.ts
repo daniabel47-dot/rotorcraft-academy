@@ -2,25 +2,31 @@ import { NextResponse } from "next/server";
 import { readPermanentUserDirectory, safeStorageId } from "@/lib/userStoreServer";
 import { readAllUserLastOnline } from "@/lib/sessionServer";
 import { readUniversalStore } from "@/lib/universalStore";
-import { SUBJECTS } from "@/lib/data/subjects";
+import { MANDATORY_SUBJECT_CODES, SUBJECTS } from "@/lib/data/subjects";
 import {
   SUBJECT_OVERVIEWS,
   SubjectOverviewContent,
   getRecommendedSubjects,
 } from "@/lib/data/subjectOverviews";
 import {
+  ActivitySecondsMap,
   OverviewSectionMeta,
+  PlatformTimeBreakdown,
   SubjectOverviewSectionStatus,
   SubjectOverviewSubjectStatus,
   UserActivitySummary,
+  UserTelemetrySummary,
+  computePlatformTimeBreakdown,
 } from "@/lib/userActivity";
-import type { MandatorySubjectCode, SubjectCode } from "@/types";
+import type { MandatorySubjectCode, SubjectCode, TestSession } from "@/types";
 
 export type {
   OverviewSectionMeta,
+  PlatformTimeBreakdown,
   SubjectOverviewSectionStatus,
   SubjectOverviewSubjectStatus,
   UserActivitySummary,
+  UserTelemetrySummary,
 };
 
 export const dynamic = "force-dynamic";
@@ -38,6 +44,13 @@ interface StoredOverviewOverrides {
 }
 
 interface StoredTelemetryLite {
+  sessions?: TestSession[];
+  subjectScores?: Record<string, { code: string; score: number; hours: number; totalAnswered: number }>;
+  botInteractionCount?: number;
+  totalStudyHours?: number;
+  overviewStudySeconds?: Record<string, number>;
+  activitySeconds?: Partial<ActivitySecondsMap>;
+  activityUpdatedAt?: string;
   overviewCompletedSections?: Record<string, string[]>;
   overviewUpdatedAt?: string;
 }
@@ -175,11 +188,66 @@ export async function GET(request: Request) {
           Number.isFinite(lastOnlineMs) &&
           nowMs - lastOnlineMs <= ONLINE_NOW_WINDOW_MS;
 
+        const timeBreakdown = computePlatformTimeBreakdown(telemetry);
+        const sessionsList = Array.isArray(telemetry?.sessions) ? telemetry.sessions : [];
+        const rawScores =
+          telemetry?.subjectScores && typeof telemetry.subjectScores === "object"
+            ? telemetry.subjectScores
+            : {};
+
+        let totalAnswered = 0;
+        let scoredSum = 0;
+        let hasAnyScored = false;
+        const cleanScores: Record<string, { code: string; score: number; hours: number; totalAnswered: number }> = {};
+
+        for (const code of MANDATORY_SUBJECT_CODES) {
+          const rec = rawScores[code];
+          const answered = Math.max(0, Number(rec?.totalAnswered) || 0);
+          const scoreVal = Math.max(0, Number(rec?.score) || 0);
+          const hoursVal = Math.max(0, Number(rec?.hours) || 0);
+          cleanScores[code] = {
+            code,
+            score: scoreVal,
+            hours: hoursVal,
+            totalAnswered: answered,
+          };
+          totalAnswered += answered;
+          if (answered > 0) {
+            scoredSum += scoreVal;
+            hasAnyScored = true;
+          }
+        }
+
+        const overallScore =
+          totalAnswered > 0 && hasAnyScored
+            ? parseFloat((scoredSum / MANDATORY_SUBJECT_CODES.length).toFixed(1))
+            : 0;
+        const completedMocks = sessionsList.filter((s) => s?.mode === "MOCK").length;
+        const botInteractionCount = Math.max(0, Number(telemetry?.botInteractionCount) || 0);
+        const hasStarted =
+          sessionsList.length > 0 ||
+          totalAnswered > 0 ||
+          timeBreakdown.totalSeconds > 0 ||
+          botInteractionCount > 0 ||
+          completedUnits > 0;
+
+        const telemetrySummary: UserTelemetrySummary = {
+          overallScore,
+          completedMocks,
+          totalSessions: sessionsList.length,
+          totalAnswered,
+          botInteractionCount,
+          subjectScores: cleanScores,
+          hasStarted,
+        };
+
         activityByUserId[user.id] = {
           userId: user.id,
           lastOnlineAt,
           lastDeviceLabel: onlineRec?.deviceLabel || null,
           isOnlineNow,
+          timeBreakdown,
+          telemetrySummary,
           overviewProgress: {
             completedUnits,
             totalUnits,

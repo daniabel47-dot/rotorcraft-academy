@@ -24,8 +24,10 @@ function AtoReportsContent() {
   const [allowCustomBranding, setAllowCustomBranding] = useState(false);
   const [packageName, setPackageName] = useState("Student Cohort Pass");
 
+  const activityRef = React.useRef<Record<string, any>>({});
+
   useEffect(() => {
-    const sync = () => {
+    const buildMapped = (actMap: Record<string, any>) => {
       const currentAto = UserManager.getActiveAtoUser();
       const pkgCtx = UserManager.getPackageContextForUser(currentAto);
       setActiveSchool(pkgCtx.school);
@@ -39,33 +41,49 @@ function AtoReportsContent() {
         const diff = expiry - Date.now();
         const daysRemaining = diff <= 0 ? 0 : Math.ceil(diff / (1000 * 60 * 60 * 24));
 
+        const serverAct = actMap[u.id];
+        const serverTel = serverAct?.telemetrySummary;
+        const serverTimeSecs = serverAct?.timeBreakdown?.totalSeconds || 0;
+
         const telScores = TelemetryManager.getSubjectScores(u.id);
         const telSessions = TelemetryManager.getTestSessions(u.id);
-        const hasRealTelData = telSessions.length > 0 || Object.values(telScores).some((s) => (s.totalAnswered || 0) > 0);
+        const localAnswered = Object.values(telScores).reduce((acc, s) => acc + (s.totalAnswered || 0), 0);
+        const localHasTests = telSessions.length > 0 || localAnswered > 0;
+        const serverHasTests = Boolean(serverTel && (serverTel.totalSessions > 0 || serverTel.totalAnswered > 0));
+        const localTimeSecs = TelemetryManager.getTotalActualStudySeconds(u.id);
+        const totalStudySeconds = Math.max(serverTimeSecs, localTimeSecs);
 
         const isDemoSeed = UserManager.isDemoUser(u) && MOCK_ATO_STUDENTS.some((s) => s.id === u.id);
         const demoSummary = isDemoSeed ? MOCK_ATO_STUDENTS.find((s) => s.id === u.id) : undefined;
 
         let overallScore = 0;
         let completedMocks = 0;
-        let totalStudyHours = 0;
+        let totalStudyHours =
+          totalStudySeconds > 0 ? parseFloat((totalStudySeconds / 3600).toFixed(2)) : 0;
         let subjectScoresMap: Record<string, number> = {
           POF_H: 0, ATG_H: 0, FPP_H: 0, ALW_H: 0, MET_H: 0, HP_H: 0, NAV_H: 0, COM_H: 0,
         };
 
-        if (hasRealTelData) {
+        if (serverHasTests && (!localHasTests || (serverTel.totalAnswered >= localAnswered && serverTel.totalSessions >= telSessions.length))) {
+          overallScore = serverTel.overallScore;
+          completedMocks = serverTel.completedMocks;
+          Object.entries(serverTel.subjectScores || {}).forEach(([code, data]: [string, any]) => {
+            subjectScoresMap[code] = data.score;
+          });
+        } else if (localHasTests) {
           overallScore = TelemetryManager.getOverallAverage(u.id);
           completedMocks = telSessions.filter((s) => s.mode === "MOCK").length;
-          totalStudyHours = TelemetryManager.getTotalActualStudyHours(u.id);
           Object.entries(telScores).forEach(([code, data]) => {
             subjectScoresMap[code] = data.score;
           });
         } else if (isDemoSeed && demoSummary) {
           overallScore = demoSummary.overallScore;
           completedMocks = demoSummary.completedMocks;
-          totalStudyHours = demoSummary.totalStudyHours;
+          if (totalStudyHours <= 0) totalStudyHours = demoSummary.totalStudyHours;
           subjectScoresMap = demoSummary.subject_scores;
         }
+
+        const hasRealData = serverHasTests || localHasTests || totalStudySeconds > 0;
 
         return {
           id: u.id,
@@ -77,7 +95,7 @@ function AtoReportsContent() {
           overallScore,
           completedMocks,
           totalStudyHours,
-          readiness_status: u.readiness_status || (hasRealTelData ? (overallScore >= 75 ? "EXAM_READY" : "APPROACHING") : isDemoSeed && demoSummary ? demoSummary.readiness_status : "NOT_READY"),
+          readiness_status: u.readiness_status || (hasRealData ? (overallScore >= 75 ? "EXAM_READY" : "APPROACHING") : isDemoSeed && demoSummary ? demoSummary.readiness_status : "NOT_READY"),
           subject_scores: subjectScoresMap,
           assignedSubjects: u.assignedSubjects && u.assignedSubjects.length > 0 ? u.assignedSubjects : [],
           status: u.status || "ACTIVE",
@@ -98,6 +116,22 @@ function AtoReportsContent() {
         });
       } else {
         setSelectedStudentId("");
+      }
+      return cadetUsers.map((u) => u.id);
+    };
+
+    const sync = () => {
+      const ids = buildMapped(activityRef.current);
+      if (ids.length > 0) {
+        fetch(`/api/admin/user-activity?userIds=${encodeURIComponent(ids.join(","))}`, { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data) => {
+            if (data?.activityByUserId && typeof data.activityByUserId === "object") {
+              activityRef.current = data.activityByUserId;
+              buildMapped(data.activityByUserId);
+            }
+          })
+          .catch(() => {});
       }
     };
 

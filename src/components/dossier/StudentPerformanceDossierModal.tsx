@@ -33,6 +33,8 @@ import {
   formatRelativeOnlineTime,
   resolveSubjectSections,
 } from "@/lib/userActivity";
+import { formatStudyDuration } from "@/lib/utils";
+import { PlatformTimeBreakdownModal } from "@/components/analytics/PlatformTimeBreakdownModal";
 
 interface StudentPerformanceDossierModalProps {
   student: UserProfile | AtoStudentSummary | any | null;
@@ -56,6 +58,8 @@ export function StudentPerformanceDossierModal({
   const [sectionFilter, setSectionFilter] = useState<"ALL" | "COMPLETED" | "REMAINING">("ALL");
   const [fetchedActivity, setFetchedActivity] = useState<UserActivitySummary | null>(null);
   const [fetchedSectionsCatalog, setFetchedSectionsCatalog] = useState<Record<string, OverviewSectionMeta[]> | null>(null);
+  const [isTimeBreakdownOpen, setIsTimeBreakdownOpen] = useState(false);
+  const [, setTelemetryVersion] = useState(0);
 
   React.useEffect(() => {
     if (!isOpen) {
@@ -64,8 +68,20 @@ export function StudentPerformanceDossierModal({
       setSectionFilter("ALL");
       setFetchedActivity(null);
       setFetchedSectionsCatalog(null);
+      setIsTimeBreakdownOpen(false);
       return;
     }
+
+    const uid = student?.id;
+    if (!uid) return;
+    let cancelled = false;
+
+    // Always pull the student's authoritative server telemetry (sessions, scores, activity breakdown)
+    TelemetryManager.hydrateFromServerReadOnly(uid).then((ok) => {
+      if (!cancelled && ok) {
+        setTelemetryVersion((v) => v + 1);
+      }
+    });
 
     const hasInlineSections = Boolean(
       activityInfo?.overviewProgress?.bySubject &&
@@ -77,12 +93,11 @@ export function StudentPerformanceDossierModal({
 
     if (activityInfo && (hasInlineSections || hasCatalog)) {
       setFetchedActivity(activityInfo);
-      return;
+      return () => {
+        cancelled = true;
+      };
     }
 
-    const uid = student?.id;
-    if (!uid) return;
-    let cancelled = false;
     fetch(`/api/admin/user-activity?userId=${encodeURIComponent(uid)}`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -470,7 +485,7 @@ export function StudentPerformanceDossierModal({
                   <div className="text-right border-l border-slate-200 dark:border-slate-700 pl-4">
                     <span className="text-[10px] uppercase font-bold text-slate-400 block">Study Duration</span>
                     <span className="font-mono text-2xl font-black text-cyan-600 dark:text-cyan-400">
-                      {TelemetryManager.getActualStudyDurationForSubject(selectedSubject.code, studentId)} hrs
+                      {formatStudyDuration(TelemetryManager.getActualStudySecondsForSubject(selectedSubject.code, studentId))}
                     </span>
                   </div>
                 </div>
@@ -708,13 +723,28 @@ export function StudentPerformanceDossierModal({
                 <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">Official SACAA Threshold: 75%</span>
               </div>
 
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
-                <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-0.5">Total Study Duration</span>
-                <span className="font-mono text-2xl font-black text-cyan-600 dark:text-cyan-400">
-                  {TelemetryManager.getTotalActualStudyHours(studentId)} hrs
+              <button
+                type="button"
+                onClick={() => setIsTimeBreakdownOpen(true)}
+                className="p-4 rounded-xl bg-slate-50 hover:bg-cyan-50/70 dark:bg-slate-850 dark:hover:bg-cyan-950/30 border border-slate-200 hover:border-cyan-300 dark:border-slate-800 dark:hover:border-cyan-700 text-left transition-colors cursor-pointer group"
+                title="Click to inspect detailed platform time breakdown (Overview, Practice, Mock, RAG)"
+              >
+                <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 flex items-center justify-between gap-1 mb-0.5">
+                  <span>Total Platform Time</span>
+                  <ChevronRight className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 group-hover:translate-x-0.5 transition-transform" />
                 </span>
-                <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">Strictly Verified Ground Time</span>
-              </div>
+                <span className="font-mono text-2xl font-black text-cyan-600 dark:text-cyan-400">
+                  {formatStudyDuration(
+                    Math.max(
+                      effectiveActivity?.timeBreakdown?.totalSeconds || 0,
+                      TelemetryManager.getTotalActualStudySeconds(studentId)
+                    )
+                  )}
+                </span>
+                <span className="text-[10px] text-cyan-700 dark:text-cyan-400 font-semibold block mt-0.5">
+                  Click for Overview, Practice, Mock &amp; RAG
+                </span>
+              </button>
 
               <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
                 <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block mb-0.5">Completed Sessions</span>
@@ -1064,6 +1094,20 @@ export function StudentPerformanceDossierModal({
           </div>
         )}
       </div>
+      <PlatformTimeBreakdownModal
+        isOpen={isTimeBreakdownOpen}
+        onClose={() => setIsTimeBreakdownOpen(false)}
+        userName={studentName}
+        userEmail={studentEmail}
+        userRole={student.role || "STUDENT"}
+        activityInfo={effectiveActivity}
+        timeBreakdown={
+          (effectiveActivity?.timeBreakdown?.totalSeconds || 0) >=
+          TelemetryManager.getTotalActualStudySeconds(studentId)
+            ? effectiveActivity?.timeBreakdown
+            : TelemetryManager.getPlatformTimeBreakdown(studentId)
+        }
+      />
     </ModalPortal>
   );
 }

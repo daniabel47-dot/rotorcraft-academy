@@ -69,6 +69,62 @@ Ask me to break down this concept or click a quick prompt below — every reply 
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading]);
 
+  // Track active visible time spent in the RAG Ground Tutor drawer under "rag"
+  useEffect(() => {
+    if (!isOpen) return;
+    const win = window as unknown as { __rotorcraftRagDrawerOpen?: boolean };
+    win.__rotorcraftRagDrawerOpen = true;
+    const uid = ProfileManager.getProfile()?.id;
+    let lastTickMs = Date.now();
+    let pendingSeconds = 0;
+
+    const flush = (minSeconds = 5) => {
+      const now = Date.now();
+      if (document.visibilityState === "visible") {
+        const deltaSec = Math.floor((now - lastTickMs) / 1000);
+        if (deltaSec > 0 && deltaSec <= 120) {
+          pendingSeconds += deltaSec;
+        }
+      }
+      lastTickMs = now;
+      if (uid && pendingSeconds >= minSeconds) {
+        TelemetryManager.recordActivityTime("rag", pendingSeconds, uid);
+        pendingSeconds = 0;
+      }
+    };
+
+    const interval = setInterval(() => {
+      const now = Date.now();
+      if (document.visibilityState === "visible") {
+        const deltaSec = Math.floor((now - lastTickMs) / 1000);
+        if (deltaSec > 0 && deltaSec <= 120) {
+          pendingSeconds += deltaSec;
+        }
+      }
+      lastTickMs = now;
+      if (uid && pendingSeconds >= 20) {
+        TelemetryManager.recordActivityTime("rag", pendingSeconds, uid);
+        pendingSeconds = 0;
+      }
+    }, 10_000);
+
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        flush(5);
+      } else {
+        lastTickMs = Date.now();
+      }
+    };
+
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      win.__rotorcraftRagDrawerOpen = false;
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
+      flush(5);
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const handleSend = async (customPrompt?: string) => {

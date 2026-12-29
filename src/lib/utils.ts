@@ -12,6 +12,68 @@ export function formatTime(seconds: number): string {
   return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 }
 
+/**
+ * Formats a duration in seconds into the most applicable unit:
+ * minutes, hours, days, weeks, months, or years.
+ * Examples:
+ * - 0 -> "0 minutes"
+ * - 45 -> "< 1 minute"
+ * - 60 -> "1 minute"
+ * - 3600 -> "1 hour"
+ * - 5400 -> "1.5 hours"
+ */
+export function formatStudyDuration(totalSeconds: number | null | undefined): string {
+  const secs = Number(totalSeconds);
+  if (!Number.isFinite(secs) || secs <= 0) return "0 minutes";
+  if (secs < 60) return "< 1 minute";
+
+  const MINUTE = 60;
+  const HOUR = 60 * MINUTE;
+  const DAY = 24 * HOUR;
+  const WEEK = 7 * DAY;
+  const MONTH = 30 * DAY;
+  const YEAR = 365 * DAY;
+
+  const formatUnit = (value: number, singular: string, plural: string): string => {
+    const rounded = Math.round(value * 10) / 10;
+    const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+    return `${text} ${text === "1" ? singular : plural}`;
+  };
+
+  if (secs < HOUR) {
+    const mins = Math.round(secs / MINUTE);
+    if (mins >= 60) return "1 hour";
+    return `${mins} ${mins === 1 ? "minute" : "minutes"}`;
+  }
+  if (secs < DAY) {
+    const hours = Math.round((secs / HOUR) * 10) / 10;
+    if (hours >= 24) return "1 day";
+    return formatUnit(hours, "hour", "hours");
+  }
+  if (secs < WEEK) {
+    const days = Math.round((secs / DAY) * 10) / 10;
+    if (days >= 7) return "1 week";
+    return formatUnit(days, "day", "days");
+  }
+  if (secs < MONTH) {
+    const weeks = Math.round((secs / WEEK) * 10) / 10;
+    if (weeks >= 4.3) return "1 month";
+    return formatUnit(weeks, "week", "weeks");
+  }
+  if (secs < YEAR) {
+    const months = Math.round((secs / MONTH) * 10) / 10;
+    if (months >= 12) return "1 year";
+    return formatUnit(months, "month", "months");
+  }
+  return formatUnit(secs / YEAR, "year", "years");
+}
+
+export function formatStudyHoursDuration(hours: number | null | undefined): string {
+  const hrs = Number(hours);
+  if (!Number.isFinite(hrs) || hrs <= 0) return "0 minutes";
+  return formatStudyDuration(Math.round(hrs * 3600));
+}
+
 export function formatScoreColor(score: number): string {
   if (score >= 75) return 'text-aviation-emerald';
   if (score >= 60) return 'text-aviation-amber';

@@ -8,6 +8,7 @@ import { TelemetryManager } from "@/lib/telemetry";
 import { ProfileManager } from "@/lib/profileManager";
 import { SubjectCode, TestSession, UserProfile } from "@/types";
 import { formatExamDate, getSubjectScheduleInfo } from "@/lib/studyReminders";
+import { formatStudyDuration } from "@/lib/utils";
 import { 
   ArrowLeft, 
   Bell,
@@ -368,7 +369,13 @@ export default function SubjectHistoryPage() {
             {bestAttempt > 0 ? `${bestAttempt.toFixed(1)}%` : "N/A"}
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-mono">
-            {subjectData.hours} hours total study
+            {formatStudyDuration(
+              Math.max(
+                TelemetryManager.getActualStudySecondsForSubject(currentSubject.code, profile?.id),
+                Math.round((subjectData.hours || 0) * 3600)
+              )
+            )}{" "}
+            total study
           </div>
         </div>
       </div>
