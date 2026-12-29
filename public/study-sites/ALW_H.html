@@ -1,0 +1,2436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="artifact-type" content="narrative">
+  <meta name="design-style" content="briefing">
+  <title>Air Law for the Private Pilot — Interactive PPL Field Briefing</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: light;
+
+      /* Page and surfaces: warm stone-white paper */
+      --background: #faf9f5;
+      --surface-container-low: #ffffff;
+      --surface-container: #f1efe8;
+      --surface-container-high: #e6e2d6;
+
+      /* Ink */
+      --on-surface: #17181a;
+      --on-surface-variant: #56585c;
+
+      /* Rules */
+      --outline: #17181a;
+      --outline-variant: #dedad0;
+
+      /* Accents */
+      --primary: #17181a;
+      --on-primary: #faf9f5;
+      --primary-container: #f2b705;
+      --on-primary-container: #17181a;
+      --secondary: #1f4e5f;
+      --tertiary: #785008;
+      --error: #b42318;
+      --on-error: #ffffff;
+
+      /* Data series */
+      --data-1: #1f4e5f;
+      --data-2: #d99000;
+      --data-3: #2b6e52;
+      --data-4: #b84a39;
+      --data-context: #c4bfb2;
+
+      /* Fonts */
+      --font-headline: 'Source Serif 4', serif;
+      --font-body: 'Plus Jakarta Sans', sans-serif;
+      --font-label: 'Geist Mono', monospace;
+
+      /* Shape */
+      --rounded: 0.25rem;
+      --rounded-lg: 0.375rem;
+      --rounded-full: 0.25rem;
+
+      /* Style effects */
+      --section-rule: 1.5px solid var(--outline);
+      --card-border: 1px solid var(--outline-variant);
+      --badge-radius: 2px;
+      --heading-tracking: -0.02em;
+      --label-tracking: 0.08em;
+
+      /* Shared semantic tokens */
+      --positive: #2b6e52;
+      --positive-tint: #ebf5f0;
+      --warning: #785008;
+      --warning-tint: #fdf4db;
+      --error-tint: #fbeae9;
+      --secondary-tint: #e8f1f4;
+      --focus: #1f4e5f;
+
+      /* Aviation signal & schematic tokens */
+      --signal-green: #1d7a47;
+      --signal-red: #c92a2a;
+      --signal-amber: #f2b705;
+      --signal-sky: #dce9ef;
+      --signal-cloud: #ffffff;
+
+      /* Narrative type scale */
+      --display-size: clamp(2.35rem, 1.55rem + 3.2vw, 3.75rem);
+      --headline-size: clamp(1.65rem, 1.2rem + 1.8vw, 2.35rem);
+      --subhead-size: clamp(1.18rem, 1.05rem + 0.5vw, 1.4rem);
+      --body-size: clamp(1rem, 0.96rem + 0.2vw, 1.0625rem);
+      --label-size: clamp(0.75rem, 0.72rem + 0.12vw, 0.8125rem);
+
+      /* Spacing scale (4pt base) */
+      --space-xs: 0.25rem;
+      --space-sm: 0.5rem;
+      --space-md: 1rem;
+      --space-lg: 1.5rem;
+      --space-xl: 2.5rem;
+      --space-2xl: 4rem;
+      --space-3xl: 5.5rem;
+
+      /* Motion */
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+      --dur-micro: 120ms;
+      --dur-short: 220ms;
+      --dur-long: 420ms;
+    }
+
+    /* Base reset */
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { overflow-x: clip; margin: 0; padding: 0; scroll-behavior: smooth; }
+    header { position: static !important; }
+
+    body {
+      background: var(--background);
+      color: var(--on-surface);
+      font-family: var(--font-body);
+      font-size: var(--body-size);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select, textarea {
+      font-family: inherit;
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    .page-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-2xl);
+      padding: var(--space-xl) var(--space-lg) var(--space-3xl);
+      max-width: 1120px;
+      margin: 0 auto;
+      overflow: hidden;
+    }
+    .page-grid * { min-width: 0; }
+
+    /* Briefing Treatments */
+    .dossier-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-sm);
+      border-bottom: var(--section-rule);
+      padding-bottom: var(--space-sm);
+      margin-bottom: var(--space-md);
+    }
+
+    .dossier-bar-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-sm);
+    }
+
+    .dossier-pill {
+      background: var(--primary-container);
+      color: var(--on-primary-container);
+      font-family: var(--font-body);
+      font-weight: 700;
+      font-size: 0.6875rem;
+      letter-spacing: var(--label-tracking);
+      text-transform: uppercase;
+      padding: var(--space-xs) var(--space-sm);
+      border-radius: var(--badge-radius);
+      white-space: nowrap;
+    }
+
+    .dossier-meta {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      font-weight: 500;
+      color: var(--on-surface-variant);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .hero-header {
+      display: grid;
+      gap: var(--space-lg);
+    }
+
+    .title {
+      font-family: var(--font-headline);
+      font-size: var(--display-size);
+      font-weight: 600;
+      letter-spacing: var(--heading-tracking);
+      line-height: 1.06;
+      color: var(--on-surface);
+      margin: 0;
+    }
+
+    .standfirst {
+      font-family: var(--font-body);
+      font-size: var(--subhead-size);
+      font-weight: 600;
+      line-height: 1.45;
+      color: var(--secondary);
+      margin: 0;
+      max-width: 65ch;
+    }
+
+    .prose-col {
+      max-width: 68ch;
+      display: grid;
+      gap: var(--space-md);
+    }
+
+    .prose-col p {
+      margin: 0;
+    }
+
+    .section-block {
+      display: grid;
+      gap: var(--space-lg);
+      padding-top: var(--space-md);
+    }
+
+    .section-title {
+      font-family: var(--font-headline);
+      font-size: var(--headline-size);
+      font-weight: 600;
+      letter-spacing: var(--heading-tracking);
+      line-height: 1.12;
+      color: var(--on-surface);
+      margin: 0;
+    }
+
+    .section-deck {
+      font-family: var(--font-body);
+      font-size: var(--subhead-size);
+      font-weight: 600;
+      line-height: 1.4;
+      color: var(--secondary);
+      margin: var(--space-xs) 0 0;
+      max-width: 64ch;
+    }
+
+    .subsection-heading {
+      font-family: var(--font-headline);
+      font-size: var(--subhead-size);
+      font-weight: 600;
+      color: var(--on-surface);
+      margin: 0;
+    }
+
+    /* Index navigation strip */
+    .toc-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-sm);
+      padding: var(--space-sm) 0;
+      border-top: 1px solid var(--outline-variant);
+      border-bottom: 1px solid var(--outline-variant);
+    }
+
+    .toc-link {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+      min-height: 44px;
+      padding: var(--space-xs) var(--space-sm);
+      background: var(--surface-container-low);
+      border: var(--card-border);
+      border-radius: var(--rounded);
+      color: var(--on-surface);
+      text-decoration: none;
+      font-size: 0.875rem;
+      font-weight: 600;
+      transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
+    }
+
+    .toc-link:hover {
+      background: var(--surface-container);
+      border-color: var(--outline);
+    }
+
+    .index-num {
+      font-family: var(--font-label);
+      font-weight: 600;
+      font-size: var(--label-size);
+      color: var(--secondary);
+    }
+
+    /* KPI / Figure cards */
+    .card-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+      gap: var(--space-md);
+    }
+
+    .card-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+      gap: var(--space-lg);
+    }
+
+    .figure-card {
+      background: var(--surface-container-low);
+      border: var(--card-border);
+      border-radius: var(--rounded-lg);
+      padding: var(--space-md) var(--space-lg);
+      display: grid;
+      gap: var(--space-xs);
+      align-content: start;
+    }
+
+    .figure-label {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: var(--label-tracking);
+      color: var(--on-surface-variant);
+    }
+
+    .figure-value {
+      font-family: var(--font-headline);
+      font-size: clamp(1.75rem, 1.4rem + 1vw, 2.25rem);
+      font-weight: 600;
+      line-height: 1.1;
+      font-variant-numeric: lining-nums tabular-nums;
+      color: var(--on-surface);
+    }
+
+    .figure-note {
+      font-size: 0.9rem;
+      color: var(--on-surface-variant);
+      margin: 0;
+    }
+
+    /* Aside / Scope callouts */
+    .aside-box {
+      background: var(--surface-container);
+      border-top: var(--section-rule);
+      padding: var(--space-md) var(--space-lg);
+      border-radius: 0 0 var(--rounded) var(--rounded);
+      display: grid;
+      gap: var(--space-xs);
+    }
+
+    .aside-title {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: var(--label-tracking);
+      color: var(--secondary);
+    }
+
+    /* Tables */
+    .table-wrap {
+      background: var(--surface-container-low);
+      border: var(--card-border);
+      border-radius: var(--rounded-lg);
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 0.925rem;
+    }
+
+    thead th {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--on-surface);
+      background: var(--surface-container);
+      border-bottom: var(--section-rule);
+      padding: var(--space-sm) var(--space-md);
+      white-space: nowrap;
+    }
+
+    tbody td {
+      padding: var(--space-sm) var(--space-md);
+      border-bottom: 1px solid var(--outline-variant);
+      vertical-align: top;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr.active-row {
+      background: var(--secondary-tint);
+    }
+
+    .mono-val {
+      font-family: var(--font-label);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.875rem;
+    }
+
+    /* Interactive Workspace Containers */
+    .lab-panel {
+      background: var(--surface-container-low);
+      border: var(--card-border);
+      border-radius: var(--rounded-lg);
+      padding: var(--space-lg);
+      display: grid;
+      gap: var(--space-lg);
+      container-type: inline-size;
+    }
+
+    .lab-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-sm);
+      border-bottom: 1px solid var(--outline-variant);
+      padding-bottom: var(--space-sm);
+    }
+
+    .lab-title {
+      font-family: var(--font-headline);
+      font-size: 1.25rem;
+      font-weight: 600;
+      margin: 0;
+    }
+
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+      padding: var(--space-xs) var(--space-sm);
+      border-radius: var(--rounded);
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .chip-gold { background: var(--warning-tint); color: var(--tertiary); border: 1px solid var(--outline-variant); }
+    .chip-pine { background: var(--positive-tint); color: var(--positive); }
+    .chip-red { background: var(--error-tint); color: var(--error); }
+    .chip-slate { background: var(--secondary-tint); color: var(--secondary); }
+
+    /* Controls & Buttons */
+    .control-group {
+      display: grid;
+      gap: var(--space-xs);
+    }
+
+    .control-label {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--on-surface-variant);
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-sm);
+      align-items: flex-end;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-xs);
+      min-height: 44px;
+      padding: var(--space-xs) var(--space-md);
+      border-radius: var(--rounded);
+      border: 1px solid var(--outline-variant);
+      background: var(--surface-container-low);
+      color: var(--on-surface);
+      font-family: var(--font-body);
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--surface-container);
+      border-color: var(--outline);
+    }
+
+    .btn.is-active {
+      background: var(--primary);
+      color: var(--on-primary);
+      border-color: var(--primary);
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: var(--on-primary);
+      border-color: var(--primary);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--secondary);
+      border-color: var(--secondary);
+    }
+
+    .btn-secondary {
+      background: var(--surface-container);
+      color: var(--on-surface);
+      border-color: var(--outline-variant);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* Inputs */
+    .input-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-md);
+      align-items: flex-end;
+    }
+
+    .input-field {
+      min-height: 44px;
+      padding: var(--space-xs) var(--space-sm);
+      border: 1px solid var(--outline-variant);
+      border-radius: var(--rounded);
+      background: var(--surface-container-low);
+      color: var(--on-surface);
+      font-family: var(--font-label);
+      font-size: 0.95rem;
+      font-weight: 500;
+      width: 110px;
+    }
+
+    input[type="range"] {
+      accent-color: var(--secondary);
+      min-height: 44px;
+      flex: 1 1 180px;
+      cursor: pointer;
+    }
+
+    /* Split Lab Layout with Container Queries */
+    .lab-split {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-lg);
+      align-items: start;
+    }
+
+    @container (min-width: 700px) {
+      .lab-split {
+        grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      }
+      .lab-split--wide-right {
+        grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+      }
+    }
+
+    .svg-stage {
+      background: var(--background);
+      border: var(--card-border);
+      border-radius: var(--rounded);
+      padding: var(--space-md);
+      min-height: 280px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .svg-stage svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .spec-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+      gap: var(--space-sm);
+    }
+
+    .spec-cell {
+      background: var(--background);
+      border: var(--card-border);
+      border-radius: var(--rounded);
+      padding: var(--space-sm) var(--space-md);
+      display: grid;
+      gap: 2px;
+    }
+
+    .spec-key {
+      font-family: var(--font-label);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--on-surface-variant);
+    }
+
+    .spec-val {
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: var(--on-surface);
+    }
+
+    /* Light Gun Lamp Indicator */
+    .lamp-housing {
+      display: flex;
+      align-items: center;
+      gap: var(--space-lg);
+      padding: var(--space-md);
+      background: var(--surface-container);
+      border: var(--card-border);
+      border-radius: var(--rounded);
+    }
+
+    .lamp-lens {
+      width: 76px;
+      height: 76px;
+      border-radius: 50%;
+      border: 4px solid var(--on-surface);
+      flex-shrink: 0;
+      transition: background-color var(--dur-short) var(--ease-out), opacity var(--dur-micro) var(--ease-in-out);
+    }
+
+    .lamp-green { background-color: var(--signal-green); }
+    .lamp-red { background-color: var(--signal-red); }
+    .lamp-white { background-color: var(--surface-container-low); }
+    .lamp-amber { background-color: var(--signal-amber); }
+
+    @keyframes pulseSignal {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0.25; }
+    }
+
+    @keyframes altRedGreen {
+      0%, 49% { background-color: var(--signal-red); }
+      50%, 100% { background-color: var(--signal-green); }
+    }
+
+    .lamp-flashing {
+      animation: pulseSignal 1s steps(1, end) infinite;
+    }
+
+    .lamp-alternating {
+      animation: altRedGreen 1.2s steps(1, end) infinite;
+    }
+
+    /* Ground Signals Grid */
+    .signal-square-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(132px, 100%), 1fr));
+      gap: var(--space-sm);
+    }
+
+    .signal-tile {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: var(--space-xs);
+      min-height: 44px;
+      padding: var(--space-sm);
+      background: var(--background);
+      border: 1px solid var(--outline-variant);
+      border-radius: var(--rounded);
+      cursor: pointer;
+      text-align: center;
+      transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
+    }
+
+    .signal-tile:hover {
+      background: var(--surface-container);
+      border-color: var(--outline);
+    }
+
+    .signal-tile.is-active {
+      background: var(--secondary-tint);
+      border-color: var(--secondary);
+      box-shadow: inset 0 0 0 1px var(--secondary);
+    }
+
+    .signal-tile-name {
+      font-family: var(--font-label);
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--on-surface);
+      line-height: 1.25;
+    }
+
+    /* Quiz & Checklist */
+    .quiz-card {
+      background: var(--surface-container-low);
+      border: var(--card-border);
+      border-radius: var(--rounded-lg);
+      padding: var(--space-lg);
+      display: grid;
+      gap: var(--space-md);
+    }
+
+    .quiz-options {
+      display: grid;
+      gap: var(--space-sm);
+    }
+
+    .quiz-opt {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--space-sm);
+      width: 100%;
+      min-height: 44px;
+      padding: var(--space-sm) var(--space-md);
+      text-align: left;
+      background: var(--background);
+      border: 1px solid var(--outline-variant);
+      border-radius: var(--rounded);
+      color: var(--on-surface);
+      font-size: 0.95rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
+    }
+
+    .quiz-opt:hover:not(:disabled) {
+      background: var(--surface-container);
+      border-color: var(--outline);
+    }
+
+    .quiz-opt.is-correct {
+      background: var(--positive-tint);
+      border-color: var(--positive);
+      color: var(--on-surface);
+    }
+
+    .quiz-opt.is-wrong {
+      background: var(--error-tint);
+      border-color: var(--error);
+      color: var(--on-surface);
+    }
+
+    .quiz-feedback {
+      padding: var(--space-sm) var(--space-md);
+      border-left: 3px solid var(--secondary);
+      background: var(--surface-container);
+      font-size: 0.925rem;
+      display: none;
+    }
+
+    .quiz-feedback.is-visible {
+      display: block;
+    }
+
+    .checklist-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+      gap: var(--space-sm);
+    }
+
+    .check-item {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      min-height: 44px;
+      padding: var(--space-sm) var(--space-md);
+      background: var(--background);
+      border: var(--card-border);
+      border-radius: var(--rounded);
+      cursor: pointer;
+      font-size: 0.925rem;
+      font-weight: 500;
+    }
+
+    .check-item input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--positive);
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .footer-note {
+      border-top: var(--section-rule);
+      padding-top: var(--space-lg);
+      font-size: 0.875rem;
+      color: var(--on-surface-variant);
+      display: grid;
+      gap: var(--space-xs);
+    }
+
+    @media (max-width: 640px) {
+      .page-grid {
+        padding: var(--space-md) var(--space-md) var(--space-2xl);
+        gap: var(--space-xl);
+      }
+      .lab-panel, .quiz-card {
+        padding: var(--space-md);
+      }
+      .lamp-housing {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+  <script src="/study-sites/bridge.js"></script>
+</head>
+<body>
+  <main class="page-grid">
+
+    <!-- OPENING DOSSIER HEADER -->
+    <header class="hero-header">
+      <div class="dossier-bar">
+        <div class="dossier-bar-left">
+          <span class="dossier-pill">BRIEFING</span>
+          <span class="dossier-meta">ICAO ANNEXES 1 · 2 · 11 · 14 &amp; SERA / PPL SYLLABUS</span>
+        </div>
+        <span class="dossier-meta" id="study-progress-meta">0 / 6 TOPICS REVIEWED</span>
+      </div>
+
+      <div>
+        <h1 class="title">Air Law for the Private Pilot</h1>
+        <p class="standfirst">
+          How international conventions, airspace geometry, right-of-way hierarchies, tower signals, and barometric pressure rules govern every VFR flight from pre-flight planning to engine shutdown.
+        </p>
+      </div>
+
+      <div class="card-grid-3">
+        <div class="figure-card">
+          <span class="figure-label">CHICAGO CONVENTION</span>
+          <span class="figure-value">18 Annexes</span>
+          <p class="figure-note">International SARPs established in 1944; Annexes 1, 2, 11, and 14 form the backbone of PPL Air Law.</p>
+        </div>
+        <div class="figure-card">
+          <span class="figure-label">AIRSPACE ARCHITECTURE</span>
+          <span class="figure-value">Classes A–G</span>
+          <p class="figure-note">Five controlled classes (A–E) and two uncontrolled classes (F–G) defining ATC separation and VFR minima.</p>
+        </div>
+        <div class="figure-card">
+          <span class="figure-label">STANDARD VFR VISIBILITY</span>
+          <span class="figure-value">5 km / 8 km</span>
+          <p class="figure-note">5 km flight visibility below FL100; 8 km at or above FL100, with specific clear-of-cloud exceptions below 3,000 ft.</p>
+        </div>
+      </div>
+
+      <nav class="toc-strip" aria-label="Briefing sections">
+        <a class="toc-link" href="#sec-01"><span class="index-num">01</span> Legal Chain</a>
+        <a class="toc-link" href="#sec-02"><span class="index-num">02</span> Airspace &amp; VFR</a>
+        <a class="toc-link" href="#sec-03"><span class="index-num">03</span> Right-of-Way</a>
+        <a class="toc-link" href="#sec-04"><span class="index-num">04</span> Signals &amp; Fields</a>
+        <a class="toc-link" href="#sec-05"><span class="index-num">05</span> Altimetry &amp; Levels</a>
+        <a class="toc-link" href="#sec-06"><span class="index-num">06</span> Readiness Check</a>
+      </nav>
+
+      <div class="aside-box">
+        <span class="aside-title">Syllabus Grounding Note</span>
+        <p style="margin:0; font-size:0.925rem;">
+          This interactive briefing synthesizes the core Private Pilot Licence (PPL) Air Law curriculum governed by ICAO Annexes and European/national Rules of the Air (SERA). Where national authorities file differences—such as reduced visibility in Class G below 3,000 ft AMSL or specific Transition Altitudes—always verify your local Aeronautical Information Publication (AIP) before flight.
+        </p>
+      </div>
+    </header>
+
+    <!-- SECTION 01: THE REGULATORY CHAIN -->
+    <section class="section-block" id="sec-01">
+      <div class="dossier-bar">
+        <div class="dossier-bar-left">
+          <span class="dossier-pill">01</span>
+          <span class="dossier-meta">INTERNATIONAL TREATY TO COCKPIT AUTHORITY</span>
+        </div>
+      </div>
+      <div>
+        <h2 class="section-title">From the 1944 Chicago Convention to Pilot-in-Command Authority</h2>
+        <p class="section-deck">
+          Aviation law flows downward from a single 1944 treaty into national rules—yet places ultimate legal responsibility for safe conduct inside the cockpit.
+        </p>
+      </div>
+
+      <div class="prose-col">
+        <p>
+          In December 1944, 52 states signed the <strong>Convention on International Civil Aviation</strong> (the Chicago Convention), establishing the International Civil Aviation Organization (<strong>ICAO</strong>). Under Article 1, every state retains complete and exclusive sovereignty over the airspace above its territory; under Article 12, contracting states agree to keep their rules uniform to the greatest possible extent—and over the <strong>high seas</strong>, ICAO Rules of the Air apply without exception.
+        </p>
+        <p>
+          ICAO publishes Standards and Recommended Practices (<strong>SARPs</strong>) inside 18 technical Annexes. A <em>Standard</em> is mandatory for uniform safety (states must notify ICAO of any national difference); a <em>Recommended Practice</em> is desirable. Within Europe and aligned jurisdictions, ICAO rules are transposed into legally binding regulations such as <strong>SERA</strong> (Standardised European Rules of the Air).
+        </p>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Reference</th>
+              <th>Domain</th>
+              <th>Core PPL Rules to Know</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="mono-val"><strong>Annex 1</strong></td>
+              <td>Personnel Licensing</td>
+              <td>Minimum PPL age <strong>17</strong> (16 for solo); valid <strong>Class 2 Medical</strong>; minimum <strong>45 hours</strong> flight time (at least 25 h dual, 10 h solo including 5 h solo cross-country with a 150 NM flight and two full-stop landings at different aerodromes). SEP rating valid <strong>24 months</strong>.</td>
+            </tr>
+            <tr>
+              <td class="mono-val"><strong>Annex 2</strong></td>
+              <td>Rules of the Air</td>
+              <td>Applies to all aircraft bearing state nationality/registration marks. Defines PIC authority, right-of-way, VFR/IFR minima, marshalling, tower light signals, and flight plans.</td>
+            </tr>
+            <tr>
+              <td class="mono-val"><strong>Annex 7 &amp; 8</strong></td>
+              <td>Marks &amp; Airworthiness</td>
+              <td>Nationality and registration marks (no aircraft flies without a valid Certificate of Registration and Certificate of Airworthiness / ARC).</td>
+            </tr>
+            <tr>
+              <td class="mono-val"><strong>Annex 11</strong></td>
+              <td>Air Traffic Services</td>
+              <td>Establishes Airspace Classes <strong>A–G</strong>, Flight Information Regions (FIRs), Control Zones (CTR), Terminal Control Areas (TMA), and Alerting Service.</td>
+            </tr>
+            <tr>
+              <td class="mono-val"><strong>Annex 14</strong></td>
+              <td>Aerodromes</td>
+              <td>Runway and taxiway markings, lighting color codes, signal squares, windsock calibration, and obstacle limitation surfaces.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card-grid-2">
+        <div class="aside-box">
+          <span class="aside-title">PIC Final Authority &amp; Deviation</span>
+          <p style="margin:0; font-size:0.95rem;">
+            Under ICAO Annex 2 (§2.3.1 &amp; §2.4), the <strong>Pilot-in-Command (PIC)</strong> has final authority over the disposition of the aircraft while in command. You may deviate from Rules of the Air <em>only</em> to the extent necessary in the interest of immediate safety—and must notify the appropriate ATS unit without delay if a clearance is broken in an emergency.
+          </p>
+        </div>
+        <div class="aside-box">
+          <span class="aside-title">Minimum Safe Heights (SERA.5005)</span>
+          <p style="margin:0; font-size:0.95rem;">
+            Except when necessary for take-off or landing, VFR flights must not fly over congested cities, towns, settlements, or open-air assemblies below <strong>1,000 ft (300 m) above the highest obstacle within a radius of 600 m</strong>. Elsewhere, never fly closer than <strong>500 ft (150 m)</strong> to any person, vessel, vehicle, or structure.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 02: AIRSPACE & VFR MINIMA -->
+    <section class="section-block" id="sec-02">
+      <div class="dossier-bar">
+        <div class="dossier-bar-left">
+          <span class="dossier-pill">02</span>
+          <span class="dossier-meta">AIRSPACE ARCHITECTURE &amp; VMC MINIMA</span>
+        </div>
+      </div>
+      <div>
+        <h2 class="section-title">How Airspace Class and Altitude Govern Every VFR Flight</h2>
+        <p class="section-deck">
+          Select an airspace class and altitude band to inspect ATC separation, clearance rules, speed caps, and exact cloud-clearance minima.
+        </p>
+      </div>
+
+      <div class="prose-col">
+        <p>
+          Visual Flight Rules (<strong>VFR</strong>) rely on “see and avoid.” Whenever you enter cloud or visibility drops below Visual Meteorological Conditions (<strong>VMC</strong>), you lose the ability to spot conflicting traffic or terrain—which is why controlled classes tighten clearance rules while uncontrolled Class F and G tighten your weather margins as speed and altitude rise.
+        </p>
+        <p>
+          Notice the two critical vertical steps in ICAO VMC tables: at <strong>FL100 (10,000 ft AMSL)</strong>, higher closing speeds increase required visibility from <strong>5 km to 8 km</strong>; and at or below <strong>3,000 ft AMSL (or 1,000 ft AGL)</strong> in Class F/G, slow aircraft operating at <strong>140 kt IAS or less</strong> may fly clear of cloud with the surface in sight.
+        </p>
+      </div>
+
+      <div class="lab-panel" aria-label="Interactive Airspace Explorer">
+        <div class="lab-header">
+          <h3 class="lab-title">Airspace Class &amp; VMC Explorer</h3>
+          <span class="status-chip chip-slate" id="airspace-status-chip">CLASS D · CONTROLLED</span>
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">Select Airspace Class</span>
+          <div class="btn-row" id="airspace-class-btns">
+            <button type="button" class="btn" data-class="A" onclick="selectAirspaceClass('A')">Class A</button>
+            <button type="button" class="btn" data-class="B" onclick="selectAirspaceClass('B')">Class B</button>
+            <button type="button" class="btn" data-class="C" onclick="selectAirspaceClass('C')">Class C</button>
+            <button type="button" class="btn is-active" data-class="D" onclick="selectAirspaceClass('D')">Class D</button>
+            <button type="button" class="btn" data-class="E" onclick="selectAirspaceClass('E')">Class E</button>
+            <button type="button" class="btn" data-class="F" onclick="selectAirspaceClass('F')">Class F</button>
+            <button type="button" class="btn" data-class="G" onclick="selectAirspaceClass('G')">Class G</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">Select Altitude Band &amp; Speed Regime</span>
+          <div class="btn-row" id="airspace-alt-btns">
+            <button type="button" class="btn" data-alt="above100" onclick="selectAirspaceAlt('above100')">At or above FL100</button>
+            <button type="button" class="btn is-active" data-alt="mid" onclick="selectAirspaceAlt('mid')">Below FL100 &amp; above 3,000 ft AMSL</button>
+            <button type="button" class="btn" data-alt="low" onclick="selectAirspaceAlt('low')">At or below 3,000 ft AMSL (≤ 140 kt)</button>
+          </div>
+        </div>
+
+        <div class="lab-split">
+          <div class="svg-stage" id="airspace-svg-wrap" aria-live="polite">
+            <!-- Rendered by JS -->
+          </div>
+
+          <div style="display:grid; gap:var(--space-md);">
+            <div class="spec-grid" id="airspace-specs">
+              <!-- Populated by JS -->
+            </div>
+            <div class="aside-box" id="airspace-brief">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Class</th>
+              <th>Type</th>
+              <th>VFR Allowed</th>
+              <th>VFR Separation</th>
+              <th>ATC Clearance</th>
+              <th>Radio</th>
+              <th>Speed Limit (&lt; FL100)</th>
+            </tr>
+          </thead>
+          <tbody id="airspace-matrix-body">
+            <!-- Populated by JS to stay synced with active row -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 03: RIGHT-OF-WAY & COLLISION AVOIDANCE -->
+    <section class="section-block" id="sec-03">
+      <div class="dossier-bar">
+        <div class="dossier-bar-left">
+          <span class="dossier-pill">03</span>
+          <span class="dossier-meta">ICAO ANNEX 2 §3.2 · COLLISION AVOIDANCE</span>
+        </div>
+      </div>
+      <div>
+        <h2 class="section-title">Right-of-Way Rules: Who Yields, Who Holds, and Which Way to Turn</h2>
+        <p class="section-deck">
+          Step through the five VFR encounter geometries—and decode night navigation lights—to verify which aircraft has priority and the exact evasive turn.
+        </p>
+      </div>
+
+      <div class="prose-col">
+        <p>
+          Two rules govern every VFR conflict: first, the aircraft that <em>has</em> the right-of-way must maintain its heading and speed; second, the aircraft required to keep out of the way must avoid passing over, under, or ahead of the other unless well clear. Never rely on the other pilot seeing you—the obligation to avoid collision always supersedes priority.
+        </p>
+      </div>
+
+      <div class="lab-panel" aria-label="Right-of-Way Tactical Lab">
+        <div class="lab-header">
+          <h3 class="lab-title">Right-of-Way Tactical Scenario Lab</h3>
+          <span class="status-chip chip-gold" id="row-badge">CONVERGING · GIVE WAY TO RIGHT</span>
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">Select Encounter Geometry</span>
+          <div class="btn-row" id="row-scenario-btns">
+            <button type="button" class="btn is-active" data-row="converging" onclick="selectRowScenario('converging')">Converging</button>
+            <button type="button" class="btn" data-row="headon" onclick="selectRowScenario('headon')">Head-On</button>
+            <button type="button" class="btn" data-row="overtaking" onclick="selectRowScenario('overtaking')">Overtaking (&lt; 70°)</button>
+            <button type="button" class="btn" data-row="hierarchy" onclick="selectRowScenario('hierarchy')">Category Hierarchy</button>
+            <button type="button" class="btn" data-row="landing" onclick="selectRowScenario('landing')">Final Approach</button>
+          </div>
+        </div>
+
+        <div class="lab-split lab-split--wide-right">
+          <div style="display:grid; gap:var(--space-md);">
+            <div class="figure-card" id="row-rule-card">
+              <!-- Populated by JS -->
+            </div>
+            <div class="aside-box" id="row-night-card">
+              <span class="aside-title">Night Navigation Light Decode</span>
+              <p style="margin:0; font-size:0.925rem;">
+                Navigation lights cover <strong>110° Port (Red)</strong>, <strong>110° Starboard (Green)</strong>, and <strong>140° Tail (White)</strong>. At night on a converging track at your level: if you see a <strong>Red</strong> port light ahead-right, you have that aircraft on your right—<strong>you give way</strong>. If you see a <strong>Green</strong> starboard light ahead-left, they have you on their right—<strong>they give way</strong>. Seeing only a <strong>White</strong> tail light means you are within the 140° overtaking sector—alter right to overtake.
+              </p>
+            </div>
+          </div>
+
+          <div class="svg-stage" id="row-svg-wrap" aria-live="polite">
+            <!-- Rendered by JS -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 04: SIGNALS & AERODROMES -->
+    <section class="section-block" id="sec-04">
+      <div class="dossier-bar">
+        <div class="dossier-bar-left">
+          <span class="dossier-pill">04</span>
+          <span class="dossier-meta">TOWER LIGHT GUNS &amp; AERODROME SIGNAL SQUARES</span>
+        </div>
+      </div>
+      <div>
+        <h2 class="section-title">Reading Tower Light Signals and Aerodrome Ground Markings</h2>
+        <p class="section-deck">
+          When radio communications fail—or when joining an unfamiliar uncontrolled airfield—colour-coded Aldis lamps and white or yellow ground panels convey mandatory clearances.
+        </p>
+      </div>
+
+      <div class="prose-col">
+        <p>
+          Every light-gun instruction from the aerodrome control tower depends on whether your aircraft is <strong>in flight</strong> or <strong>on the ground</strong>. Pilots acknowledge tower light signals in flight by <strong>rocking the wings</strong> during daylight (or flashing landing/navigation lights twice at night), and on the ground by <strong>moving the ailerons or rudder</strong>.
+        </p>
+      </div>
+
+      <div class="card-grid-2">
+        <!-- PART A: LIGHT GUN -->
+        <div class="lab-panel" aria-label="Aldis Lamp Signal Decoder">
+          <div class="lab-header">
+            <h3 class="lab-title">Aldis Lamp Light-Gun Decoder</h3>
+            <span class="status-chip chip-slate" id="lamp-mode-chip">IN FLIGHT</span>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label">Aircraft Position</span>
+            <div class="btn-row" id="lamp-pos-btns">
+              <button type="button" class="btn is-active" data-pos="flight" onclick="setLampPosition('flight')">In Flight</button>
+              <button type="button" class="btn" data-pos="ground" onclick="setLampPosition('ground')">On the Ground</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label">Tower Signal</span>
+            <div class="btn-row" id="lamp-color-btns">
+              <button type="button" class="btn is-active" data-sig="steady-green" onclick="setLampSignal('steady-green')">Steady Green</button>
+              <button type="button" class="btn" data-sig="flashing-green" onclick="setLampSignal('flashing-green')">Flashing Green</button>
+              <button type="button" class="btn" data-sig="steady-red" onclick="setLampSignal('steady-red')">Steady Red</button>
+              <button type="button" class="btn" data-sig="flashing-red" onclick="setLampSignal('flashing-red')">Flashing Red</button>
+              <button type="button" class="btn" data-sig="flashing-white" onclick="setLampSignal('flashing-white')">Flashing White</button>
+              <button type="button" class="btn" data-sig="pyrotechnic-red" onclick="setLampSignal('pyrotechnic-red')">Red Pyrotechnic / Alt. R-G</button>
+            </div>
+          </div>
+
+          <div class="lamp-housing" aria-live="polite">
+            <div id="lamp-lens" class="lamp-lens lamp-green" role="img" aria-label="Steady green tower light signal"></div>
+            <div style="display:grid; gap:var(--space-xs);">
+              <span class="figure-label" id="lamp-signal-title">STEADY GREEN · IN FLIGHT</span>
+              <div class="subsection-heading" id="lamp-meaning">Cleared to land</div>
+              <p style="margin:0; font-size:0.9rem; color:var(--on-surface-variant);" id="lamp-ack">
+                Acknowledge by rocking wings in daylight (or flashing landing/navigation lights twice at night).
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- PART B: SIGNAL SQUARE -->
+        <div class="lab-panel" aria-label="Aerodrome Signal Area Explorer">
+          <div class="lab-header">
+            <h3 class="lab-title">Aerodrome Signal Square</h3>
+            <span class="status-chip chip-gold">ANNEX 2 · APPENDIX 1</span>
+          </div>
+
+          <div class="signal-square-grid" id="ground-signal-grid">
+            <!-- Populated by JS with crisp SVG icons -->
+          </div>
+
+          <div class="aside-box" id="ground-signal-detail" aria-live="polite">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Runway & Taxiway Visual Reference -->
+      <div class="figure-card">
+        <span class="figure-label">AERODROME MARKING COLOURS (ICAO ANNEX 14)</span>
+        <div class="spec-grid" style="margin-top:var(--space-xs);">
+          <div class="spec-cell">
+            <span class="spec-key">Runway Markings</span>
+            <span class="spec-val">White</span>
+            <span class="figure-note">Threshold piano keys, runway designator (magnetic ÷ 10°), centreline, aiming point, touchdown zone.</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-key">Taxiway &amp; Hold Markings</span>
+            <span class="spec-val">Yellow</span>
+            <span class="figure-note">Continuous centreline, runway holding positions (two solid bars on taxiway side, two dashed on runway side).</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-key">Mandatory Instruction Signs</span>
+            <span class="spec-val">White on Red</span>
+            <span class="figure-note">Runway holding positions, CAT I/II/III holds, and NO ENTRY signs—never cross without ATC clearance.</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-key">Windsock Calibration</span>
+            <span class="spec-val">~15 kt Horizontal</span>
+            <span class="figure-note">Extends horizontally at ~15 knots; each red/white stripe represents roughly 3 knots of wind speed.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 05: ALTIMETRY & SEMICIRCULAR LEVELS -->
+    <section class="section-block" id="sec-05">
+      <div class="dossier-bar">
+        <div class="dossier-bar-left">
+          <span class="dossier-pill">05</span>
+          <span class="dossier-meta">PRESSURE SETTINGS &amp; SEMICIRCULAR CRUISING LEVELS</span>
+        </div>
+      </div>
+      <div>
+        <h2 class="section-title">Altimetry, Pressure Datums, and Semicircular Cruising Levels</h2>
+        <p class="section-deck">
+          Set your magnetic track and barometric subscale below to compute your legal VFR Flight Level and verify terrain clearance when flying across pressure gradients.
+        </p>
+      </div>
+
+      <div class="prose-col">
+        <p>
+          An aircraft altimeter is a calibrated barometer measuring ambient static pressure against a datum you dial into the subscale window. Near the ground, pilots use <strong>QNH</strong> (reading <em>altitude</em> above Mean Sea Level) or <strong>QFE</strong> (reading <em>height</em> above the aerodrome, zero on the runway). Above the <strong>Transition Altitude (TA)</strong>, every aircraft sets the Standard Pressure Setting of <strong>1013.25 hPa</strong> (29.92 inHg) so everyone flies common <strong>Flight Levels (FL)</strong>.
+        </p>
+        <p>
+          To separate opposing streams of traffic—and ensure 500 ft vertical separation between VFR and IFR flights—cruising levels above 3,000 ft follow the <strong>Semicircular Rule</strong> based on your <strong>Magnetic Track</strong>: Eastbound (000°–179°) flies <strong>Odd</strong>; Westbound (180°–359°) flies <strong>Even</strong>; VFR always adds <strong>+500 ft</strong>.
+        </p>
+      </div>
+
+      <div class="card-grid-2">
+        <!-- SUB-LAB A: SEMICIRCULAR TRACK -->
+        <div class="lab-panel" aria-label="Semicircular Cruising Level Calculator">
+          <div class="lab-header">
+            <h3 class="lab-title">Semicircular Cruising Level Explorer</h3>
+            <span class="status-chip chip-slate" id="track-hemisphere-chip">EASTBOUND · ODD</span>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label">Flight Rules</span>
+            <div class="btn-row" id="cruise-rule-btns">
+              <button type="button" class="btn is-active" data-rule="VFR" onclick="setCruiseRule('VFR')">VFR (+500 ft)</button>
+              <button type="button" class="btn" data-rule="IFR" onclick="setCruiseRule('IFR')">IFR (Thousand ft)</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label class="control-label" for="track-slider">Magnetic Track (000°–359° M)</label>
+            <div class="input-row">
+              <input type="range" id="track-slider" min="0" max="359" value="095" oninput="syncTrackFromSlider(this.value)">
+              <input type="number" id="track-number" class="input-field" min="0" max="359" value="95" aria-label="Magnetic track in degrees" oninput="syncTrackFromNumber(this.value)">
+            </div>
+          </div>
+
+          <div class="lab-split">
+            <div class="svg-stage" style="min-height:220px;" id="compass-svg-wrap">
+              <!-- Rendered by JS -->
+            </div>
+            <div style="display:grid; gap:var(--space-sm);">
+              <div class="figure-card">
+                <span class="figure-label" id="cruise-band-label">000°–179° MAGNETIC · VFR</span>
+                <span class="figure-value" id="cruise-rule-summary">ODD + 500 ft</span>
+                <p class="figure-note" id="cruise-levels-list">
+                  FL35, FL55, FL75, FL95, FL115, FL135, FL155, FL175, FL195
+                </p>
+              </div>
+              <div class="aside-box">
+                <span class="aside-title">Mnemonic</span>
+                <p style="margin:0; font-size:0.9rem;">
+                  <strong>“East is Odd, West is Even-Oddly.”</strong> From 000° to 179° magnetic, fly Odd thousands (+500 ft VFR). From 180° to 359°, fly Even thousands (+500 ft VFR).
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-LAB B: HIGH TO LOW ALTIMETRY -->
+        <div class="lab-panel" aria-label="Altimeter Pressure Datum Lab">
+          <div class="lab-header">
+            <h3 class="lab-title">“High to Low, Look Out Below” Simulator</h3>
+            <span class="status-chip chip-pine" id="alt-error-chip">TRUE = INDICATED</span>
+          </div>
+
+          <div class="control-group">
+            <label class="control-label" for="subscale-slider">Altimeter Subscale Set (hPa)</label>
+            <div class="input-row">
+              <input type="range" id="subscale-slider" min="970" max="1040" value="1013" oninput="syncSubscaleFromSlider(this.value)">
+              <input type="number" id="subscale-number" class="input-field" min="970" max="1040" value="1013" aria-label="Altimeter subscale setting in hPa" oninput="syncSubscaleFromNumber(this.value)">
+              <button type="button" class="btn btn-secondary" onclick="presetSps()">Set 1013 SPS</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label class="control-label" for="qnh-slider">Actual Local QNH (hPa)</label>
+            <div class="input-row">
+              <input type="range" id="qnh-slider" min="970" max="1040" value="993" oninput="syncQnhFromSlider(this.value)">
+              <input type="number" id="qnh-number" class="input-field" min="970" max="1040" value="993" aria-label="Actual local QNH in hPa" oninput="syncQnhFromNumber(this.value)">
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label class="control-label" for="ind-alt-slider">Indicated Altitude (ft)</label>
+            <div class="input-row">
+              <input type="range" id="ind-alt-slider" min="1000" max="10000" step="500" value="3000" oninput="syncIndAltFromSlider(this.value)">
+              <input type="number" id="ind-alt-number" class="input-field" min="500" max="15000" step="100" value="3000" aria-label="Indicated altitude in feet" oninput="syncIndAltFromNumber(this.value)">
+            </div>
+          </div>
+
+          <div class="spec-grid">
+            <div class="spec-cell">
+              <span class="spec-key">Indicated Altitude</span>
+              <span class="spec-val mono-val" id="out-ind-alt">3,000 ft</span>
+            </div>
+            <div class="spec-cell">
+              <span class="spec-key">Approx. True Altitude</span>
+              <span class="spec-val mono-val" id="out-true-alt">2,400 ft</span>
+            </div>
+            <div class="spec-cell">
+              <span class="spec-key">Pressure Error (30 ft/hPa)</span>
+              <span class="spec-val mono-val" id="out-alt-diff">-600 ft (Lower)</span>
+            </div>
+          </div>
+
+          <div class="aside-box" id="alt-warning-box">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Transition Layer Reference Strip -->
+      <div class="figure-card">
+        <span class="figure-label">QNH · QFE · STANDARD (1013.25 hPa) &amp; TRANSITION LAYER</span>
+        <div class="spec-grid" style="margin-top:var(--space-xs);">
+          <div class="spec-cell">
+            <span class="spec-key">Climbing (Pass TA)</span>
+            <span class="spec-val">QNH → 1013.25 hPa</span>
+            <span class="figure-note">At Transition Altitude, change from Altitude (ft) to Flight Levels (FL).</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-key">Transition Layer</span>
+            <span class="spec-val">Between TA and TL</span>
+            <span class="figure-note">Cruising is prohibited inside the Transition Layer; vertical thickness varies with local QNH.</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-key">Descending (Pass TL)</span>
+            <span class="spec-val">1013.25 hPa → QNH</span>
+            <span class="figure-note">Transition Level is the lowest usable Flight Level above TA (never below TA).</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-key">QFE Reference</span>
+            <span class="spec-val">Height Above Field</span>
+            <span class="figure-note">Altimeter reads 0 ft on the runway; useful in local circuit patterns where QFE is issued.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 06: READINESS CHECK & SYLLABUS TRACKER -->
+    <section class="section-block" id="sec-06">
+      <div class="dossier-bar">
+        <div class="dossier-bar-left">
+          <span class="dossier-pill">06</span>
+          <span class="dossier-meta">PRE-FLIGHT AIR LAW CHECK &amp; SYLLABUS TRACKER</span>
+        </div>
+        <span class="dossier-meta" id="quiz-score-meta">SCORE: 0 / 6</span>
+      </div>
+      <div>
+        <h2 class="section-title">Test Your Cockpit Decisions Across All Six Air Law Domains</h2>
+        <p class="section-deck">
+          Verify your command of VFR minima, right-of-way priorities, light signals, ground markings, and semicircular levels—your progress saves automatically.
+        </p>
+      </div>
+
+      <div class="quiz-card" id="quiz-container">
+        <!-- Rendered by JS -->
+      </div>
+
+      <div class="lab-panel">
+        <div class="lab-header">
+          <h3 class="lab-title">PPL Air Law Topic Mastery Checklist</h3>
+          <button type="button" class="btn btn-secondary" id="reset-progress-btn" onclick="handleResetProgress(this)">Reset Progress</button>
+        </div>
+        <div class="checklist-grid" id="syllabus-checklist">
+          <!-- Rendered by JS -->
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer-note">
+      <strong>Reference Basis &amp; Operational Disclaimer</strong>
+      <span>
+        Grounded in ICAO Convention (Chicago 1944) Annexes 1, 2, 7, 8, 11, and 14, together with Standardised European Rules of the Air (SERA) PPL curricula. National variations and temporary airspace restrictions (NOTAMs) always govern operational flight planning—consult your state AIP prior to flight.
+      </span>
+    </footer>
+  </main>
+
+  <api-shim></api-shim>
+  <script>
+    const AIRSPACE_DATA = {
+      A: {
+        name: `Class A`,
+        controlled: true,
+        vfrAllowed: false,
+        separation: `All aircraft separated from all aircraft (IFR only)`,
+        clearance: `Mandatory ATC clearance & two-way radio`,
+        speedLimit: `No VFR; IFR ATC speed control applies`,
+        service: `Air Traffic Control (ATC) Service`,
+        visAbove100: `N/A (VFR Prohibited)`,
+        visMid: `N/A (VFR Prohibited)`,
+        visLow: `N/A (VFR Prohibited)`,
+        cloud: `N/A — IFR only`,
+        note: `Class A is reserved exclusively for IFR flights (e.g., busy terminal TMA corridors and upper airways). Special VFR may only occur inside specific CTRs where explicitly authorized by national rules.`
+      },
+      B: {
+        name: `Class B`,
+        controlled: true,
+        vfrAllowed: true,
+        separation: `All aircraft separated from all other aircraft (IFR & VFR)`,
+        clearance: `Mandatory ATC clearance & continuous two-way radio`,
+        speedLimit: `No ICAO speed limit (ATC vectoring applies)`,
+        service: `Air Traffic Control (ATC) Service`,
+        visAbove100: `8 km`,
+        visMid: `5 km`,
+        visLow: `5 km`,
+        cloud: `Clear of clouds`,
+        note: `In Class B, ATC actively separates VFR flights from both IFR and other VFR traffic—hence VFR cloud separation is simply "Clear of clouds" while keeping standard 5 km / 8 km flight visibility.`
+      },
+      C: {
+        name: `Class C`,
+        controlled: true,
+        vfrAllowed: true,
+        separation: `IFR from IFR & VFR; VFR separated from IFR (+ traffic info on VFR)`,
+        clearance: `Mandatory ATC clearance & continuous two-way radio`,
+        speedLimit: `250 kt IAS below FL100`,
+        service: `ATC Service (separation + VFR traffic info)`,
+        visAbove100: `8 km`,
+        visMid: `5 km`,
+        visLow: `5 km`,
+        cloud: `1,500 m horizontal · 1,000 ft (300 m) vertical`,
+        note: `Common in busy terminal areas and upper airspace. VFR receives positive separation from IFR traffic and traffic information about other VFR flights, with collision avoidance remaining a pilot duty.`
+      },
+      D: {
+        name: `Class D`,
+        controlled: true,
+        vfrAllowed: true,
+        separation: `IFR separated from IFR only; traffic info passed between IFR and VFR`,
+        clearance: `Mandatory ATC clearance & continuous two-way radio`,
+        speedLimit: `250 kt IAS below FL100`,
+        service: `ATC Service (traffic information for VFR)`,
+        visAbove100: `8 km`,
+        visMid: `5 km`,
+        visLow: `5 km`,
+        cloud: `1,500 m horizontal · 1,000 ft (300 m) vertical`,
+        note: `Typical control zone (CTR) surrounding regional airports with instrument approaches. You must obtain ATC clearance before entering Class D and maintain continuous listening watch.`
+      },
+      E: {
+        name: `Class E`,
+        controlled: true,
+        vfrAllowed: true,
+        separation: `IFR separated from IFR; traffic info on VFR as far as practical`,
+        clearance: `IFR only (VFR requires NO clearance & NO radio)`,
+        speedLimit: `250 kt IAS below FL100`,
+        service: `ATC for IFR; Flight Information Service (FIS) on request`,
+        visAbove100: `8 km`,
+        visMid: `5 km`,
+        visLow: `5 km`,
+        cloud: `1,500 m horizontal · 1,000 ft (300 m) vertical`,
+        note: `Because VFR aircraft can enter Class E without talking to ATC, strict 1,500 m horizontal / 1,000 ft vertical cloud margins protect IFR traffic emerging from clouds.`
+      },
+      F: {
+        name: `Class F`,
+        controlled: false,
+        vfrAllowed: true,
+        separation: `Participating IFR receives Air Traffic Advisory Service (no ATC separation)`,
+        clearance: `Not required (radio required only for participating IFR)`,
+        speedLimit: `250 kt IAS below FL100`,
+        service: `Air Traffic Advisory Service & FIS`,
+        visAbove100: `8 km`,
+        visMid: `5 km`,
+        visLow: `5 km (or 1,500 m where permitted ≤ 140 kt)`,
+        cloud: `Above 3,000 ft: 1,500 m H / 1,000 ft V · At/below 3,000 ft: Clear of cloud, surface in sight`,
+        note: `Class F is uncontrolled advisory airspace. Below 3,000 ft AMSL (or 1,000 ft AGL), slow aircraft (≤ 140 kt IAS) may fly clear of cloud and in sight of the surface.`
+      },
+      G: {
+        name: `Class G`,
+        controlled: false,
+        vfrAllowed: true,
+        separation: `None — pilot "see and avoid" responsibility`,
+        clearance: `Not required (FIS available on request)`,
+        speedLimit: `250 kt IAS below FL100`,
+        service: `Flight Information Service (FIS) & Alerting Service`,
+        visAbove100: `8 km`,
+        visMid: `5 km`,
+        visLow: `5 km (1,500 m reduced VMC ≤ 140 kt where authorized)`,
+        cloud: `Above 3,000 ft: 1,500 m H / 1,000 ft V · At/below 3,000 ft: Clear of cloud, surface in sight`,
+        note: `Open uncontrolled airspace where most PPL cross-country flying occurs. Watch carefully for non-radio aircraft, gliders, and military low-flying traffic.`
+      }
+    };
+
+    const ROW_SCENARIOS = {
+      converging: {
+        badge: `CONVERGING · GIVE WAY TO RIGHT`,
+        title: `Converging at Approximately the Same Level`,
+        rule: `When two aircraft of the same category converge at approximately the same level, the aircraft that has the other on its RIGHT must give way.`,
+        action: `Aircraft A sees Aircraft B to its right → Aircraft A alters heading to the right (or adjusts altitude) to pass well clear behind Aircraft B. Aircraft B holds heading and speed.`,
+        ref: `ICAO Annex 2 §3.2.2.2 / SERA.3210(c)(2)`
+      },
+      headon: {
+        badge: `HEAD-ON · BOTH ALTER RIGHT`,
+        title: `Approaching Head-On or Nearly So`,
+        rule: `When two aircraft are approaching head-on or approximately head-on and there is danger of collision, BOTH aircraft shall alter their heading to the RIGHT.`,
+        action: `Both pilots turn right smoothly so each passes the other port-to-port with ample lateral separation.`,
+        ref: `ICAO Annex 2 §3.2.2.1 / SERA.3210(c)(1)`
+      },
+      overtaking: {
+        badge: `OVERTAKING · KEEP CLEAR RIGHT`,
+        title: `Overtaking Within the 140° Tail Sector (< 70° Either Side)`,
+        rule: `An aircraft approaching another from behind at an angle of less than 70° from the overtaken aircraft's centreline is overtaking. The overtaken aircraft has the right-of-way.`,
+        action: `The faster overtaking aircraft must keep well clear by altering its heading to the RIGHT until entirely past and clear—even during climb or descent.`,
+        ref: `ICAO Annex 2 §3.2.2.4 / SERA.3210(c)(3)`
+      },
+      hierarchy: {
+        badge: `MANEUVERABILITY LADDER`,
+        title: `Priority Between Different Aircraft Categories`,
+        rule: `Powered aircraft give way to less maneuverable aircraft in strict order: Distress > Balloons > Gliders > Airships > Towing Aircraft > Power-driven Heavier-than-Air.`,
+        action: `Even if a glider or balloon is on your left in a converging situation, your powered aeroplane MUST give way to it.`,
+        ref: `ICAO Annex 2 §3.2.2.2 / SERA.3210(c)(2)`
+      },
+      landing: {
+        badge: `CIRCUIT & FINAL · LOWER HAS PRIORITY`,
+        title: `Approach to Land & Aerodrome Circuit`,
+        rule: `Aircraft in flight or on the ground give way to aircraft landing or on final approach. When two aircraft approach to land, the HIGHER aircraft gives way to the LOWER aircraft.`,
+        action: `Aircraft B (higher) goes around or adjusts spacing to yield to Aircraft A (lower). However, the lower aircraft must never cut in front of or overtake another aircraft already on final.`,
+        ref: `ICAO Annex 2 §3.2.2.5 / SERA.3210(c)(4)`
+      }
+    };
+
+    const LAMP_SIGNALS = {
+      'steady-green': {
+        cls: `lamp-green`,
+        flight: { meaning: `Cleared to land`, ack: `Acknowledge in flight by rocking wings in daylight (or flashing landing/navigation lights twice at night).` },
+        ground: { meaning: `Cleared for take-off`, ack: `Acknowledge on the ground by moving ailerons or rudder (or flashing lights twice at night).` }
+      },
+      'flashing-green': {
+        cls: `lamp-green lamp-flashing`,
+        flight: { meaning: `Return for landing (clearance to land & taxi will be given in due course)`, ack: `Remain in the circuit and watch for a subsequent Steady Green signal.` },
+        ground: { meaning: `Cleared to taxi`, ack: `Proceed via designated taxiway and hold short of the active runway unless cleared.` }
+      },
+      'steady-red': {
+        cls: `lamp-red`,
+        flight: { meaning: `Give way to other aircraft and continue circling`, ack: `Do not enter final approach; remain in the circuit at safe height.` },
+        ground: { meaning: `Stop`, ack: `Halt immediately and hold position until further signals or clearance.` }
+      },
+      'flashing-red': {
+        cls: `lamp-red lamp-flashing`,
+        flight: { meaning: `Aerodrome unsafe — do not land`, ack: `Divert to your alternate aerodrome or remain clear if fuel permits clarification.` },
+        ground: { meaning: `Taxi clear of landing area in use`, ack: `Vacate the active runway or strip immediately via the nearest safe exit.` }
+      },
+      'flashing-white': {
+        cls: `lamp-white lamp-flashing`,
+        flight: { meaning: `Land at this aerodrome and proceed to apron`, ack: `Note: Permission to land and taxi must still be observed via steady green / local rules.` },
+        ground: { meaning: `Return to starting point on the aerodrome`, ack: `Taxying back to parking or apron.` }
+      },
+      'pyrotechnic-red': {
+        cls: `lamp-red lamp-alternating`,
+        flight: { meaning: `Red Pyrotechnic: Do not land for the time being (Alt. R/G: Exercise extreme caution)`, ack: `Discontinue approach immediately regardless of previous instructions; go around.` },
+        ground: { meaning: `Alternating Red & Green: Exercise extreme caution`, ack: `Hold and scan maneuvering area for conflicting vehicles or aircraft.` }
+      }
+    };
+
+    const GROUND_SIGNALS = [
+      {
+        id: `prohibit`,
+        name: `Landing Prohibited`,
+        meaning: `Red square with TWO yellow diagonals: Landing is prohibited and the prohibition is liable to be prolonged.`,
+        action: `Do not attempt to land; divert to an alternate aerodrome.`,
+        svg: `<svg viewBox="0 0 64 64" width="52" height="52" aria-hidden="true"><rect x="6" y="6" width="52" height="52" fill="var(--signal-red)" stroke="var(--on-surface)" stroke-width="2"/><line x1="8" y1="8" x2="56" y2="56" stroke="var(--signal-amber)" stroke-width="7"/><line x1="56" y1="8" x2="8" y2="56" stroke="var(--signal-amber)" stroke-width="7"/></svg>`
+      },
+      {
+        id: `precaution`,
+        name: `Special Precautions`,
+        meaning: `Red square with ONE yellow diagonal: Special precautions must be observed in approaching to land or in landing.`,
+        action: `Inspect runway surface condition (e.g., wet grass, soft ground, work in progress) before committing to land.`,
+        svg: `<svg viewBox="0 0 64 64" width="52" height="52" aria-hidden="true"><rect x="6" y="6" width="52" height="52" fill="var(--signal-red)" stroke="var(--on-surface)" stroke-width="2"/><line x1="8" y1="56" x2="56" y2="8" stroke="var(--signal-amber)" stroke-width="8"/></svg>`
+      },
+      {
+        id: `dumbbell`,
+        name: `Runways & Taxiways Only`,
+        meaning: `White dumbbell: Aircraft are required to land, take off, and taxi on runways and taxiways only.`,
+        action: `Keep wheels strictly on paved/prepared runways and taxiways; do not taxi across grass aprons.`,
+        svg: `<svg viewBox="0 0 64 64" width="52" height="52" aria-hidden="true"><rect x="4" y="4" width="56" height="56" fill="var(--signal-green)" stroke="var(--on-surface)" stroke-width="1.5"/><rect x="18" y="28" width="28" height="8" fill="var(--surface-container-low)"/><circle cx="17" cy="32" r="9" fill="var(--surface-container-low)"/><circle cx="47" cy="32" r="9" fill="var(--surface-container-low)"/></svg>`
+      },
+      {
+        id: `dumbbell-bars`,
+        name: `Land/T-O Runways Only`,
+        meaning: `White dumbbell with black perpendicular bars across each circle: Land and take off on runways only, but other manoeuvres (taxiing) need not be confined to runways and taxiways.`,
+        action: `Take off and land on marked runways; grass taxiing is permitted.`,
+        svg: `<svg viewBox="0 0 64 64" width="52" height="52" aria-hidden="true"><rect x="4" y="4" width="56" height="56" fill="var(--signal-green)" stroke="var(--on-surface)" stroke-width="1.5"/><rect x="18" y="28" width="28" height="8" fill="var(--surface-container-low)"/><circle cx="17" cy="32" r="9" fill="var(--surface-container-low)"/><circle cx="47" cy="32" r="9" fill="var(--surface-container-low)"/><rect x="15" y="22" width="4" height="20" fill="var(--on-surface)"/><rect x="45" y="22" width="4" height="20" fill="var(--on-surface)"/></svg>`
+      },
+      {
+        id: `cross`,
+        name: `Closed Surface`,
+        meaning: `White or yellow crosses displayed horizontally on a runway or taxiway: Area is unfit for the movement of aircraft.`,
+        action: `Never land on or taxi across a strip or taxiway marked with crosses.`,
+        svg: `<svg viewBox="0 0 64 64" width="52" height="52" aria-hidden="true"><rect x="4" y="4" width="56" height="56" fill="var(--on-surface-variant)" stroke="var(--on-surface)" stroke-width="1.5"/><line x1="14" y1="14" x2="50" y2="50" stroke="var(--surface-container-low)" stroke-width="7"/><line x1="50" y1="14" x2="14" y2="50" stroke="var(--surface-container-low)" stroke-width="7"/></svg>`
+      },
+      {
+        id: `landing-t`,
+        name: `Landing “T”`,
+        meaning: `White or orange Landing “T”: Indicates the active direction for landing and take-off—along the shaft TOWARDS the cross arm.`,
+        action: `Align final approach and departure parallel to the shaft, moving toward the crossbar.`,
+        svg: `<svg viewBox="0 0 64 64" width="52" height="52" aria-hidden="true"><rect x="4" y="4" width="56" height="56" fill="var(--signal-green)" stroke="var(--on-surface)" stroke-width="1.5"/><rect x="14" y="14" width="36" height="8" fill="var(--surface-container-low)"/><rect x="28" y="22" width="8" height="28" fill="var(--surface-container-low)"/></svg>`
+      },
+      {
+        id: `rh-circuit`,
+        name: `Right-Hand Circuit`,
+        meaning: `Right-hand arrow of conspicuous colour: Turns before landing and after take-off must be made to the RIGHT.`,
+        action: `Fly a non-standard right-hand traffic circuit instead of the default left-hand pattern.`,
+        svg: `<svg viewBox="0 0 64 64" width="52" height="52" aria-hidden="true"><rect x="4" y="4" width="56" height="56" fill="var(--signal-green)" stroke="var(--on-surface)" stroke-width="1.5"/><path d="M18 48 V24 H42" fill="none" stroke="var(--signal-amber)" stroke-width="7" stroke-linecap="square"/><polygon points="52,24 38,15 38,33" fill="var(--signal-amber)"/></svg>`
+      }
+    ];
+
+    const QUIZ_QUESTIONS = [
+      {
+        id: `q1`,
+        prompt: `You are planning a VFR cross-country flight at 4,500 ft AMSL in Class E airspace (below FL100). What minimum flight visibility and distance from cloud are required?`,
+        options: [
+          `1,500 m visibility, clear of cloud and in sight of the surface`,
+          `5 km visibility, 1,500 m horizontal and 1,000 ft vertical from cloud`,
+          `8 km visibility, 1,500 m horizontal and 1,000 ft vertical from cloud`,
+          `5 km visibility, clear of cloud only`
+        ],
+        correct: 1,
+        explanation: `Below FL100 and above 3,000 ft AMSL in Class C, D, E, F, or G, VMC requires 5 km flight visibility plus 1,500 m horizontal and 1,000 ft vertical separation from cloud. Clear-of-cloud applies in Class B or ≤ 3,000 ft AMSL in Class F/G.`
+      },
+      {
+        id: `q2`,
+        prompt: `At night at the same altitude, you observe a steady GREEN navigation light converging from your 10 o'clock position (ahead-left). Who has the right-of-way?`,
+        options: [
+          `The other aircraft has right-of-way because you see green`,
+          `You have right-of-way because the other aircraft is on your left`,
+          `Both aircraft must alter heading to the left`,
+          `The faster aircraft always yields regardless of bearing`
+        ],
+        correct: 1,
+        explanation: `An aircraft on your left (showing its green starboard light) has you on its right—under converging rules, the aircraft with the other on its right must give way, so you maintain heading and speed while staying vigilant.`
+      },
+      {
+        id: `q3`,
+        prompt: `Experiencing radio failure on final approach at a controlled aerodrome, you see a FLASHING RED light from the control tower. What does it mean?`,
+        options: [
+          `Give way to other aircraft and continue circling`,
+          `Return for landing; clearance will follow`,
+          `Aerodrome unsafe — do not land`,
+          `Cleared to land on the parallel grass strip`
+        ],
+        correct: 2,
+        explanation: `In flight, a Flashing Red light means “Aerodrome unsafe, do not land.” (Steady Red in flight means give way and continue circling; Flashing Red on the ground means taxi clear of the landing area in use.)`
+      },
+      {
+        id: `q4`,
+        prompt: `Overflying an unfamiliar aerodrome, you spot a horizontal white dumbbell with BLACK bars across each circular end in the Signal Area. What is required?`,
+        options: [
+          `Landing is prohibited for an indefinite period`,
+          `Land, take off, and taxi on paved runways and taxiways only`,
+          `Land and take off on runways only, but taxiing elsewhere is permitted`,
+          `Special precautions are required due to waterlogged runways`
+        ],
+        correct: 2,
+        explanation: `A plain white dumbbell restricts landing, take-off, and taxiing to runways and taxiways. Adding perpendicular black bars across the circles limits only landing and take-off to runways—other ground movements may use the grass.`
+      },
+      {
+        id: `q5`,
+        prompt: `You are flying VFR on a magnetic track of 235° M above the Transition Altitude (in cruising flight). Which Flight Level conforms to the ICAO Semicircular Rule?`,
+        options: [
+          `FL55`,
+          `FL60`,
+          `FL65`,
+          `FL75`
+        ],
+        correct: 2,
+        explanation: `A magnetic track of 235° M falls in the 180°–359° (Westbound) semicircle, which uses EVEN Flight Levels. For VFR, add 500 ft: FL45, FL65, FL85, etc. (FL60 is IFR Westbound; FL55/FL75 are VFR Eastbound).`
+      },
+      {
+        id: `q6`,
+        prompt: `Flying with 1020 hPa set on your altimeter subscale into an area where actual local QNH has fallen to 1000 hPa, how does your True Altitude compare to Indicated Altitude?`,
+        options: [
+          `True Altitude is approximately 600 ft HIGHER than indicated`,
+          `True Altitude is approximately 600 ft LOWER than indicated`,
+          `True Altitude equals Indicated Altitude because QNH does not affect barometers`,
+          `True Altitude is approximately 200 ft LOWER than indicated`
+        ],
+        correct: 1,
+        explanation: `“High to Low, Look Out Below”: flying from 1020 hPa to 1000 hPa is a 20 hPa drop. At roughly 30 ft per hPa, your aircraft is ~600 ft LOWER in true altitude than what the altimeter indicates.`
+      }
+    ];
+
+    const SYLLABUS_TOPICS = [
+      { id: `t1`, label: `01 · Chicago Convention, ICAO Annexes & PIC Authority` },
+      { id: `t2`, label: `02 · Airspace Classes A–G & VMC Weather Minima` },
+      { id: `t3`, label: `03 · Right-of-Way Hierarchy & Night Nav Lights` },
+      { id: `t4`, label: `04 · Tower Aldis Light Signals & Ground Markings` },
+      { id: `t5`, label: `05 · QNH / QFE / 1013.25 hPa & Semicircular Levels` },
+      { id: `t6`, label: `06 · Minimum Safe Heights & Readiness Check` }
+    ];
+
+    const appState = {
+      airspaceClass: `D`,
+      airspaceAlt: `mid`,
+      rowScenario: `converging`,
+      lampPos: `flight`,
+      lampSignal: `steady-green`,
+      groundSignal: `prohibit`,
+      cruiseRule: `VFR`,
+      magTrack: 95,
+      subscale: 1013,
+      actualQnh: 993,
+      indicatedAlt: 3000,
+      quizAnswers: {},
+      checkedTopics: []
+    };
+
+    /* Persistence Helpers */
+    async function loadSavedState() {
+      if (!window.notebookAppApi || typeof window.notebookAppApi.getAppState !== `function`) return;
+      try {
+        const saved = await window.notebookAppApi.getAppState();
+        if (saved && typeof saved === `object`) {
+          if (saved.quizAnswers && typeof saved.quizAnswers === `object`) {
+            appState.quizAnswers = saved.quizAnswers;
+          }
+          if (Array.isArray(saved.checkedTopics)) {
+            appState.checkedTopics = saved.checkedTopics;
+          }
+          if (typeof saved.magTrack === `number`) appState.magTrack = saved.magTrack;
+          if (typeof saved.subscale === `number`) appState.subscale = saved.subscale;
+          if (typeof saved.actualQnh === `number`) appState.actualQnh = saved.actualQnh;
+        }
+      } catch (err) {
+        /* Ignore storage read errors gracefully */
+      }
+    }
+
+    async function persistState() {
+      if (!window.notebookAppApi || typeof window.notebookAppApi.setAppState !== `function`) return;
+      try {
+        await window.notebookAppApi.setAppState({
+          quizAnswers: appState.quizAnswers,
+          checkedTopics: appState.checkedTopics,
+          magTrack: appState.magTrack,
+          subscale: appState.subscale,
+          actualQnh: appState.actualQnh
+        });
+      } catch (err) {
+        /* Ignore storage write errors gracefully */
+      }
+    }
+
+    /* Section 02: Airspace Explorer */
+    function selectAirspaceClass(cls) {
+      if (!AIRSPACE_DATA[cls]) return;
+      appState.airspaceClass = cls;
+      const btns = document.querySelectorAll(`#airspace-class-btns button`);
+      btns.forEach(function (b) {
+        b.classList.toggle(`is-active`, b.dataset.class === cls);
+      });
+      renderAirspaceExplorer();
+    }
+
+    function selectAirspaceAlt(altBand) {
+      appState.airspaceAlt = altBand;
+      const btns = document.querySelectorAll(`#airspace-alt-btns button`);
+      btns.forEach(function (b) {
+        b.classList.toggle(`is-active`, b.dataset.alt === altBand);
+      });
+      renderAirspaceExplorer();
+    }
+
+    function renderAirspaceExplorer() {
+      const data = AIRSPACE_DATA[appState.airspaceClass];
+      const alt = appState.airspaceAlt;
+
+      const chip = document.getElementById(`airspace-status-chip`);
+      if (chip) {
+        chip.textContent = `${data.name.toUpperCase()} · ${data.controlled ? `CONTROLLED` : `UNCONTROLLED`}`;
+        chip.className = `status-chip ${!data.vfrAllowed ? `chip-red` : (data.controlled ? `chip-slate` : `chip-pine`)}`;
+      }
+
+      const vis = alt === `above100` ? data.visAbove100 : (alt === `mid` ? data.visMid : data.visLow);
+      let cloudDisplay = data.cloud;
+      if (appState.airspaceClass === `F` || appState.airspaceClass === `G`) {
+        cloudDisplay = alt === `low` ? `Clear of cloud, surface in sight` : `1,500 m horiz · 1,000 ft vert`;
+      }
+
+      const specsEl = document.getElementById(`airspace-specs`);
+      if (specsEl) {
+        specsEl.innerHTML = `
+          <div class="spec-cell">
+            <span class="spec-key">VFR Flight</span>
+            <span class="spec-val">${data.vfrAllowed ? `Permitted` : `Prohibited (IFR Only)`}</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-key">Flight Visibility</span>
+            <span class="spec-val mono-val">${vis}</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-key">Cloud Distance</span>
+            <span class="spec-val">${cloudDisplay}</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-key">Clearance &amp; Radio</span>
+            <span class="spec-val">${data.clearance}</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-key">Separation</span>
+            <span class="spec-val">${data.separation}</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-key">Max Speed (&lt; FL100)</span>
+            <span class="spec-val mono-val">${data.speedLimit}</span>
+          </div>
+        `;
+      }
+
+      const briefEl = document.getElementById(`airspace-brief`);
+      if (briefEl) {
+        briefEl.innerHTML = `
+          <span class="aside-title">${data.name} Operational Note</span>
+          <p style="margin:0; font-size:0.925rem;">${data.note}</p>
+        `;
+      }
+
+      const svgWrap = document.getElementById(`airspace-svg-wrap`);
+      if (svgWrap) {
+        const yMap = { above100: 54, mid: 132, low: 210 };
+        const acY = yMap[alt] || 132;
+        const isClearOnly = !data.vfrAllowed ? false : (appState.airspaceClass === `B` || ((appState.airspaceClass === `F` || appState.airspaceClass === `G`) && alt === `low`));
+        svgWrap.innerHTML = `
+          <svg viewBox="0 0 460 270" role="img" aria-label="Vertical airspace cross-section for ${data.name}">
+            <rect x="10" y="14" width="440" height="78" fill="${alt === `above100` ? `var(--secondary-tint)` : `var(--background)`}" stroke="var(--outline-variant)" />
+            <rect x="10" y="92" width="440" height="78" fill="${alt === `mid` ? `var(--secondary-tint)` : `var(--background)`}" stroke="var(--outline-variant)" />
+            <rect x="10" y="170" width="440" height="74" fill="${alt === `low` ? `var(--secondary-tint)` : `var(--background)`}" stroke="var(--outline-variant)" />
+            <rect x="10" y="244" width="440" height="16" fill="var(--surface-container-high)" />
+
+            <line x1="10" y1="92" x2="450" y2="92" stroke="var(--data-1)" stroke-dasharray="5 4" stroke-width="1.5" />
+            <line x1="10" y1="170" x2="450" y2="170" stroke="var(--data-2)" stroke-dasharray="5 4" stroke-width="1.5" />
+
+            <text x="20" y="34" font-family="var(--font-label)" font-size="11" fill="var(--on-surface-variant)">AT OR ABOVE FL100 (10,000 ft)</text>
+            <text x="20" y="112" font-family="var(--font-label)" font-size="11" fill="var(--on-surface-variant)">3,000 ft AMSL – FL100</text>
+            <text x="20" y="190" font-family="var(--font-label)" font-size="11" fill="var(--on-surface-variant)">SFC – 3,000 ft AMSL / 1,000 ft AGL</text>
+            <text x="20" y="256" font-family="var(--font-label)" font-size="10" fill="var(--on-surface)">EARTH SURFACE / TERRAIN</text>
+
+            <!-- Cloud representation -->
+            <g transform="translate(270, ${acY - 24})">
+              <rect x="0" y="0" width="84" height="30" rx="14" fill="var(--surface-container-low)" stroke="var(--outline)" stroke-width="1.5"/>
+              <text x="42" y="19" text-anchor="middle" font-family="var(--font-label)" font-size="10" fill="var(--on-surface)">CLOUD</text>
+            </g>
+
+            ${data.vfrAllowed ? `
+              <!-- Aircraft symbol -->
+              <g transform="translate(105, ${acY})">
+                <line x1="25" y1="0" x2="158" y2="0" stroke="var(--data-1)" stroke-width="2" />
+                <polygon points="158,0 150,-4 150,4" fill="var(--data-1)" />
+                <path d="M-12,-4 L10,0 L-12,4 L-7,0 Z" fill="var(--primary)" />
+                <text x="90" y="-10" text-anchor="middle" font-family="var(--font-label)" font-size="11" font-weight="600" fill="var(--data-1)">VIS: ${vis}</text>
+                <text x="90" y="18" text-anchor="middle" font-family="var(--font-label)" font-size="10" fill="var(--on-surface-variant)">${isClearOnly ? `CLEAR OF CLOUD` : `1,500m H / 1,000ft V`}</text>
+              </g>
+            ` : `
+              <g transform="translate(120, ${acY - 6})">
+                <rect x="0" y="-12" width="128" height="28" rx="4" fill="var(--error-tint)" stroke="var(--error)" />
+                <text x="64" y="6" text-anchor="middle" font-family="var(--font-label)" font-size="11" font-weight="600" fill="var(--error)">VFR PROHIBITED</text>
+              </g>
+            `}
+          </svg>
+        `;
+      }
+
+      const matrixEl = document.getElementById(`airspace-matrix-body`);
+      if (matrixEl) {
+        const order = [`A`, `B`, `C`, `D`, `E`, `F`, `G`];
+        matrixEl.innerHTML = order.map(function (c) {
+          const item = AIRSPACE_DATA[c];
+          return `
+            <tr class="${c === appState.airspaceClass ? `active-row` : ``}" onclick="selectAirspaceClass('${c}')" style="cursor:pointer;">
+              <td class="mono-val"><strong>${item.name}</strong></td>
+              <td>${item.controlled ? `Controlled` : `Uncontrolled`}</td>
+              <td>${item.vfrAllowed ? `Yes` : `No (IFR only)`}</td>
+              <td>${item.separation}</td>
+              <td>${item.clearance}</td>
+              <td>${c === `A` || c === `B` || c === `C` || c === `D` ? `Mandatory` : (c === `E` ? `IFR only` : `Advisory / FIS`)}</td>
+              <td class="mono-val">${item.speedLimit}</td>
+            </tr>
+          `;
+        }).join(``);
+      }
+    }
+
+    /* Section 03: Right-of-Way Lab */
+    function selectRowScenario(sc) {
+      if (!ROW_SCENARIOS[sc]) return;
+      appState.rowScenario = sc;
+      const btns = document.querySelectorAll(`#row-scenario-btns button`);
+      btns.forEach(function (b) {
+        b.classList.toggle(`is-active`, b.dataset.row === sc);
+      });
+      renderRowLab();
+    }
+
+    function renderRowLab() {
+      const s = ROW_SCENARIOS[appState.rowScenario];
+      const badge = document.getElementById(`row-badge`);
+      if (badge) badge.textContent = s.badge;
+
+      const card = document.getElementById(`row-rule-card`);
+      if (card) {
+        card.innerHTML = `
+          <span class="figure-label">${s.ref}</span>
+          <h4 class="subsection-heading" style="margin-top:4px;">${s.title}</h4>
+          <p style="margin:0; font-size:0.95rem;"><strong>Rule:</strong> ${s.rule}</p>
+          <p style="margin:0; font-size:0.925rem; color:var(--secondary);"><strong>Cockpit Action:</strong> ${s.action}</p>
+        `;
+      }
+
+      const wrap = document.getElementById(`row-svg-wrap`);
+      if (!wrap) return;
+
+      let svgContent = ``;
+      if (appState.rowScenario === `converging`) {
+        svgContent = `
+          <svg viewBox="0 0 460 280" role="img" aria-label="Converging aircraft right-of-way diagram">
+            <rect x="8" y="8" width="444" height="264" fill="var(--surface-container-low)" stroke="var(--outline-variant)" />
+            <text x="24" y="32" font-family="var(--font-label)" font-size="11" fill="var(--on-surface-variant)">TOP-DOWN VIEW · SAME ALTITUDE</text>
+            <!-- Collision point -->
+            <circle cx="240" cy="120" r="7" fill="var(--error-tint)" stroke="var(--error)" stroke-width="2" />
+            <text x="254" y="114" font-family="var(--font-label)" font-size="10" fill="var(--error)">CONFLICT POINT</text>
+
+            <!-- Aircraft B (Has right of way, coming from right of A) -->
+            <line x1="360" y1="210" x2="210" y2="97" stroke="var(--positive)" stroke-width="2.5" />
+            <polygon points="210,97 220,99 214,107" fill="var(--positive)" />
+            <circle cx="350" cy="202" r="14" fill="var(--positive-tint)" stroke="var(--positive)" stroke-width="2" />
+            <text x="350" y="206" text-anchor="middle" font-family="var(--font-label)" font-size="12" font-weight="700" fill="var(--positive)">B</text>
+            <text x="308" y="242" font-family="var(--font-label)" font-size="11" font-weight="600" fill="var(--positive)">RIGHT-OF-WAY: HOLDS</text>
+
+            <!-- Aircraft A (Gives way, turns right behind B) -->
+            <line x1="115" y1="210" x2="232" y2="125" stroke="var(--data-context)" stroke-dasharray="5 4" stroke-width="2" />
+            <path d="M115,210 Q175,180 265,205" fill="none" stroke="var(--data-4)" stroke-width="2.5" />
+            <polygon points="265,205 255,198 257,208" fill="var(--data-4)" />
+            <circle cx="115" cy="210" r="14" fill="var(--error-tint)" stroke="var(--data-4)" stroke-width="2" />
+            <text x="115" y="214" text-anchor="middle" font-family="var(--font-label)" font-size="12" font-weight="700" fill="var(--data-4)">A</text>
+            <text x="72" y="242" font-family="var(--font-label)" font-size="11" font-weight="600" fill="var(--data-4)">B IS ON A'S RIGHT → A TURNS RIGHT</text>
+          </svg>
+        `;
+      } else if (appState.rowScenario === `headon`) {
+        svgContent = `
+          <svg viewBox="0 0 460 280" role="img" aria-label="Head-on encounter diagram showing both aircraft turning right">
+            <rect x="8" y="8" width="444" height="264" fill="var(--surface-container-low)" stroke="var(--outline-variant)" />
+            <text x="24" y="32" font-family="var(--font-label)" font-size="11" fill="var(--on-surface-variant)">TOP-DOWN VIEW · HEAD-ON APPROACH</text>
+            <line x1="70" y1="145" x2="390" y2="145" stroke="var(--data-context)" stroke-dasharray="5 4" stroke-width="1.5" />
+
+            <!-- Left aircraft (heads east, turns right = down) -->
+            <path d="M80,145 Q170,145 220,195" fill="none" stroke="var(--data-1)" stroke-width="2.5" />
+            <polygon points="220,195 210,192 217,185" fill="var(--data-1)" />
+            <circle cx="80" cy="145" r="14" fill="var(--secondary-tint)" stroke="var(--data-1)" stroke-width="2" />
+            <text x="80" y="149" text-anchor="middle" font-family="var(--font-label)" font-size="12" font-weight="700" fill="var(--data-1)">A</text>
+            <text x="145" y="218" text-anchor="middle" font-family="var(--font-label)" font-size="11" font-weight="600" fill="var(--data-1)">ALTERS RIGHT</text>
+
+            <!-- Right aircraft (heads west, turns right = up) -->
+            <path d="M380,145 Q290,145 240,95" fill="none" stroke="var(--data-4)" stroke-width="2.5" />
+            <polygon points="240,95 250,98 243,105" fill="var(--data-4)" />
+            <circle cx="380" cy="145" r="14" fill="var(--error-tint)" stroke="var(--data-4)" stroke-width="2" />
+            <text x="380" y="149" text-anchor="middle" font-family="var(--font-label)" font-size="12" font-weight="700" fill="var(--data-4)">B</text>
+            <text x="315" y="82" text-anchor="middle" font-family="var(--font-label)" font-size="11" font-weight="600" fill="var(--data-4)">ALTERS RIGHT</text>
+          </svg>
+        `;
+      } else if (appState.rowScenario === `overtaking`) {
+        svgContent = `
+          <svg viewBox="0 0 460 280" role="img" aria-label="Overtaking 140 degree sector diagram">
+            <rect x="8" y="8" width="444" height="264" fill="var(--surface-container-low)" stroke="var(--outline-variant)" />
+            <text x="24" y="32" font-family="var(--font-label)" font-size="11" fill="var(--on-surface-variant)">TOP-DOWN VIEW · 140° TAIL SECTOR (&lt; 70° EACH SIDE)</text>
+            <!-- 70 deg sector behind aircraft B at (260,120) heading north (up) -->
+            <path d="M260,120 L155,245 L365,245 Z" fill="var(--warning-tint)" opacity="0.85" />
+            <line x1="260" y1="120" x2="155" y2="245" stroke="var(--tertiary)" stroke-dasharray="4 4" stroke-width="1.5" />
+            <line x1="260" y1="120" x2="365" y2="245" stroke="var(--tertiary)" stroke-dasharray="4 4" stroke-width="1.5" />
+            <text x="260" y="238" text-anchor="middle" font-family="var(--font-label)" font-size="10" fill="var(--tertiary)">OVERTAKING SECTOR (&lt; 70°)</text>
+
+            <!-- Overtaken Aircraft B -->
+            <line x1="260" y1="120" x2="260" y2="52" stroke="var(--positive)" stroke-width="2.5" />
+            <polygon points="260,52 255,61 265,61" fill="var(--positive)" />
+            <circle cx="260" cy="120" r="14" fill="var(--positive-tint)" stroke="var(--positive)" stroke-width="2" />
+            <text x="260" y="124" text-anchor="middle" font-family="var(--font-label)" font-size="12" font-weight="700" fill="var(--positive)">B</text>
+            <text x="278" y="84" font-family="var(--font-label)" font-size="10" font-weight="600" fill="var(--positive)">OVERTAKEN: HOLDS</text>
+
+            <!-- Overtaking Aircraft A passes on the right -->
+            <path d="M245,212 Q325,180 340,86" fill="none" stroke="var(--data-4)" stroke-width="2.5" />
+            <polygon points="340,86 334,94 344,96" fill="var(--data-4)" />
+            <circle cx="245" cy="212" r="14" fill="var(--error-tint)" stroke="var(--data-4)" stroke-width="2" />
+            <text x="245" y="216" text-anchor="middle" font-family="var(--font-label)" font-size="12" font-weight="700" fill="var(--data-4)">A</text>
+            <text x="352" y="152" font-family="var(--font-label)" font-size="10" font-weight="600" fill="var(--data-4)">PASSES RIGHT</text>
+          </svg>
+        `;
+      } else if (appState.rowScenario === `hierarchy`) {
+        svgContent = `
+          <svg viewBox="0 0 460 280" role="img" aria-label="Aircraft category right-of-way hierarchy ladder">
+            <rect x="8" y="8" width="444" height="264" fill="var(--surface-container-low)" stroke="var(--outline-variant)" />
+            <text x="24" y="32" font-family="var(--font-label)" font-size="11" fill="var(--on-surface-variant)">PRIORITY LADDER · HIGHEST TO LOWEST</text>
+
+            <rect x="28" y="46" width="404" height="32" rx="4" fill="var(--error-tint)" stroke="var(--error)" />
+            <text x="42" y="66" font-family="var(--font-label)" font-size="12" font-weight="700" fill="var(--error)">1. AIRCRAFT IN DISTRESS (PRIORITY OVER ALL)</text>
+
+            <rect x="28" y="86" width="404" height="32" rx="4" fill="var(--positive-tint)" stroke="var(--positive)" />
+            <text x="42" y="106" font-family="var(--font-label)" font-size="12" font-weight="700" fill="var(--positive)">2. BALLOONS (LEAST MANEUVERABLE)</text>
+
+            <rect x="28" y="126" width="404" height="32" rx="4" fill="var(--secondary-tint)" stroke="var(--secondary)" />
+            <text x="42" y="146" font-family="var(--font-label)" font-size="12" font-weight="700" fill="var(--secondary)">3. GLIDERS (SAILPLANES)</text>
+
+            <rect x="28" y="166" width="404" height="32" rx="4" fill="var(--warning-tint)" stroke="var(--tertiary)" />
+            <text x="42" y="186" font-family="var(--font-label)" font-size="12" font-weight="700" fill="var(--tertiary)">4. AIRSHIPS &amp; TOWING AIRCRAFT</text>
+
+            <rect x="28" y="206" width="404" height="32" rx="4" fill="var(--surface-container)" stroke="var(--outline-variant)" />
+            <text x="42" y="226" font-family="var(--font-label)" font-size="12" font-weight="700" fill="var(--on-surface)">5. POWER-DRIVEN HEAVIER-THAN-AIR (YIELDS TO 1–4)</text>
+          </svg>
+        `;
+      } else {
+        svgContent = `
+          <svg viewBox="0 0 460 280" role="img" aria-label="Final approach profile showing lower aircraft has right of way">
+            <rect x="8" y="8" width="444" height="264" fill="var(--surface-container-low)" stroke="var(--outline-variant)" />
+            <text x="24" y="32" font-family="var(--font-label)" font-size="11" fill="var(--on-surface-variant)">SIDE PROFILE · APPROACH TO LAND</text>
+            <rect x="24" y="232" width="412" height="16" fill="var(--on-surface)" />
+            <text x="360" y="224" font-family="var(--font-label)" font-size="10" fill="var(--on-surface)">RUNWAY THRESHOLD</text>
+
+            <!-- Lower Aircraft A -->
+            <line x1="90" y1="170" x2="340" y2="230" stroke="var(--positive)" stroke-width="2.5" />
+            <circle cx="150" cy="184" r="14" fill="var(--positive-tint)" stroke="var(--positive)" stroke-width="2" />
+            <text x="150" y="188" text-anchor="middle" font-family="var(--font-label)" font-size="12" font-weight="700" fill="var(--positive)">A</text>
+            <text x="52" y="212" font-family="var(--font-label)" font-size="11" font-weight="600" fill="var(--positive)">LOWER: HAS PRIORITY</text>
+
+            <!-- Higher Aircraft B -->
+            <path d="M90,95 Q190,115 245,70" fill="none" stroke="var(--data-4)" stroke-width="2.5" />
+            <polygon points="245,70 235,71 241,79" fill="var(--data-4)" />
+            <circle cx="120" cy="100" r="14" fill="var(--error-tint)" stroke="var(--data-4)" stroke-width="2" />
+            <text x="120" y="104" text-anchor="middle" font-family="var(--font-label)" font-size="12" font-weight="700" fill="var(--data-4)">B</text>
+            <text x="150" y="88" font-family="var(--font-label)" font-size="11" font-weight="600" fill="var(--data-4)">HIGHER: GIVES WAY / GO AROUND</text>
+          </svg>
+        `;
+      }
+      wrap.innerHTML = svgContent;
+    }
+
+    /* Section 04: Aldis Lamp & Ground Signals */
+    function setLampPosition(pos) {
+      appState.lampPos = pos;
+      document.querySelectorAll(`#lamp-pos-btns button`).forEach(function (b) {
+        b.classList.toggle(`is-active`, b.dataset.pos === pos);
+      });
+      renderLampDecoder();
+    }
+
+    function setLampSignal(sig) {
+      if (!LAMP_SIGNALS[sig]) return;
+      appState.lampSignal = sig;
+      document.querySelectorAll(`#lamp-color-btns button`).forEach(function (b) {
+        b.classList.toggle(`is-active`, b.dataset.sig === sig);
+      });
+      renderLampDecoder();
+    }
+
+    function renderLampDecoder() {
+      const sigObj = LAMP_SIGNALS[appState.lampSignal];
+      const stateData = appState.lampPos === `flight` ? sigObj.flight : sigObj.ground;
+      const lens = document.getElementById(`lamp-lens`);
+      const chip = document.getElementById(`lamp-mode-chip`);
+      const title = document.getElementById(`lamp-signal-title`);
+      const meaning = document.getElementById(`lamp-meaning`);
+      const ack = document.getElementById(`lamp-ack`);
+
+      if (lens) {
+        lens.className = `lamp-lens ${sigObj.cls}`;
+        lens.setAttribute(`aria-label`, `${appState.lampSignal} signal ${appState.lampPos}`);
+      }
+      if (chip) chip.textContent = appState.lampPos === `flight` ? `IN FLIGHT` : `ON THE GROUND`;
+      if (title) title.textContent = `${appState.lampSignal.replace(`-`, ` `).toUpperCase()} · ${appState.lampPos === `flight` ? `IN FLIGHT` : `ON GROUND`}`;
+      if (meaning) meaning.textContent = stateData.meaning;
+      if (ack) ack.textContent = stateData.ack;
+    }
+
+    function selectGroundSignal(id) {
+      appState.groundSignal = id;
+      renderGroundSignals();
+    }
+
+    function renderGroundSignals() {
+      const grid = document.getElementById(`ground-signal-grid`);
+      const detail = document.getElementById(`ground-signal-detail`);
+      if (grid) {
+        grid.innerHTML = GROUND_SIGNALS.map(function (gs) {
+          return `
+            <button type="button" class="signal-tile ${gs.id === appState.groundSignal ? `is-active` : ``}" onclick="selectGroundSignal('${gs.id}')">
+              ${gs.svg}
+              <span class="signal-tile-name">${gs.name}</span>
+            </button>
+          `;
+        }).join(``);
+      }
+
+      const active = GROUND_SIGNALS.find(function (g) { return g.id === appState.groundSignal; }) || GROUND_SIGNALS[0];
+      if (detail) {
+        detail.innerHTML = `
+          <span class="aside-title">${active.name.toUpperCase()}</span>
+          <p style="margin:0; font-size:0.95rem;"><strong>Signal:</strong> ${active.meaning}</p>
+          <p style="margin:0; font-size:0.9rem; color:var(--secondary);"><strong>Pilot Action:</strong> ${active.action}</p>
+        `;
+      }
+    }
+
+    /* Section 05: Semicircular & Altimetry */
+    function setCruiseRule(rule) {
+      appState.cruiseRule = rule;
+      document.querySelectorAll(`#cruise-rule-btns button`).forEach(function (b) {
+        b.classList.toggle(`is-active`, b.dataset.rule === rule);
+      });
+      renderCompassAndCruise();
+    }
+
+    function syncTrackFromSlider(val) {
+      const n = Math.max(0, Math.min(359, parseInt(val, 10) || 0));
+      appState.magTrack = n;
+      const numEl = document.getElementById(`track-number`);
+      if (numEl) numEl.value = n;
+      renderCompassAndCruise();
+      persistState();
+    }
+
+    function syncTrackFromNumber(val) {
+      let n = parseInt(val, 10);
+      if (isNaN(n)) n = 0;
+      n = ((n % 360) + 360) % 360;
+      appState.magTrack = n;
+      const slEl = document.getElementById(`track-slider`);
+      if (slEl) slEl.value = n;
+      renderCompassAndCruise();
+      persistState();
+    }
+
+    function renderCompassAndCruise() {
+      const trk = appState.magTrack;
+      const isEast = trk >= 0 && trk <= 179;
+      const isVfr = appState.cruiseRule === `VFR`;
+      const trkStr = String(trk).padStart(3, `0`) + `° M`;
+
+      const chip = document.getElementById(`track-hemisphere-chip`);
+      if (chip) {
+        chip.textContent = `${isEast ? `EASTBOUND (000°–179°)` : `WESTBOUND (180°–359°)`} · ${isEast ? `ODD` : `EVEN`}`;
+        chip.className = `status-chip ${isEast ? `chip-slate` : `chip-gold`}`;
+      }
+
+      const bandLbl = document.getElementById(`cruise-band-label`);
+      const summary = document.getElementById(`cruise-rule-summary`);
+      const list = document.getElementById(`cruise-levels-list`);
+
+      if (bandLbl) bandLbl.textContent = `${trkStr} · ${isEast ? `000°–179°` : `180°–359°`} · ${appState.cruiseRule}`;
+      if (summary) summary.textContent = `${isEast ? `ODD` : `EVEN`}${isVfr ? ` + 500 ft` : ` THOUSANDS`}`;
+      if (list) {
+        if (isEast && isVfr) list.textContent = `FL35, FL55, FL75, FL95, FL115, FL135, FL155, FL175, FL195`;
+        else if (isEast && !isVfr) list.textContent = `FL30, FL50, FL70, FL90, FL110, FL130, FL150, FL170, FL190`;
+        else if (!isEast && isVfr) list.textContent = `FL45, FL65, FL85, FL105, FL125, FL145, FL165, FL185`;
+        else list.textContent = `FL40, FL60, FL80, FL100, FL120, FL140, FL160, FL180, FL200`;
+      }
+
+      const wrap = document.getElementById(`compass-svg-wrap`);
+      if (wrap) {
+        const rad = (trk - 90) * Math.PI / 180;
+        const x2 = 100 + Math.cos(rad) * 68;
+        const y2 = 100 + Math.sin(rad) * 68;
+        wrap.innerHTML = `
+          <svg viewBox="0 0 200 200" style="max-width:210px; margin:0 auto;" role="img" aria-label="Magnetic track compass rose showing ${trkStr}">
+            <!-- East & West semicircles -->
+            <path d="M100,20 A80,80 0 0,1 100,180 Z" fill="${isEast ? `var(--secondary-tint)` : `var(--background)`}" stroke="var(--outline-variant)" />
+            <path d="M100,20 A80,80 0 0,0 100,180 Z" fill="${!isEast ? `var(--warning-tint)` : `var(--background)`}" stroke="var(--outline-variant)" />
+            <line x1="100" y1="20" x2="100" y2="180" stroke="var(--outline)" stroke-dasharray="4 3" />
+            <text x="100" y="14" text-anchor="middle" font-family="var(--font-label)" font-size="10" font-weight="700" fill="var(--on-surface)">000°</text>
+            <text x="188" y="104" text-anchor="middle" font-family="var(--font-label)" font-size="10" font-weight="700" fill="var(--on-surface)">090°</text>
+            <text x="100" y="194" text-anchor="middle" font-family="var(--font-label)" font-size="10" font-weight="700" fill="var(--on-surface)">180°</text>
+            <text x="12" y="104" text-anchor="middle" font-family="var(--font-label)" font-size="10" font-weight="700" fill="var(--on-surface)">270°</text>
+            <text x="138" y="96" text-anchor="middle" font-family="var(--font-label)" font-size="9" fill="var(--secondary)">ODD</text>
+            <text x="62" y="96" text-anchor="middle" font-family="var(--font-label)" font-size="9" fill="var(--tertiary)">EVEN</text>
+            <!-- Track needle -->
+            <line x1="100" y1="100" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="var(--data-4)" stroke-width="3" stroke-linecap="round" />
+            <circle cx="100" cy="100" r="5" fill="var(--primary)" />
+            <text x="100" y="156" text-anchor="middle" font-family="var(--font-label)" font-size="11" font-weight="700" fill="var(--on-surface)">${trkStr}</text>
+          </svg>
+        `;
+      }
+    }
+
+    function syncSubscaleFromSlider(val) {
+      appState.subscale = Math.max(970, Math.min(1040, parseInt(val, 10) || 1013));
+      const n = document.getElementById(`subscale-number`);
+      if (n) n.value = appState.subscale;
+      renderAltimetryLab();
+      persistState();
+    }
+
+    function syncSubscaleFromNumber(val) {
+      const clamped = Math.max(950, Math.min(1050, parseInt(val, 10) || 1013));
+      appState.subscale = clamped;
+      const s = document.getElementById(`subscale-slider`);
+      if (s) s.value = Math.max(970, Math.min(1040, clamped));
+      renderAltimetryLab();
+      persistState();
+    }
+
+    function syncQnhFromSlider(val) {
+      appState.actualQnh = Math.max(970, Math.min(1040, parseInt(val, 10) || 1013));
+      const n = document.getElementById(`qnh-number`);
+      if (n) n.value = appState.actualQnh;
+      renderAltimetryLab();
+      persistState();
+    }
+
+    function syncQnhFromNumber(val) {
+      const clamped = Math.max(950, Math.min(1050, parseInt(val, 10) || 1013));
+      appState.actualQnh = clamped;
+      const s = document.getElementById(`qnh-slider`);
+      if (s) s.value = Math.max(970, Math.min(1040, clamped));
+      renderAltimetryLab();
+      persistState();
+    }
+
+    function syncIndAltFromSlider(val) {
+      appState.indicatedAlt = Math.max(500, Math.min(15000, parseInt(val, 10) || 3000));
+      const n = document.getElementById(`ind-alt-number`);
+      if (n) n.value = appState.indicatedAlt;
+      renderAltimetryLab();
+    }
+
+    function syncIndAltFromNumber(val) {
+      appState.indicatedAlt = Math.max(500, Math.min(15000, parseInt(val, 10) || 3000));
+      const s = document.getElementById(`ind-alt-slider`);
+      if (s) s.value = Math.max(1000, Math.min(10000, appState.indicatedAlt));
+      renderAltimetryLab();
+    }
+
+    function presetSps() {
+      appState.subscale = 1013;
+      const s = document.getElementById(`subscale-slider`);
+      const n = document.getElementById(`subscale-number`);
+      if (s) s.value = 1013;
+      if (n) n.value = 1013;
+      renderAltimetryLab();
+      persistState();
+    }
+
+    function renderAltimetryLab() {
+      const diffHpa = appState.actualQnh - appState.subscale;
+      const diffFt = diffHpa * 30;
+      const trueAlt = appState.indicatedAlt + diffFt;
+
+      const outInd = document.getElementById(`out-ind-alt`);
+      const outTrue = document.getElementById(`out-true-alt`);
+      const outDiff = document.getElementById(`out-alt-diff`);
+      const chip = document.getElementById(`alt-error-chip`);
+      const warn = document.getElementById(`alt-warning-box`);
+
+      if (outInd) outInd.textContent = `${appState.indicatedAlt.toLocaleString()} ft`;
+      if (outTrue) outTrue.textContent = `${trueAlt.toLocaleString()} ft`;
+      if (outDiff) {
+        if (diffFt === 0) outDiff.textContent = `0 ft (Exact)`;
+        else if (diffFt < 0) outDiff.textContent = `${diffFt} ft (Lower)`;
+        else outDiff.textContent = `+${diffFt} ft (Higher)`;
+      }
+
+      if (chip) {
+        if (diffFt < 0) {
+          chip.textContent = `TRUE ALTITUDE LOWER`;
+          chip.className = `status-chip chip-red`;
+        } else if (diffFt > 0) {
+          chip.textContent = `TRUE ALTITUDE HIGHER`;
+          chip.className = `status-chip chip-pine`;
+        } else {
+          chip.textContent = `TRUE = INDICATED`;
+          chip.className = `status-chip chip-slate`;
+        }
+      }
+
+      if (warn) {
+        if (diffFt < 0) {
+          warn.innerHTML = `
+            <span class="aside-title" style="color:var(--error);">High to Low — Look Out Below</span>
+            <p style="margin:0; font-size:0.925rem;">
+              Actual QNH (${appState.actualQnh} hPa) is <strong>${Math.abs(diffHpa)} hPa lower</strong> than your subscale (${appState.subscale} hPa). Your aircraft is actually <strong>${Math.abs(diffFt)} ft lower</strong> than the ${appState.indicatedAlt.toLocaleString()} ft shown on the dial—reset to local QNH promptly to preserve terrain clearance.
+            </p>
+          `;
+        } else if (diffFt > 0) {
+          warn.innerHTML = `
+            <span class="aside-title" style="color:var(--positive);">Low to High — True Altitude Higher</span>
+            <p style="margin:0; font-size:0.925rem;">
+              Actual QNH (${appState.actualQnh} hPa) is <strong>${diffHpa} hPa higher</strong> than your subscale (${appState.subscale} hPa). Your true altitude is <strong>${diffFt} ft higher</strong> than indicated, though resetting to local QNH remains essential for vertical separation from traffic.
+            </p>
+          `;
+        } else {
+          warn.innerHTML = `
+            <span class="aside-title">Subscale Matches Local QNH</span>
+            <p style="margin:0; font-size:0.925rem;">
+              At ${appState.actualQnh} hPa, your altimeter reads true altitude (assuming standard ISA temperature). Note that very cold air also causes true altitude to be lower than indicated.
+            </p>
+          `;
+        }
+      }
+    }
+
+    /* Section 06: Quiz & Checklist */
+    function answerQuiz(qId, optIdx) {
+      appState.quizAnswers[qId] = optIdx;
+      renderQuiz();
+      persistState();
+    }
+
+    function renderQuiz() {
+      const container = document.getElementById(`quiz-container`);
+      if (!container) return;
+
+      let score = 0;
+      QUIZ_QUESTIONS.forEach(function (q) {
+        if (appState.quizAnswers[q.id] === q.correct) score += 1;
+      });
+
+      const scoreMeta = document.getElementById(`quiz-score-meta`);
+      if (scoreMeta) scoreMeta.textContent = `SCORE: ${score} / ${QUIZ_QUESTIONS.length}`;
+
+      container.innerHTML = QUIZ_QUESTIONS.map(function (q, qIdx) {
+        const chosen = appState.quizAnswers[q.id];
+        const hasAnswered = typeof chosen === `number`;
+        const isCorrect = chosen === q.correct;
+
+        const optsHtml = q.options.map(function (opt, oIdx) {
+          let cls = `quiz-opt`;
+          if (hasAnswered) {
+            if (oIdx === q.correct) cls += ` is-correct`;
+            else if (oIdx === chosen) cls += ` is-wrong`;
+          }
+          return `
+            <button type="button" class="${cls}" onclick="answerQuiz('${q.id}', ${oIdx})">
+              <span class="index-num">${String.fromCharCode(65 + oIdx)}</span>
+              <span>${opt}</span>
+            </button>
+          `;
+        }).join(``);
+
+        return `
+          <div style="display:grid; gap:var(--space-sm); ${qIdx > 0 ? `border-top:1px solid var(--outline-variant); padding-top:var(--space-md);` : ``}">
+            <div style="display:flex; gap:var(--space-sm); align-items:baseline;">
+              <span class="index-num">0${qIdx + 1}</span>
+              <strong>${q.prompt}</strong>
+            </div>
+            <div class="quiz-options">${optsHtml}</div>
+            <div class="quiz-feedback ${hasAnswered ? `is-visible` : ``}">
+              <strong>${isCorrect ? `Correct.` : `Review:`}</strong> ${q.explanation}
+            </div>
+          </div>
+        `;
+      }).join(``);
+    }
+
+    function toggleTopicCheck(topicId) {
+      const idx = appState.checkedTopics.indexOf(topicId);
+      if (idx === -1) appState.checkedTopics.push(topicId);
+      else appState.checkedTopics.splice(idx, 1);
+      renderChecklist();
+      persistState();
+    }
+
+    function renderChecklist() {
+      const grid = document.getElementById(`syllabus-checklist`);
+      const progMeta = document.getElementById(`study-progress-meta`);
+      if (progMeta) progMeta.textContent = `${appState.checkedTopics.length} / ${SYLLABUS_TOPICS.length} TOPICS REVIEWED`;
+      if (!grid) return;
+
+      grid.innerHTML = SYLLABUS_TOPICS.map(function (t) {
+        const checked = appState.checkedTopics.indexOf(t.id) !== -1;
+        return `
+          <label class="check-item">
+            <input type="checkbox" ${checked ? `checked` : ``} onchange="toggleTopicCheck('${t.id}')">
+            <span>${t.label}</span>
+          </label>
+        `;
+      }).join(``);
+    }
+
+    function handleResetProgress(btn) {
+      if (btn.dataset.armed !== `true`) {
+        btn.dataset.armed = `true`;
+        btn.textContent = `Click again to confirm reset`;
+        return;
+      }
+      btn.dataset.armed = `false`;
+      btn.textContent = `Reset Progress`;
+      appState.quizAnswers = {};
+      appState.checkedTopics = [];
+      renderQuiz();
+      renderChecklist();
+      persistState();
+    }
+
+    async function initApp() {
+      await loadSavedState();
+
+      /* Sync restored numeric inputs */
+      const trkSlider = document.getElementById(`track-slider`);
+      const trkNum = document.getElementById(`track-number`);
+      if (trkSlider) trkSlider.value = appState.magTrack;
+      if (trkNum) trkNum.value = appState.magTrack;
+
+      const subSlider = document.getElementById(`subscale-slider`);
+      const subNum = document.getElementById(`subscale-number`);
+      if (subSlider) subSlider.value = Math.max(970, Math.min(1040, appState.subscale));
+      if (subNum) subNum.value = appState.subscale;
+
+      const qnhSlider = document.getElementById(`qnh-slider`);
+      const qnhNum = document.getElementById(`qnh-number`);
+      if (qnhSlider) qnhSlider.value = Math.max(970, Math.min(1040, appState.actualQnh));
+      if (qnhNum) qnhNum.value = appState.actualQnh;
+
+      renderAirspaceExplorer();
+      renderRowLab();
+      renderLampDecoder();
+      renderGroundSignals();
+      renderCompassAndCruise();
+      renderAltimetryLab();
+      renderQuiz();
+      renderChecklist();
+
+      if (window.notebookAppApi && typeof window.notebookAppApi.notifyAppReady === `function`) {
+        window.notebookAppApi.notifyAppReady();
+      }
+    }
+
+    initApp();
+  </script>
+</body>
+</html>

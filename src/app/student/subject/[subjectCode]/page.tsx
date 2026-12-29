@@ -40,6 +40,11 @@ import {
   MedicalValidityCalculator,
 } from "@/components/student/InteractiveAlwTools";
 import { PofAirflowAoaLab, PofPowerCurveLab } from "@/components/student/InteractivePofTools";
+import { getStudySite } from "@/lib/data/studySites";
+import {
+  InteractiveBriefingSite,
+  type StudySiteProgressPayload,
+} from "@/components/student/InteractiveBriefingSite";
 import { SubjectCode, UserProfile } from "@/types";
 import {
   ArrowLeft,
@@ -137,9 +142,21 @@ export default function SubjectOverviewPage() {
   const [showAllCycleSteps, setShowAllCycleSteps] = useState<Record<string, boolean>>({});
   const [showOfficialChapters, setShowOfficialChapters] = useState(false);
 
+  // Interactive Field Briefing Site (Gemini Notebook Site) if configured for this subject
+  const studySite = useMemo(() => getStudySite(currentSubject.code), [currentSubject.code]);
+  const [overviewMode, setOverviewMode] = useState<"site" | "classic">(
+    studySite ? "site" : "classic"
+  );
+  const [siteProgress, setSiteProgress] = useState<StudySiteProgressPayload | null>(null);
+
   // Quick Study Notes drawer state + live count for this subject
   const [isNotesDrawerOpen, setIsNotesDrawerOpen] = useState(false);
   const subjectNotesCount = useSubjectNotesCount(profile?.id, currentSubject.code);
+
+  useEffect(() => {
+    setOverviewMode(studySite ? "site" : "classic");
+    setSiteProgress(null);
+  }, [studySite, currentSubject.code]);
 
   useEffect(() => {
     const sync = () => {
@@ -624,30 +641,142 @@ export default function SubjectOverviewPage() {
             </div>
 
             {/* Interactive Reading Checklist Progress */}
-            <div className="p-4 rounded-xl bg-indigo-900 text-white border border-indigo-950 space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-200">Overview Progress</span>
-                <span className="font-mono font-bold text-cyan-400">
-                  {reviewedCount} / {sections.length} ({progressPct}%)
-                </span>
-              </div>
-              <div className="w-full bg-indigo-950 rounded-full h-2 overflow-hidden">
-                <div
-                  className={`h-2 rounded-full transition-all duration-300 ${
-                    progressPct === 100 ? "bg-emerald-400" : "bg-cyan-400"
-                  }`}
-                  style={{ width: `${progressPct}%` }}
-                />
-              </div>
-              <p className="text-[11px] text-slate-300">
-                Check off each syllabus unit below as you review the overview material.
-              </p>
-            </div>
+            {(() => {
+              const useSiteMetrics = Boolean(studySite && overviewMode === "site");
+              const activeDone = useSiteMetrics
+                ? siteProgress?.checkedCount ?? 0
+                : reviewedCount;
+              const activeTotal = useSiteMetrics
+                ? siteProgress?.totalTopics ?? studySite?.topicCount ?? 0
+                : sections.length;
+              const activePct =
+                activeTotal > 0 ? Math.round((activeDone / activeTotal) * 100) : 0;
+
+              return (
+                <div className="p-4 rounded-xl bg-indigo-900 text-white border border-indigo-950 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-200">
+                      {useSiteMetrics ? "Briefing Mastery" : "Overview Progress"}
+                    </span>
+                    <span className="font-mono font-bold text-cyan-400">
+                      {activeDone} / {activeTotal} ({activePct}%)
+                    </span>
+                  </div>
+                  <div className="w-full bg-indigo-950 rounded-full h-2 overflow-hidden">
+                    <div
+                      className={`h-2 rounded-full transition-all duration-300 ${
+                        activePct === 100 ? "bg-emerald-400" : "bg-cyan-400"
+                      }`}
+                      style={{ width: `${activePct}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] text-slate-300">
+                    {useSiteMetrics
+                      ? "Check off topics in the Topic Mastery Checklist inside the interactive briefing below."
+                      : "Check off each syllabus unit below as you review the overview material."}
+                  </p>
+                </div>
+              );
+            })()}
           </div>
         </div>
       </section>
 
-      {/* Main Two-Column Reading & Interactive Study Workspace */}
+      {/* Interactive Field Briefing vs Classic Syllabus Mode Switcher */}
+      {studySite && (
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 px-4 py-3 shadow-xs">
+          <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            <button
+              type="button"
+              onClick={() => setOverviewMode("site")}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                overviewMode === "site"
+                  ? "bg-indigo-950 text-white shadow-xs"
+                  : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+              <span>Interactive Field Briefing</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setOverviewMode("classic")}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                overviewMode === "classic"
+                  ? "bg-indigo-950 text-white shadow-xs"
+                  : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Classic SACAA Syllabus &amp; Tools</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsNotesDrawerOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-cyan-400 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+            >
+              <NotebookPen className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+              <span>Study Notes{subjectNotesCount > 0 ? ` (${subjectNotesCount})` : ""}</span>
+            </button>
+            <Link
+              href={`/student/practice?subject=${currentSubject.code}`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-indigo-950 text-xs font-bold transition-colors"
+            >
+              <BookOpenCheck className="w-3.5 h-3.5" />
+              <span>Practice {displayTitle}</span>
+            </Link>
+          </div>
+        </div>
+      )}
+
+      {studySite && overviewMode === "site" ? (
+        <div className="space-y-6">
+          <InteractiveBriefingSite
+            site={studySite}
+            userId={profile?.id}
+            onProgressChange={setSiteProgress}
+          />
+
+          {/* Compact Ready to Apply Action Strip */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-canvas-border dark:border-slate-800 p-5 shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <h3 className="text-sm font-black uppercase tracking-wider text-indigo-950 dark:text-white">
+                Ready to Apply {displayTitle}?
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Put your briefing knowledge to the test with SACAA exam questions, a timed mock, or the RAG Ground Tutor.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Link
+                href={`/student/practice?subject=${currentSubject.code}`}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-indigo-950 font-bold text-xs transition-colors shadow-xs"
+              >
+                <BookOpenCheck className="w-4 h-4" />
+                <span>Practice {displayTitle}</span>
+              </Link>
+              <Link
+                href={`/student/mock-exam?subject=${currentSubject.code}`}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-cyan-400 font-bold text-xs transition-colors"
+              >
+                <Clock className="w-4 h-4 text-cyan-400" />
+                <span>Take SACAA Timed Mock</span>
+              </Link>
+              <Link
+                href="/student/ai-tutor"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-cyan-400 text-slate-700 dark:text-slate-200 font-semibold text-xs transition-colors"
+              >
+                <Bot className="w-4 h-4 text-emerald-600" />
+                <span>Ask RAG Ground Tutor</span>
+              </Link>
+            </div>
+          </div>
+        </div>
+      ) : (
+      /* Main Two-Column Reading & Interactive Study Workspace */
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Main Content (8 cols): Subject Briefing & Interactive Syllabus Sections */}
         <div className="lg:col-span-8 space-y-6">
@@ -1681,6 +1810,7 @@ export default function SubjectOverviewPage() {
           </div>
         </aside>
       </div>
+      )}
 
       {/* Bottom Recommended Sequence Navigation */}
       <nav
